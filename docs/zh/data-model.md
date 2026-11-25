@@ -1,4 +1,4 @@
-<!-- source-sha256: bcace1349bad2c5fa895f53969d5136bdba5a14b007fb0bce0e2a6d82f068d59 -->
+<!-- source-sha256: 5236288c018eae4bc8eaeb692ede98fce000f86424f7bd5a16bc717f1d59fe74 -->
 # Quine 数据模型与派生规则
 
 ## 工具仓库与数据目录分离
@@ -74,3 +74,17 @@
 ## SQLite 投影
 
 包含表：`nodes`、`options`、`edges`、`evidence`、`defeaters`、`searches`、`cards`、`replay_cursor`（记录 `last_event_id`）、`file_cursors`、`seen_events`、`replay_errors`，以及在支持 FTS5 时建立 `nodes_fts`（否则自动降级为 `LIKE`）。可达性遍历使用环安全的 `WITH RECURSIVE ... UNION ...` 递归 CTE。
+
+## 增量重建性能评估与瓶颈说明
+
+`_try_incremental_rebuild` 在所有投影表上严格保证与 `rebuild_projection(..., full=True)` 逐行一致：
+
+- **局部单节点追加（`100,000` 事件日志、`34.396 MiB`，追加 `+1` 孤立节点，Windows 11 / Python 3.14.9）：** 增量耗时 **`0.0451 s`**（`cProfile`），约为未开 `tracemalloc` 全量重建（`4.9095 s`）的 `109×` 加速。
+- **高扇出密集图级联（`bench/run.py`，`20,000` 节点、`avg_out_degree = 3.0`，追加 `+1,000` 随机事件）：**
+  - P3 优化前（P1）：`10k` 增量 `0.2755 s`（Win）/ `0.1409 s`（WSL）；`100k` 增量 `3.8109 s`（Win）/ `1.4381 s`（WSL）。
+  - P3 优化后：`10k` 增量 `0.2466 s`（Win）/ `0.1302 s`（WSL）；`100k` 增量 `2.951 s`（Win）/ `1.4343 s`（WSL）。
+  - 注：`bench/run.py` 的全量重建计时（`100k` Win `26.1391 s` / WSL `14.416 s`，相对 T1 基线 `1.119×` / `1.315×`）包含 `tracemalloc` 追踪开销；关闭 `tracemalloc` 时 Win `100k` 全量重建约 `4.9 s`。
+- **实测瓶颈定位：**
+  1. **`status_digest` 传递闭合扩散（`dirty_closure`）：** 在随机高扇出 DAG 上，`1,000` 条随机变更会沿上游依赖传递波及全部 `20,000` 个节点（`rebuilt_nodes = 20,000`），必须从 SQLite 读出 `20k` 节点、`76.7k` 条边与 `20k` 条证据并重算哈希与批量 upsert。
+  2. **P3 无损优化效果：** 将原本每文件 3 次扫描合并为单遍顺序流式读取校验前缀并解码增量尾部（`100k` 孤立追加从 `0.0687 s` 降至 `0.0451 s`），批量化 `seen_events`/`causes` 存在性查询（`100k` 下 `execute()` 调用从 `1,300` 次降至 `302` 次），并在 `nodes` 与 `cards` 间复用 `scope_json` 序列化。
+  3. **结构性上限：** 若要在全图级联场景继续大幅提速，需要改变 `status_digest` 的传递计算或弱化确定性哈希契约；为守住强一致性与全量/增量逐表一致红线，有意维持当前传递语义不变。

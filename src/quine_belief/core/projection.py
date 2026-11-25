@@ -751,24 +751,36 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
         new_items: list[tuple[str, str, str, int, dict[str, Any]]] = []
         new_issues: list[ReplayIssue] = []
         updated_cursors: list[tuple[str, int, str]] = []
+        empty_sha = hashlib.sha256(b"").hexdigest()
 
         for path in current_files:
             size = path.stat().st_size
-            old_offset, old_sha = saved_cursors.get(path.name, (0, _hash_file_prefix(path, 0)))
+            old_offset, old_sha = saved_cursors.get(path.name, (0, empty_sha))
             if size < old_offset:
                 return None
-            if old_offset > 0 and _hash_file_prefix(path, old_offset) != old_sha:
-                return None
-
-            full_sha = _hash_file_prefix(path, size) if size != old_offset else old_sha
-            updated_cursors.append((path.name, size, full_sha))
 
             if size == old_offset:
+                if old_offset > 0 and _hash_file_prefix(path, old_offset) != old_sha:
+                    return None
+                updated_cursors.append((path.name, size, old_sha))
                 continue
 
+            # Single sequential read: verify existing prefix [0..old_offset] and hash + decode tail
+            h = hashlib.sha256()
             with path.open("rb") as fh:
-                fh.seek(old_offset)
+                remaining = old_offset
+                while remaining > 0:
+                    chunk = fh.read(min(65536, remaining))
+                    if not chunk:
+                        return None
+                    h.update(chunk)
+                    remaining -= len(chunk)
+                if old_offset > 0 and h.hexdigest() != old_sha:
+                    return None
                 tail_bytes = fh.read()
+            h.update(tail_bytes)
+            new_size = old_offset + len(tail_bytes)
+            updated_cursors.append((path.name, new_size, h.hexdigest()))
 
             tail_text = tail_bytes.decode("utf-8")
             for idx, raw_line in enumerate(tail_text.splitlines(), start=1):
@@ -821,6 +833,26 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             if (first_ts, first_id) <= (last_ts, last_id):
                 return None
 
+        candidate_ids: set[str] = {ev_id for _, ev_id, _, _, _ in new_items}
+        for _, _, _, _, ev in new_items:
+            raw_causes = ev.get("causes")
+            if isinstance(raw_causes, list):
+                for cid in raw_causes:
+                    if isinstance(cid, str):
+                        candidate_ids.add(cid)
+
+        existing_seen_ids: set[str] = set()
+        if candidate_ids:
+            cand_list = list(candidate_ids)
+            for start in range(0, len(cand_list), 500):
+                chunk = cand_list[start : start + 500]
+                ph = ",".join("?" for _ in chunk)
+                for row in conn.execute(
+                    f"SELECT event_id FROM seen_events WHERE event_id IN ({ph})",
+                    tuple(chunk),
+                ):
+                    existing_seen_ids.add(row[0])
+
         valid_events: list[tuple[str, int, dict[str, Any]]] = []
         batch_seen_ids: set[str] = set()
         for ts, ev_id, fname, line_no, ev in new_items:
@@ -842,9 +874,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                 )
                 continue
 
-            if ev_id in batch_seen_ids or conn.execute(
-                "SELECT 1 FROM seen_events WHERE event_id = ?", (ev_id,)
-            ).fetchone():
+            if ev_id in batch_seen_ids or ev_id in existing_seen_ids:
                 new_issues.append(
                     ReplayIssue(
                         severity="ERROR",
@@ -860,9 +890,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                 continue
 
             for cause_id in ev["causes"]:
-                if cause_id not in batch_seen_ids and not conn.execute(
-                    "SELECT 1 FROM seen_events WHERE event_id = ?", (cause_id,)
-                ).fetchone():
+                if cause_id not in batch_seen_ids and cause_id not in existing_seen_ids:
                     new_issues.append(
                         ReplayIssue(
                             severity="ERROR",
@@ -1378,12 +1406,13 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             card_upserts = []
             for nid in active_dirty:
                 n = overlay.nodes[nid]
+                scope_canon = _json_canon(n.scope)
                 node_upserts.append(
                     (
                         n.id,
                         n.kind,
                         n.statement,
-                        _json_canon(n.scope),
+                        scope_canon,
                         n.review_after,
                         n.falsifier,
                         _json_canon(n.tags),
@@ -1424,7 +1453,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         n.id,
                         n.kind,
                         n.statement,
-                        _json_canon(n.scope),
+                        scope_canon,
                         n.confidence,
                         n.validity,
                         1 if n.needs_review else 0,

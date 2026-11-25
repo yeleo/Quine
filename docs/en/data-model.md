@@ -73,3 +73,17 @@ Human-gated event types are: `edge.resolved`, `option.defined`, `option.state_se
 ## SQLite Projection
 
 Tables: `nodes`, `options`, `edges`, `evidence`, `defeaters`, `searches`, `cards`, `replay_cursor` (recording `last_event_id`), `file_cursors`, `seen_events`, `replay_errors`, plus `nodes_fts` when SQLite FTS5 is available (otherwise `LIKE` fallback). Reachability uses cycle-safe `WITH RECURSIVE ... UNION ...` CTEs.
+
+## Incremental Rebuild Performance and Bottlenecks
+
+`_try_incremental_rebuild` maintains strict row-for-row SQLite parity with `rebuild_projection(..., full=True)` across all projection tables:
+
+- **Isolated appends (`100,000`-event log, `34.396 MiB`, `+1` isolated node on Windows 11 / Python 3.14.9):** incremental update completes in **`0.0451 s`** (`cProfile`), ~109× faster than un-traced full rebuild (`4.9095 s`).
+- **Dense DAG cascades (`+1,000` random events across `20,000` nodes with `avg_out_degree = 3.0` via `bench/run.py`):**
+  - Before P3 (P1): `10k` inc `0.2755 s` (Win) / `0.1409 s` (WSL); `100k` inc `3.8109 s` (Win) / `1.4381 s` (WSL).
+  - After P3: `10k` inc `0.2466 s` (Win) / `0.1302 s` (WSL); `100k` inc `2.951 s` (Win) / `1.4343 s` (WSL).
+  - Note that `bench/run.py` runs `full_rebuild_sec` under `tracemalloc` (`26.1391 s` at `100k` Win / `14.416 s` WSL, `1.119×` / `1.315×` of T1 baseline); without `tracemalloc`, full rebuild at `100k` takes `~4.9 s` on Windows.
+- **Measured bottlenecks:**
+  1. **Transitive `status_digest` propagation (`dirty_closure`):** In dense random DAGs, `1,000` random events reach all `20,000` nodes (`rebuilt_nodes = 20,000`), requiring `fetchall` hydration of `20k` nodes, `76.7k` edges, and `20k` evidence rows plus JSON canonicalization and `executemany` upserts.
+  2. **P3 optimizations (semantics-preserving):** Replaced 3 separate file passes with a single sequential read verifying `[0..old_offset]` while hashing and decoding tail bytes (`0.0687 s -> 0.0451 s` on isolated `100k`), batched `seen_events` / `causes` existence checks (`1,300 -> 302` `execute()` calls at `100k`), and reused `scope_json` serialization between `nodes` and `cards`.
+  3. **Structural ceiling:** Further major speedups on dense cascades would require relaxing transitive `status_digest` propagation or changing SQLite caching granularity, intentionally deferred to preserve deterministic digest semantics.
