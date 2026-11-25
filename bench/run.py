@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run dtree benchmarks and report measured performance numbers."""
+"""Run Quine benchmarks and report measured performance numbers."""
 
 from __future__ import annotations
 
@@ -22,16 +22,16 @@ for p in (str(SRC_DIR), str(BENCH_DIR)):
         sys.path.insert(0, p)
 
 from gen_events import append_incremental_events, generate_dataset  # noqa: E402
-from dtree.core.graph import analyze_impact  # noqa: E402
-from dtree.core.projection import probe_fts5_runtime, rebuild_projection  # noqa: E402
-from dtree.core.store import init_data_dir  # noqa: E402
+from quine_belief.core.graph import analyze_impact  # noqa: E402
+from quine_belief.core.projection import probe_fts5_runtime, rebuild_projection  # noqa: E402
+from quine_belief.core.store import init_data_dir  # noqa: E402
 
 
 def _bench_scale(events_count: int, nodes_count: int) -> dict[str, object]:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         init_data_dir(root)
-        events_dir = root / "dtree-data" / "events"
+        events_dir = root / "quine-data" / "events"
         log_path = generate_dataset(events_dir, num_nodes=nodes_count, num_events=events_count, seed=42)
         log_bytes = log_path.stat().st_size
 
@@ -66,7 +66,7 @@ def _bench_impact_100k() -> dict[str, object]:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         init_data_dir(root)
-        events_dir = root / "dtree-data" / "events"
+        events_dir = root / "quine-data" / "events"
         generate_dataset(events_dir, num_nodes=nodes, num_events=events, seed=99, avg_out_degree=3.0)
         rebuild_projection(root, full=True)
 
@@ -91,7 +91,7 @@ def _bench_impact_100k() -> dict[str, object]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Run dtree benchmarks")
+    parser = argparse.ArgumentParser(description="Run Quine benchmarks")
     parser.add_argument(
         "--scales",
         default="10000,100000,1000000",

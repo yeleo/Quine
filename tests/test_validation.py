@@ -174,7 +174,7 @@ class TestValidationAndExitCodes(unittest.TestCase):
     def test_cat12_exit_codes_and_single_line_no_traceback(self) -> None:
         # 1. Invalid CLI flag -> exit 2, single line, no Traceback
         proc = subprocess.run(
-            [sys.executable, "-m", "dtree", "--bogus-flag", "doctor"],
+            [sys.executable, "-m", "quine_belief", "--bogus-flag", "doctor"],
             cwd=str(REPO_ROOT),
             env={"PYTHONPATH": str(REPO_ROOT / "src")},
             capture_output=True,
@@ -201,7 +201,7 @@ class TestValidationAndExitCodes(unittest.TestCase):
         self.assertEqual(len(err.strip().splitlines()), 1)
 
         # 4. Unexpected internal exception -> exit 2, single line, no Traceback
-        with patch("dtree.cli.main.run_doctor", side_effect=RuntimeError("boom\nsecond line")):
+        with patch("quine_belief.cli.main.run_doctor", side_effect=RuntimeError("boom\nsecond line")):
             code, out, err = run_cli(["--root", str(self.root), "doctor"])
             self.assertEqual(code, 2)
             self.assertNotIn("Traceback", err)

@@ -1,4 +1,4 @@
-"""UTF-8 console configuration and human/JSON output formatters for dtree CLI."""
+"""UTF-8 console configuration and human/JSON output formatters for Quine CLI."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import json
 import sys
 from typing import Any
 
-from dtree import CLI_SCHEMA_VERSION
-from dtree.core.models import ReplayIssue
-from dtree.i18n import t
+from quine_belief import CLI_SCHEMA_VERSION
+from quine_belief.core.models import ReplayIssue
+from quine_belief.i18n import t
 
 
 def configure_utf8_stdio() -> None:
@@ -73,6 +73,60 @@ def emit_error(
     else:
         sys.stderr.write(f"ERROR [{code}]: {single_line}\n")
         sys.stderr.flush()
+
+
+def _format_example_label(item: dict[str, Any]) -> str:
+    details = item.get("details")
+    if isinstance(details, dict) and isinstance(details.get("chain"), str):
+        return str(details["chain"])
+    subj = item.get("subject")
+    ev_id = item.get("event_id")
+    if subj and ev_id:
+        return f"{subj} ({ev_id})"
+    if subj:
+        return str(subj)
+    if ev_id:
+        return str(ev_id)
+    return str(item.get("message", ""))
+
+
+def _format_aggregated_check_lines(
+    items: list[dict[str, Any]], severity: str, lang: str
+) -> list[str]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for item in items:
+        code = str(item["code"])
+        grouped.setdefault(code, []).append(item)
+
+    out_lines: list[str] = []
+    for code, group in grouped.items():
+        count = len(group)
+        if count == 1:
+            ex = str(group[0]["message"])
+            if lang == "zh":
+                out_lines.append(f"  {severity} [{code}] ×1（示例：{ex}）")
+            else:
+                out_lines.append(f"  {severity} [{code}] ×1 (example: {ex})")
+            continue
+
+        examples = [_format_example_label(it) for it in group[:3]]
+        ex_str = ", ".join(examples)
+        more = count - 3
+        if lang == "zh":
+            if more > 0:
+                out_lines.append(
+                    f"  {severity} [{code}] ×{count}（示例：{ex_str}，另有 {more} 条，使用 --verbose 查看全部）"
+                )
+            else:
+                out_lines.append(f"  {severity} [{code}] ×{count}（示例：{ex_str}）")
+        else:
+            if more > 0:
+                out_lines.append(
+                    f"  {severity} [{code}] ×{count} (examples: {ex_str}; and {more} more, use --verbose to see all)"
+                )
+            else:
+                out_lines.append(f"  {severity} [{code}] ×{count} (examples: {ex_str})")
+    return out_lines
 
 
 def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
@@ -142,10 +196,14 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
             )
 
     elif command == "check":
-        for err in data["errors"]:
-            lines.append(f"  ERROR [{err['code']}]: {err['message']}")
-        for warn in data["warnings"]:
-            lines.append(f"  WARN [{warn['code']}]: {warn['message']}")
+        if data.get("verbose"):
+            for err in data["errors"]:
+                lines.append(f"  ERROR [{err['code']}]: {err['message']}")
+            for warn in data["warnings"]:
+                lines.append(f"  WARN [{warn['code']}]: {warn['message']}")
+        else:
+            lines.extend(_format_aggregated_check_lines(data["errors"], "ERROR", lang))
+            lines.extend(_format_aggregated_check_lines(data["warnings"], "WARN", lang))
 
     elif command == "doctor":
         lines.append(f"  python: {data['python_version']} ({data['python_executable']})")

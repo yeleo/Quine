@@ -242,7 +242,7 @@ class TestDerivationAndGraph(unittest.TestCase):
         self.assertIn("ACTIVE_CONFLICT", [e["code"] for e in json.loads(chk_out)["errors"]])
 
         # Snapshot disk bytes before --simulate
-        data_dir = self.root / "dtree-data"
+        data_dir = self.root / "quine-data"
         before = snapshot_tree_bytes(data_dir)
 
         imp_code, imp_out, _ = run_cli(["--root", str(self.root), "--json", "impact", "X", "--simulate", "refute"])

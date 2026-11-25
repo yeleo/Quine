@@ -15,8 +15,8 @@ from tests.helpers import SRC_DIR, append_events_cli, make_event, run_cli
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from dtree.core.events import format_utc_iso_ms, generate_event_id  # noqa: E402
-from dtree.core.store import append_prepared_events, get_data_dir  # noqa: E402
+from quine_belief.core.events import format_utc_iso_ms, generate_event_id  # noqa: E402
+from quine_belief.core.store import append_prepared_events, get_data_dir  # noqa: E402
 
 
 def _concurrent_append_worker(root_str: str, worker_idx: int, count: int) -> None:
@@ -106,8 +106,8 @@ class TestReplayAndAppendSafety(unittest.TestCase):
             shuffled = list(ordered_events)
             rng = random.Random(42)
             rng.shuffle(shuffled)
-            shard1 = root_b / "dtree-data" / "events" / "2026-10.jsonl"
-            shard2 = root_b / "dtree-data" / "events" / "2026-11.jsonl"
+            shard1 = root_b / "quine-data" / "events" / "2026-10.jsonl"
+            shard2 = root_b / "quine-data" / "events" / "2026-11.jsonl"
             shard1.write_text(
                 "\n".join(json.dumps(e, ensure_ascii=False) for e in shuffled[:3]) + "\n",
                 encoding="utf-8",
@@ -145,7 +145,7 @@ class TestReplayAndAppendSafety(unittest.TestCase):
                 p.join(timeout=60)
                 self.assertEqual(p.exitcode, 0)
 
-            log_file = root / "dtree-data" / "events" / "2026-11.jsonl"
+            log_file = root / "quine-data" / "events" / "2026-11.jsonl"
             raw_bytes = log_file.read_bytes()
             self.assertNotIn(b"\r\n", raw_bytes)
             lines = raw_bytes.decode("utf-8").splitlines()

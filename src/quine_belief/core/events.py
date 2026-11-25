@@ -11,9 +11,9 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
-from dtree import EVENT_SCHEMA_V
-from dtree.core.errors import BusinessError
-from dtree.core.models import EVENT_TYPES, ReplayIssue
+from quine_belief import EVENT_SCHEMA_V
+from quine_belief.core.errors import BusinessError
+from quine_belief.core.models import EVENT_TYPES, ReplayIssue
 
 EPOCH_UTC = datetime(1970, 1, 1, tzinfo=timezone.utc)
 EVENT_ID_RE = re.compile(r"^[0-9]{13}-[0-9a-f]{8}$")
@@ -113,7 +113,7 @@ def parse_event_input(text: str) -> list[dict[str, object]]:
 
 
 def iter_event_files(data_dir: Path) -> list[Path]:
-    """Return sorted list of event log JSONL files in dtree-data/events/."""
+    """Return sorted list of event log JSONL files in quine-data/events/."""
     events_dir = data_dir / "events"
     if not events_dir.is_dir():
         return []

@@ -1,1 +1,1 @@
-"""Test package for dtree."""
+"""Test package for Quine (quine_belief)."""

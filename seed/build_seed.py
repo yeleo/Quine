@@ -14,8 +14,8 @@ from typing import Any
 
 EPOCH_BASE_MS = 1795564800000  # 2026-11-25T00:00:00.000Z
 
-ACTOR: dict[str, Any] = {"type": "ai", "id": "seed", "model": "human+ai"}
-SOURCE: dict[str, Any] = {"kind": "conversation_summary", "ref": "dtree-bootstrap-2026-11-25"}
+ACTOR: dict[str, Any] = {"type": "ai", "id": "seed-builder"}
+SOURCE: dict[str, Any] = {"kind": "conversation_summary", "ref": "quine-bootstrap-2026-11-25"}
 
 
 def _det_id(ts_ms: int, label: str) -> str:
@@ -84,7 +84,7 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
 
     # Goals
     g1_ev = add("node.created", "G1", {"kind": "goal", "statement": "减少人的注意力消耗:人只提供事实并做必要决定,其余由 AI 完成。"})
-    add("node.created", "G2", {"kind": "goal", "statement": "任何 LLM 加 dtree,能与人从事实出发共同推演方案,并随环境变化持续迭代。"})
+    add("node.created", "G2", {"kind": "goal", "statement": "任何 LLM 加 Quine,能与人从事实出发共同推演方案,并随环境变化持续迭代。"})
     add("node.created", "G3", {"kind": "goal", "statement": "完全开源,方法论优先。"})
     add("node.created", "G4", {"kind": "goal", "statement": "中文将逐步成为核心沟通语言,与英文同等重要。"})
 
@@ -106,7 +106,7 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
     )
 
     f2_ev = add("node.created", "F2", {"kind": "fact", "statement": "某台目标环境的 Python 版本输出为 3.10.22", "scope": {}})
-    f2_ev_id = add(
+    add(
         "evidence.added",
         "F2",
         {
@@ -122,21 +122,11 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
         },
         causes=[f2_ev],
     )
-    add(
-        "search.recorded",
-        "F2",
-        {
-            "search_kind": "defeater_search",
-            "outcome": "none_found",
-            "note": "bootstrap defeater search for F2",
-        },
-        causes=[f2_ev_id],
-    )
 
     f3_ev = add("node.created", "F3", {"kind": "fact", "statement": "PyYAML(YAML 1.1)会把未加引号的 yes/no 解析为布尔值。"})
     has_yaml, yaml_out = _probe_pyyaml(pyyaml_python) if allow_pyyaml else (False, None)
     if has_yaml and yaml_out is not None:
-        f3_ev_id = add(
+        add(
             "evidence.added",
             "F3",
             {
@@ -152,7 +142,7 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
             causes=[f3_ev],
         )
     else:
-        f3_ev_id = add(
+        add(
             "evidence.added",
             "F3",
             {
@@ -167,16 +157,6 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
             },
             causes=[f3_ev],
         )
-    add(
-        "search.recorded",
-        "F3",
-        {
-            "search_kind": "defeater_search",
-            "outcome": "none_found",
-            "note": "bootstrap defeater search for F3",
-        },
-        causes=[f3_ev_id],
-    )
 
     f4_ev = add("node.created", "F4", {"kind": "fact", "statement": "Windows 下 python3 可能解析到 .bat 垫片。"})
     add(
@@ -202,7 +182,7 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
             "statement": "Python 3.10 已 EOL(最后版本 3.10.22);3.11 EOL 2027-10,3.12 EOL 2028-10,3.13 EOL 2029-10,3.14 EOL 2030-10;3.15.0 于 2026-10-09 发布。",
         },
     )
-    f5_ev_1 = add(
+    add(
         "evidence.added",
         "F5",
         {
@@ -216,7 +196,7 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
         },
         causes=[f5_ev],
     )
-    f5_ev_2 = add(
+    add(
         "evidence.added",
         "F5",
         {
@@ -229,16 +209,6 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
             "uri": "https://www.python.org/downloads/",
         },
         causes=[f5_ev],
-    )
-    add(
-        "search.recorded",
-        "F5",
-        {
-            "search_kind": "defeater_search",
-            "outcome": "none_found",
-            "note": "bootstrap defeater search for F5",
-        },
-        causes=[f5_ev_1, f5_ev_2],
     )
 
     # Conjectures
@@ -306,7 +276,7 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
     )
     add("node.created", "D7", {"kind": "decision", "statement": "工具仓库与项目数据仓库分离。"})
     d8_ev = add("node.created", "D8", {"kind": "decision", "statement": "验证分级:只读验证 AI 自主运行,有副作用的需人批准。"})
-    d9_ev = add("node.created", "D9", {"kind": "decision", "statement": "Python 版本是外部 requirement,运行环境由 conda 等工具提供,不进入 dtree 设计。"})
+    d9_ev = add("node.created", "D9", {"kind": "decision", "statement": "Python 版本是外部 requirement,运行环境由 conda 等工具提供,不进入 Quine 设计。"})
 
     # Confirmed depends edges
     add(

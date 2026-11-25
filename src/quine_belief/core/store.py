@@ -8,11 +8,11 @@ import time
 from pathlib import Path
 from typing import Any, Iterator
 
-from dtree.core.errors import UsageError
-from dtree.core.events import iter_events_sorted, serialize_event
-from dtree.core.models import GraphState, ReplayIssue
+from quine_belief.core.errors import UsageError
+from quine_belief.core.events import iter_events_sorted, serialize_event
+from quine_belief.core.models import GraphState, ReplayIssue
 
-DATA_DIR_NAME = "dtree-data"
+DATA_DIR_NAME = "quine-data"
 GITIGNORE_CONTENT = ".cache/\n"
 
 
@@ -21,7 +21,7 @@ def get_data_dir(project_root: Path) -> Path:
 
 
 def require_initialized_data_dir(project_root: Path) -> Path:
-    """Verify project_root and dtree-data exist; raise UsageError (exit 2) otherwise."""
+    """Verify project_root and quine-data exist; raise UsageError (exit 2) otherwise."""
     if not project_root.is_dir():
         raise UsageError("ROOT_MISSING", "err.root_missing", root=str(project_root))
     data_dir = get_data_dir(project_root)
@@ -31,7 +31,7 @@ def require_initialized_data_dir(project_root: Path) -> Path:
 
 
 def init_data_dir(project_root: Path) -> dict[str, object]:
-    """Idempotently initialize dtree-data/{events,views,.cache} and .gitignore without overwriting."""
+    """Idempotently initialize quine-data/{events,views,.cache} and .gitignore without overwriting."""
     if not project_root.exists():
         project_root.mkdir(parents=True, exist_ok=True)
     elif not project_root.is_dir():
@@ -64,8 +64,8 @@ def init_data_dir(project_root: Path) -> dict[str, object]:
 
 
 def load_graph_state_from_log(data_dir: Path) -> tuple[GraphState, list[ReplayIssue]]:
-    """Replay all events from dtree-data/events/*.jsonl into a GraphState."""
-    from dtree.core.derive import replay_events_to_state
+    """Replay all events from quine-data/events/*.jsonl into a GraphState."""
+    from quine_belief.core.derive import replay_events_to_state
 
     issues: list[ReplayIssue] = []
     events_iter = iter_events_sorted(data_dir, issues)

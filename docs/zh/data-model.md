@@ -1,13 +1,13 @@
-<!-- source-sha256: a90cc5c786218c0968dd22f541c469d7b13659759c90169502f854f575982bc4 -->
-# dtree 数据模型与派生规则 (v2)
+<!-- source-sha256: bde35c041400b42cac88c55e1d4f6a94494acd2a30940426009712a444191bd3 -->
+# Quine 数据模型与派生规则
 
 ## 工具仓库与数据目录分离
 
-`dtree` 将工具仓库与项目治理数据目录（`dtree-data/`）严格分离：
+`Quine`（`quine-belief`，CLI `quine`）将工具仓库与项目治理数据目录（`quine-data/`）严格分离：
 
-- `dtree-data/events/YYYY-MM.jsonl`：追加式事件日志（唯一真相源，纳入 Git 版本控制，UTF-8 编码、LF 换行）。
-- `dtree-data/views/{tree,cards}.md`：由 `dtree render` 生成的可读 Markdown 视图。
-- `dtree-data/.cache/projection.sqlite`：可随时删除重建的 SQLite 投影缓存（通过 `dtree-data/.gitignore` 中的 `.cache/` 排除出 Git）。
+- `quine-data/events/YYYY-MM.jsonl`：追加式事件日志（唯一真相源，纳入 Git 版本控制，UTF-8 编码、LF 换行）。
+- `quine-data/views/{tree,cards}.md`：由 `quine render` 生成的可读 Markdown 视图。
+- `quine-data/.cache/projection.sqlite`：可随时删除重建的 SQLite 投影缓存（通过 `quine-data/.gitignore` 中的 `.cache/` 排除出 Git）。
 
 ## 事件日志信封格式 (`schema_v = 2`)
 
@@ -16,12 +16,12 @@
 - `id`：`"{ts_ms:013d}-{8位小写hex}"`，字典序即时间序。
 - `ts`：UTC ISO8601 毫秒级时间戳，以 `Z` 结尾。
 - `actor`：`{type: "human"|"ai"|"system", id: str, model?: str}`。
-- `type`：10 种允许的事件类型之一。
+- `type`：事件类型标识。
 - `subject`：节点 ID 或规范化边键（`"{src}->{type}->{dst}"`）。
 - `payload`：事件载荷对象，按事件类型白名单严格校验。
 - `source`：`{kind: "human_utterance"|"conversation_summary"|"evidence"|"derivation", quote?: str, ref?: str}`。
 - `causes`：前置事件 ID 数组（可为空 `[]`），引用的事件必须存在。
-- `schema_v`：整数 `2`。
+- `schema_v`：整数 `2`。在 `0.2.0` 中 `schema_v` 仍为 `2`，因为新增的事件类型与可选字段属于向后兼容的加法扩展。
 
 重放顺序严格按 `(ts, id)` 排序，与文件内行序及合并顺序无关。`append` 通过 `os.open(..., os.O_APPEND)` 单次 `os.write` 整行并执行 `os.fsync`。
 
@@ -50,6 +50,7 @@
   3. `supported`：存在 ≥1 条未撤回且无 scope 冲突的支持证据（`testimony` 最多到此）。
   4. `conjecture`：其他情况。
 - **有效性 (`validity ∈ {in, out}`)**：当且仅当节点已 `deprecated`，或置信度为 `refuted`，或经 `confirmed depends` 边传递依赖某个 `out` 节点时为 `out`。
+- **未解决的失效节点 (`NODE_OUT_UNRESOLVED`)**：未被 `deprecated` 且置信度非 `refuted` 的节点若处于 `validity=out`，`quine check` 将报 `ERROR [NODE_OUT_UNRESOLVED]` 并给出上游失效链（如 `D5 ← F5(refuted)`）。合法解除方式仅为：`node.deprecated`、将导致失效的边改为 `rejected`，或对 `under` 边改挂到有效选项下。被反驳的节点自身处于 `out` 为正常状态，不报错。
 - **conflict（派生标记）**：两个 `validity=in` 且未 `deprecated` 的节点之间存在 `confirmed contradicts` 边。
 - **review_due**：当 `review_after < now` 时触发警告（可通过 `--now` 注入测试时间）。
 

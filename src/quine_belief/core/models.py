@@ -1,4 +1,4 @@
-"""Domain schemas, constants, and in-memory state dataclasses for dtree."""
+"""Domain schemas, constants, and in-memory state dataclasses for Quine."""
 
 from __future__ import annotations
 

@@ -128,7 +128,7 @@ class TestEvidenceSandboxAndCheck(unittest.TestCase):
         self.assertEqual(self._add_path_ev("ev_ok", "fixed.txt", "hello world", 15)[0], 0)
 
         # Tamper log line excerpt while keeping file_sha256 unchanged
-        log_path = self.root / "dtree-data" / "events" / "2026-11.jsonl"
+        log_path = self.root / "quine-data" / "events" / "2026-11.jsonl"
         text = log_path.read_text(encoding="utf-8").replace('"excerpt":"hello world"', '"excerpt":"missing"')
         log_path.write_text(text, encoding="utf-8", newline="\n")
 
@@ -157,7 +157,7 @@ class TestEvidenceSandboxAndCheck(unittest.TestCase):
         self.assertIn("UNRESOLVED_EDGE", warn_codes)
 
         # Unknown event type manually appended to log -> rebuild skips without crash, check errors
-        log_path = self.root / "dtree-data" / "events" / "2026-11.jsonl"
+        log_path = self.root / "quine-data" / "events" / "2026-11.jsonl"
         with log_path.open("a", encoding="utf-8", newline="\n") as fh:
             fh.write(
                 json.dumps(

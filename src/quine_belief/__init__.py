@@ -1,6 +1,6 @@
-"""dtree: Fact-grounded collaborative decision tree governance engine."""
+"""Quine (quine_belief): No belief is immune to revision."""
 
-__version__ = "2.0.0a1"
+__version__ = "0.2.0"
 CLI_SCHEMA_VERSION = "2.0"
 EVENT_SCHEMA_V = 2
 

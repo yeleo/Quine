@@ -7,8 +7,8 @@ import json
 from collections import deque
 from typing import Any
 
-from dtree.core.errors import BusinessError
-from dtree.core.models import (
+from quine_belief.core.errors import BusinessError
+from quine_belief.core.models import (
     EPISTEMIC_KINDS,
     VERIFIABLE_EVIDENCE_KINDS,
     DefeaterState,
@@ -19,7 +19,7 @@ from dtree.core.models import (
     ReplayIssue,
     SearchRecord,
 )
-from dtree.core.validate import validate_envelope_structure, validate_payload_structure
+from quine_belief.core.validate import validate_envelope_structure, validate_payload_structure
 
 
 def scopes_conflict(node_scope: dict[str, object], ev_scope: dict[str, object]) -> bool:

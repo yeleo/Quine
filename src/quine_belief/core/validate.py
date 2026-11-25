@@ -1,4 +1,4 @@
-"""Strict envelope, payload, and business-rule validation for dtree events."""
+"""Strict envelope, payload, and business-rule validation for Quine events."""
 
 from __future__ import annotations
 
@@ -6,9 +6,9 @@ import re
 from pathlib import Path
 from typing import Any
 
-from dtree import EVENT_SCHEMA_V
-from dtree.core.errors import BusinessError
-from dtree.core.events import (
+from quine_belief import EVENT_SCHEMA_V
+from quine_belief.core.errors import BusinessError
+from quine_belief.core.events import (
     EVENT_ID_RE,
     format_utc_iso_ms,
     generate_event_id,
@@ -16,7 +16,7 @@ from dtree.core.events import (
     parse_utc_iso_ms,
     utc_now_ms,
 )
-from dtree.core.models import (
+from quine_belief.core.models import (
     ACTOR_ALLOWED,
     ACTOR_REQUIRED,
     ACTOR_TYPES,
@@ -38,7 +38,7 @@ from dtree.core.models import (
     SOURCE_REQUIRED,
     GraphState,
 )
-from dtree.core.sandbox import verify_evidence_for_append
+from quine_belief.core.sandbox import verify_evidence_for_append
 
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 ENVELOPE_REQUIRED_OPTIONAL_ID_TS = ENVELOPE_REQUIRED - {"id", "ts"}
@@ -624,7 +624,7 @@ def prepare_and_validate_append_batch(
     project_root: Path,
 ) -> list[dict[str, Any]]:
     """Validate a batch of raw events against GraphState, auto-filling id, ts, and file_sha256."""
-    from dtree.core.derive import apply_event_strict
+    from quine_belief.core.derive import apply_event_strict
 
     prepared: list[dict[str, Any]] = []
     base_ms = utc_now_ms()

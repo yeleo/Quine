@@ -1,4 +1,4 @@
-"""CLI entrypoint and command handlers for dtree."""
+"""CLI entrypoint and command handlers for Quine."""
 
 from __future__ import annotations
 
@@ -9,32 +9,32 @@ import sys
 from pathlib import Path
 from typing import Any, Sequence
 
-from dtree import CLI_SCHEMA_VERSION
-from dtree.cli.output import (
+from quine_belief import CLI_SCHEMA_VERSION
+from quine_belief.cli.output import (
     configure_utf8_stdio,
     emit_error,
     emit_human_result,
     emit_json,
     format_issue,
 )
-from dtree.core.check import run_check
-from dtree.core.doctor import run_doctor
-from dtree.core.errors import BusinessError, DtreeError, UsageError
-from dtree.core.events import parse_event_input
-from dtree.core.graph import analyze_impact, get_card, show_node
-from dtree.core.projection import rebuild_projection
-from dtree.core.render import render_views
-from dtree.core.store import (
+from quine_belief.core.check import run_check
+from quine_belief.core.doctor import run_doctor
+from quine_belief.core.errors import BusinessError, QuineError, UsageError
+from quine_belief.core.events import parse_event_input
+from quine_belief.core.graph import analyze_impact, get_card, show_node
+from quine_belief.core.projection import rebuild_projection
+from quine_belief.core.render import render_views
+from quine_belief.core.store import (
     append_prepared_events,
     init_data_dir,
     load_graph_state_from_log,
     require_initialized_data_dir,
 )
-from dtree.core.validate import prepare_and_validate_append_batch
-from dtree.i18n import resolve_lang, t
+from quine_belief.core.validate import prepare_and_validate_append_batch
+from quine_belief.i18n import resolve_lang, t
 
 
-class _DtreeArgumentParser(argparse.ArgumentParser):
+class _QuineArgumentParser(argparse.ArgumentParser):
     """ArgumentParser raising UsageError (single-line, exit 2) instead of multi-line stderr usage."""
 
     def error(self, message: str) -> None:  # type: ignore[override]
@@ -42,7 +42,7 @@ class _DtreeArgumentParser(argparse.ArgumentParser):
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    common = _DtreeArgumentParser(add_help=False)
+    common = _QuineArgumentParser(add_help=False)
     common.add_argument("--root", default=argparse.SUPPRESS, help="Project root directory")
     common.add_argument(
         "--lang",
@@ -58,9 +58,9 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Emit structured JSON output",
     )
 
-    parser = _DtreeArgumentParser(
-        prog="dtree",
-        description="Fact-grounded collaborative decision tree governance CLI (v2)",
+    parser = _QuineArgumentParser(
+        prog="quine",
+        description="Fact-grounded collaborative belief revision and decision governance CLI",
     )
     parser.add_argument("--root", default=".", help="Project root directory (default: .)")
     parser.add_argument("--lang", choices=("en", "zh"), default=None, help="Output language")
@@ -68,7 +68,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sub = parser.add_subparsers(dest="command", required=True)
 
-    sub.add_parser("init", parents=[common], help="Initialize dtree-data directory")
+    sub.add_parser("init", parents=[common], help="Initialize quine-data directory")
 
     p_append = sub.add_parser("append", parents=[common], help="Validate and append events")
     p_append.add_argument("--file", dest="file_path", default=None, help="Event JSON/JSONL file")
@@ -95,8 +95,13 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_check = sub.add_parser("check", parents=[common], help="Verify event log and invariants")
     p_check.add_argument("--now", default=None, help="Override current UTC ISO/date for review_due")
+    p_check.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Print every individual check finding instead of aggregating by code",
+    )
 
-    sub.add_parser("render", parents=[common], help="Render Markdown views under dtree-data/views/")
+    sub.add_parser("render", parents=[common], help="Render Markdown views under quine-data/views/")
     sub.add_parser("doctor", parents=[common], help="Inspect Python, SQLite, FTS5, and data dir")
 
     return parser
@@ -221,7 +226,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
     if cmd == "show":
         if args.now is not None:
             # Validate --now early
-            from dtree.core.events import parse_date_or_iso_utc
+            from quine_belief.core.events import parse_date_or_iso_utc
 
             try:
                 parse_date_or_iso_utc(args.now)
@@ -321,7 +326,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
 
     if cmd == "check":
         if args.now is not None:
-            from dtree.core.events import parse_date_or_iso_utc
+            from quine_belief.core.events import parse_date_or_iso_utc
 
             try:
                 parse_date_or_iso_utc(args.now)
@@ -330,6 +335,18 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
         res = run_check(root, now_iso=args.now)
         err_list = [format_issue(iss, lang) for iss in res["errors"]]
         warn_list = [format_issue(iss, lang) for iss in res["warnings"]]
+        err_counts: dict[str, int] = {}
+        for item in err_list:
+            c = str(item["code"])
+            err_counts[c] = err_counts.get(c, 0) + 1
+        warn_counts: dict[str, int] = {}
+        for item in warn_list:
+            c = str(item["code"])
+            warn_counts[c] = warn_counts.get(c, 0) + 1
+        by_code: dict[str, int] = dict(err_counts)
+        for c, n in warn_counts.items():
+            by_code[c] = by_code.get(c, 0) + n
+        findings = err_list + warn_list
         ok = len(err_list) == 0
         exit_code = 0 if ok else 1
         code = "OK" if ok else "CHECK_FAILED"
@@ -350,8 +367,18 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
             "events": res["events"],
             "error_count": len(err_list),
             "warning_count": len(warn_list),
+            "counts": {
+                "total": len(findings),
+                "error_total": len(err_list),
+                "warning_total": len(warn_list),
+                "errors": err_counts,
+                "warnings": warn_counts,
+                "by_code": by_code,
+            },
             "errors": err_list,
             "warnings": warn_list,
+            "findings": findings,
+            "verbose": bool(args.verbose),
         }
 
     if cmd == "render":
@@ -369,14 +396,14 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Execute dtree CLI with clean exit codes and zero uncaught tracebacks."""
+    """Execute Quine CLI with clean exit codes and zero uncaught tracebacks."""
     configure_utf8_stdio()
     raw_argv = list(sys.argv[1:] if argv is None else argv)
     json_mode, explicit_lang, pre_cmd = _preparse_flags(raw_argv)
 
     try:
         lang = resolve_lang(explicit_lang if explicit_lang in ("en", "zh") else None)
-    except DtreeError:
+    except QuineError:
         lang = "en"
 
     if sys.version_info < (3, 12):
@@ -412,7 +439,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     json_mode=False,
                 )
         return exit_code
-    except DtreeError as exc:
+    except QuineError as exc:
         msg = t(exc.msg_key, lang, **exc.params)
         emit_error(code=exc.code, message=msg, command=pre_cmd, json_mode=json_mode)
         return exc.exit_code

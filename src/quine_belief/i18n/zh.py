@@ -1,8 +1,8 @@
-"""Chinese (zh) message catalog for dtree CLI and diagnostics."""
+"""Chinese (zh) message catalog for Quine CLI and diagnostics."""
 
 MESSAGES: dict[str, str] = {
     "ok": "成功",
-    "init.done": "已在 {data_dir} 初始化 dtree 数据目录",
+    "init.done": "已在 {data_dir} 初始化 Quine 数据目录",
     "append.done": "已追加 {count} 条事件到事件日志",
     "rebuild.done": "已完成投影重建（模式：{mode}），共处理 {events} 条事件、{nodes} 个节点",
     "rebuild.skipped_errors": "重放过程中发现 {count} 条无效记录，已跳过且未崩溃",
@@ -19,7 +19,7 @@ MESSAGES: dict[str, str] = {
     "err.python_version": "需要 Python >= 3.12（当前检测到 {version}）",
     "err.invalid_args": "参数错误：{detail}",
     "err.invalid_lang": "不支持的语言 '{lang}'，仅支持 'en' 或 'zh'",
-    "err.not_initialized": "未在 {root} 找到 dtree 数据目录，请先执行 'dtree init'",
+    "err.not_initialized": "未在 {root} 找到 Quine 数据目录，请先执行 'quine init'",
     "err.root_missing": "根目录不存在或不是目录：{root}",
     "err.file_not_found": "输入文件不存在：{path}",
     "err.empty_input": "未提供任何事件输入",
@@ -59,6 +59,7 @@ MESSAGES: dict[str, str] = {
     "err.cycle_detected": "确认的 depends 边 {src} -> {dst} 会形成依赖环路",
     "err.simulate_refute_non_epistemic": "不能对 {kind} 节点 '{node_id}' 使用 --simulate refute，请改用 --simulate deprecate",
     "err.conflict": "两个 validity=in 的未废弃节点 '{src}' 与 '{dst}' 之间存在已确认的 contradicts 冲突边",
+    "err.node_out_unresolved": "节点 '{node_id}' 因上游前提失效而处于 out 状态（{chain}）；请废弃该节点、将导致失效的边改为 rejected，或改挂到有效选项下",
     "err.replay_unknown_line": "重放 {file}:{line_no} 发生错误：{detail}",
     "err.internal": "发生未预期错误：{detail}",
     # Warnings

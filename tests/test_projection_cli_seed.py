@@ -41,7 +41,7 @@ class TestIsolationI18nRebuildAndSeed(unittest.TestCase):
             script = (
                 "import sys; "
                 f"sys.path[:0] = [{str(REPO_ROOT / 'src')!r}]; "
-                "from dtree.cli.main import main; "
+                "from quine_belief.cli.main import main; "
                 f"rc1 = main(['--root', {tmp!r}, '--json', 'init']); "
                 f"rc2 = main(['--root', {tmp!r}, '--json', 'append', '--file', {str(REPO_ROOT / 'seed' / 'seed.jsonl')!r}]); "
                 f"rc3 = main(['--root', {tmp!r}, '--json', 'rebuild']); "
@@ -76,16 +76,16 @@ class TestIsolationI18nRebuildAndSeed(unittest.TestCase):
             self.assertEqual(set(j_en.keys()), set(j_zh.keys()))
             self.assertNotEqual(j_en["message"], j_zh["message"])
 
-            old_env = os.environ.get("DTREE_LANG")
+            old_env = os.environ.get("QUINE_LANG")
             try:
-                os.environ["DTREE_LANG"] = "zh"
+                os.environ["QUINE_LANG"] = "zh"
                 _, env_zh_raw, _ = run_cli(["--root", str(root), "--json", "doctor"])
                 self.assertIn("环境诊断", json.loads(env_zh_raw)["message"])
             finally:
                 if old_env is None:
-                    os.environ.pop("DTREE_LANG", None)
+                    os.environ.pop("QUINE_LANG", None)
                 else:
-                    os.environ["DTREE_LANG"] = old_env
+                    os.environ["QUINE_LANG"] = old_env
 
     def test_cat13_incremental_equals_full_rebuild(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,7 +113,7 @@ class TestIsolationI18nRebuildAndSeed(unittest.TestCase):
             self.assertEqual(c2, 0)
             self.assertEqual(json.loads(out2)["mode"], "incremental")
 
-            db_path = root / "dtree-data" / ".cache" / "projection.sqlite"
+            db_path = root / "quine-data" / ".cache" / "projection.sqlite"
             inc_dump = _dump_db_tables(db_path)
 
             c3, out3, _ = run_cli(["--root", str(root), "--json", "rebuild", "--full"])
@@ -146,18 +146,21 @@ class TestIsolationI18nRebuildAndSeed(unittest.TestCase):
             self.assertEqual(chk_c, 0, msg=chk_out)
             self.assertEqual(json.loads(chk_out)["error_count"], 0)
 
+            _, f2_out, _ = run_cli(["--root", str(r1), "--json", "card", "F2"])
+            self.assertEqual(json.loads(f2_out)["confidence"], "supported")
+
             _, f3_out, _ = run_cli(["--root", str(r1), "--json", "card", "F3"])
-            self.assertEqual(json.loads(f3_out)["confidence"], "verified")
+            self.assertEqual(json.loads(f3_out)["confidence"], "supported")
 
             _, f1_out, _ = run_cli(["--root", str(r1), "--json", "card", "F1"])
             self.assertEqual(json.loads(f1_out)["confidence"], "supported")
 
             _, f5_out, _ = run_cli(["--root", str(r1), "--json", "card", "F5"])
-            self.assertEqual(json.loads(f5_out)["confidence"], "verified")
+            self.assertEqual(json.loads(f5_out)["confidence"], "supported")
 
             self.assertEqual(run_cli(["--root", str(r1), "--lang", "zh", "render"])[0], 0)
-            self.assertTrue((r1 / "dtree-data" / "views" / "tree.md").is_file())
-            self.assertTrue((r1 / "dtree-data" / "views" / "cards.md").is_file())
+            self.assertTrue((r1 / "quine-data" / "views" / "tree.md").is_file())
+            self.assertTrue((r1 / "quine-data" / "views" / "cards.md").is_file())
 
         # Mode 2: seed generated without PyYAML -> F3 testimony only -> supported
         with tempfile.TemporaryDirectory() as tmp2:
@@ -181,8 +184,8 @@ class TestIsolationI18nRebuildAndSeed(unittest.TestCase):
             self.assertEqual(f3_card2["confidence"], "supported")
 
     def test_search_projection_and_docs_parity_tool(self) -> None:
-        from dtree.core.projection import get_db_path, open_readonly_db, search_nodes_projection
-        from dtree.core.store import get_data_dir
+        from quine_belief.core.projection import get_db_path, open_readonly_db, search_nodes_projection
+        from quine_belief.core.store import get_data_dir
 
         with tempfile.TemporaryDirectory() as tmp:
             r = Path(tmp)

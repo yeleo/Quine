@@ -10,7 +10,8 @@ venv/
 .coverage
 htmlcov/
 .cache/
-dtree-data/.cache/
+quine-data/.cache/
+**/quine-data/.cache/
 *.sqlite
 *.sqlite3
 .DS_Store

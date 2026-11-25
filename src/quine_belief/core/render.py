@@ -1,4 +1,4 @@
-"""Markdown view renderer producing dtree-data/views/{tree,cards}.md."""
+"""Markdown view renderer producing quine-data/views/{tree,cards}.md."""
 
 from __future__ import annotations
 
@@ -6,14 +6,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from dtree.core.graph import _card_from_state
-from dtree.core.models import GraphState
-from dtree.core.store import get_data_dir, load_graph_state_from_log
+from quine_belief.core.graph import _card_from_state
+from quine_belief.core.models import GraphState
+from quine_belief.core.store import get_data_dir, load_graph_state_from_log
 
 _LABELS: dict[str, dict[str, str]] = {
     "en": {
-        "tree_title": "# dtree Overview",
-        "cards_title": "# dtree Conclusion Cards",
+        "tree_title": "# Quine Overview",
+        "cards_title": "# Quine Conclusion Cards",
         "summary": "## Summary",
         "nodes_total": "Nodes",
         "edges_total": "Edges",
@@ -34,8 +34,8 @@ _LABELS: dict[str, dict[str, str]] = {
         "conflict_flag": "CONFLICT",
     },
     "zh": {
-        "tree_title": "# dtree 决策树总览",
-        "cards_title": "# dtree 结论卡视图",
+        "tree_title": "# Quine 决策树总览",
+        "cards_title": "# Quine 结论卡视图",
         "summary": "## 概览统计",
         "nodes_total": "节点数",
         "edges_total": "边数",
@@ -157,7 +157,7 @@ def _render_cards_md(state: GraphState, lang: str) -> str:
 
 
 def render_views(project_root: Path, *, lang: str = "en") -> dict[str, Any]:
-    """Render tree.md and cards.md into dtree-data/views/ with UTF-8 LF."""
+    """Render tree.md and cards.md into quine-data/views/ with UTF-8 LF."""
     data_dir = get_data_dir(project_root)
     views_dir = data_dir / "views"
     views_dir.mkdir(parents=True, exist_ok=True)

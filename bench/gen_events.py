@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic benchmark event generator for dtree."""
+"""Synthetic benchmark event generator for Quine."""
 
 from __future__ import annotations
 
@@ -162,7 +162,7 @@ def append_incremental_events(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Generate synthetic dtree benchmark logs")
+    parser = argparse.ArgumentParser(description="Generate synthetic Quine benchmark logs")
     parser.add_argument("--nodes", type=int, default=20000, help="Number of nodes")
     parser.add_argument("--events", type=int, default=100000, help="Total number of events")
     parser.add_argument("--seed", type=int, default=42, help="Random seed")

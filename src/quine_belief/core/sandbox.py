@@ -7,7 +7,7 @@ import os
 import re
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-from dtree.core.errors import BusinessError
+from quine_belief.core.errors import BusinessError
 
 _SEP_SPLIT_RE = re.compile(r"[\\/]+")
 

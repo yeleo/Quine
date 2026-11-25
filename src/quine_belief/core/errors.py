@@ -1,9 +1,9 @@
-"""Typed exception hierarchy for dtree exit code mapping."""
+"""Typed exception hierarchy for Quine exit code mapping."""
 
 from __future__ import annotations
 
 
-class DtreeError(Exception):
+class QuineError(Exception):
     """Base error carrying exit code, stable error code, and i18n message key."""
 
     exit_code: int = 2
@@ -24,13 +24,13 @@ class DtreeError(Exception):
         super().__init__(f"{code}: {msg_key}")
 
 
-class BusinessError(DtreeError):
+class BusinessError(QuineError):
     """Business rule or gate failure (exit code 1)."""
 
     exit_code = 1
 
 
-class UsageError(DtreeError):
+class UsageError(QuineError):
     """CLI argument or environment precondition failure (exit code 2)."""
 
     exit_code = 2

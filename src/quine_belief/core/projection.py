@@ -10,22 +10,22 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-from dtree.core.derive import (
+from quine_belief.core.derive import (
     compute_card_digest,
     compute_node_confidence,
     has_confirmed_depends_path,
     replay_events_to_state,
     scopes_conflict,
 )
-from dtree.core.errors import BusinessError
-from dtree.core.events import (
+from quine_belief.core.errors import BusinessError
+from quine_belief.core.events import (
     _extract_sort_key,
     format_utc_iso_ms,
     iter_event_files,
     iter_events_sorted,
     utc_now_ms,
 )
-from dtree.core.models import (
+from quine_belief.core.models import (
     DefeaterState,
     EdgeState,
     EvidenceState,
@@ -34,8 +34,8 @@ from dtree.core.models import (
     ReplayIssue,
     SearchRecord,
 )
-from dtree.core.store import get_data_dir
-from dtree.core.validate import validate_envelope_structure, validate_payload_structure
+from quine_belief.core.store import get_data_dir
+from quine_belief.core.validate import validate_envelope_structure, validate_payload_structure
 
 PROJECTION_SCHEMA_VERSION = "2"
 
@@ -176,8 +176,8 @@ def get_db_path(data_dir: Path) -> Path:
 def probe_fts5_connection(conn: sqlite3.Connection) -> bool:
     """Probe whether FTS5 is available on the given SQLite connection."""
     try:
-        conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS _dtree_fts_probe USING fts5(x)")
-        conn.execute("DROP TABLE IF EXISTS _dtree_fts_probe")
+        conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS _quine_fts_probe USING fts5(x)")
+        conn.execute("DROP TABLE IF EXISTS _quine_fts_probe")
         return True
     except sqlite3.OperationalError:
         return False

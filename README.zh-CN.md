@@ -1,55 +1,67 @@
-<!-- source-sha256: 4245e5ef0b388ada9919fe9c861e15be15b77840dc8b49046c08433f28709208 -->
-# dtree (v2)
+<!-- source-sha256: 937f69af3f077aa2d2e556b07ffc428592418c1ea9c53099f3d1c3a1e0e501c9 -->
+# Quine(蒯因)
 
-[English README](README.md)
+> **没有任何信念可以免于修正。**
 
-**dtree** 是一个开源的、基于事实共同推演决策树的治理引擎。任何 LLM 配合 `dtree`，都可以与人从可核验的“事实”出发共同推演方案，确定性地派生置信度与有效性，并随着环境变化持续迭代。
+如今 AI 写了很多代码。写的过程中,它悄悄做了不少决定:支持哪些平台、用哪个库、"完成"意味着什么。而每个决定,都建立在对世界的某些假设之上。
 
-## 核心原则
+然后世界变了。需求变了,某个版本停止维护了,一个测试证明某条假设是错的。可没人说得清,有哪些决定站在这条假设上。
 
-- **核心零第三方依赖**：`src/dtree/` 仅使用 Python 标准库（`>= 3.12`），没有任何第三方运行时依赖（禁止使用 PyYAML）。可选扩展统一隔离到 `extras`（v2 里程碑 T1 暂不实现任何 extras）。
-- **追加式唯一真相源**：所有决策、事实、目标、猜想、证据、反驳项、搜索记录与关系边均保存在 `dtree-data/events/YYYY-MM.jsonl`。
-- **可重建 SQLite 投影**：`dtree-data/.cache/projection.sqlite` 为节点、边、证据、反驳项、结论卡与 FTS5/LIKE 检索建立索引，可随时删除并通过日志全量或增量重建。
-- **CLI + JSON 契约**：所有子命令统一支持 `--root`、`--lang {en,zh}` 与 `--json`（包含 `"schema_version": "2.0"`）。核心不做任何 IDE 适配或 MCP。
-- **工具与数据仓库分离**：`dtree` 工具仓库与任意目标项目的 `dtree-data/` 数据目录完全分离。
+于是你把话再对 AI 讲一遍;它把你已经否决的方案又提了回来;你重新审阅、重新核对、重新拍板。人成了瓶颈,不是因为 AI 慢,而是因为**让一切保持一致需要注意力,而注意力是唯一无法扩展的东西。**
 
-## 安装与环境要求
+## Quine 做什么
 
-- Python `>= 3.12`（CI 目标矩阵：3.12、3.13、3.14、3.15）。
-- `pyproject.toml` 中的发行包名占位为 `dtree-governance`（*PyPI 可用性未验证*），Python 导入名为 `dtree`。
+Quine 是你和 AI 共用的一本笔记,它记得"为什么"。
 
-无需任何第三方包即可直接从源码运行：
+- **事实、目标、猜想、决策分开存放,并彼此关联。** 什么是真的、你想要什么、你只是怀疑什么、你选了什么。
+- **置信度来自证据,而不是语气。** 一条事实,要有可复现的证据,并认真找过反驳,才算"已验证"。某个人(或某个 AI)的一句话算数,但只能算到一定程度。
+- **有变化时,会告诉你它牵动了什么。** 推翻一条事实,Quine 会列出所有建立在它之上的决策;如果你同时持有两条互相矛盾的信念,Quine 会把它报成错误。
+- **你负责说话,AI 负责记账。** 你提供事实,做只有你能做的判断;AI 负责重新推演、交叉核对,只把需要你判断的部分,以小步、易懂的方式带回来。*(开发中,见"状态"。)*
+- **没有任何东西神圣不可改。** 没有铁律。每条猜想都写明了:什么观察能推翻它。
 
-```bash
-PYTHONPATH=src python -m dtree doctor
-```
+## 一个小例子
 
-## 快速开始
+我们自己的项目就把决策存在 Quine 里。一条事实:*Python 3.10 已停止维护。* 一条建立在它之上的决策:*要求 Python 3.12 及以上。* 如果以后有人推翻了这条事实,这条决策会被标记为"建立在已被推翻的前提上",它下游的一切也会出现在影响报告里。
 
-```bash
-# 1. 初始化目标项目的数据目录
-python -m dtree init --root /path/to/project
+## 适合谁
 
-# 2. 校验并追加事件（例如导入自举种子数据）
-python -m dtree append --root /path/to/project --file seed/seed.jsonl
+任何用 AI 编码智能体做事、并且厌倦了反复解释、反复核对、反复决定的人:独立开发者、小团队,以及觉得 AI "总是忘了上周结论"的人。
 
-# 3. 重建 SQLite 投影
-python -m dtree rebuild --root /path/to/project
+## 它不是什么
 
-# 4. 查看节点、结论卡、影响面与门禁检查
-python -m dtree show F3 --root /path/to/project
-python -m dtree card F5 --root /path/to/project --json
-python -m dtree impact D9 --root /path/to/project --simulate deprecate
-python -m dtree check --root /path/to/project
-python -m dtree render --root /path/to/project --lang zh
-```
+不是聊天记录归档,不能替代测试,也不是神谕:它不替你做决定,也无法判断某个人说的话是否属实,只负责记录它被支持的程度。
 
-## 文档
+## 状态
 
-- [数据模型与派生规则](docs/zh/data-model.md)
-- [CLI 命令参考与退出码](docs/zh/cli.md)
-- [贡献指南（DCO + AI 披露）](CONTRIBUTING.md)
+早期、实验阶段。核心已经可用:追加式事件日志、由证据推导的置信度、影响面分析和矛盾检测。待完成:对话式工作流、带选项的分支决策,以及与 AI IDE 的集成。技术细节见 [`docs/`](docs/)。
+
+## 为什么叫 Quine
+
+取自哲学家蒯因(W. V. Quine)。他把知识看作一张信念之网,网上没有哪一根线可以免于修正。也取自"能输出自身的程序":这个项目的目标就是用它自己来维护它自己。
+
+## 鸣谢
+
+Quine 站在许多前人的思考之上。
+
+**我们所依据的思想**
+
+- W. V. Quine《经验论的两个教条》(1951),以及 Quine 与 Ullian 合著《信念之网》(1970):项目的名字与立场。
+- Karl Popper《科学发现的逻辑》:可证伪性,猜想必须说明什么能推翻它。
+- Jon Doyle《A Truth Maintenance System》(《Artificial Intelligence》,1979):记录信念的理由,并撤回依赖它的结论。
+- Johan de Kleer《An Assumption-based TMS》(《Artificial Intelligence》,1986):并行保留多种假设情境。
+- C. Alchourrón、P. Gärdenfors、D. Makinson 的 AGM 信念修订理论(1985):修订时改动尽量小。
+- Robin Bloomfield 与 John Rushby 的 *Assurance 2.0*:从多个视角看置信度,并主动寻找反驳项。
+
+**我们研读过、并将继续学习的相关项目**
+
+[foghorn](https://github.com/sandeep-alluru/foghorn)、[Crux](https://github.com/ardey26/crux)、[Hypotree](https://github.com/tygryso/hypotree)、[MnemeBrain Lite](https://github.com/mnemebrain/mnemebrain-lite)、[aelfrice](https://github.com/robotrocketscience/aelfrice)、[ftl-beliefs](https://pypi.org/project/ftl-beliefs/)、[dent8](https://docs.rs/dent8-core/latest/source/README.md),以及 [Doorstop](https://doorstop-dev.github.io/doorstop/REQ.html)(它的"可疑链接"启发过本项目的早期版本)。Quine 与它们的区别见 [`docs/related-work.zh.md`](docs/related-work.zh.md)。当我们采纳其中某个项目的设计时,会在这里明确致谢。
+
+如果你的工作影响过我们而我们遗漏了,请开一个 issue。
+
+## 由 AI 参与构建
+
+本项目的大部分代码由 AI 协助编写,由作者指导和审阅。提交里带有 `Assisted-by` 标记,详见 [CONTRIBUTING](CONTRIBUTING.md)。
 
 ## 许可证
 
-采用 [Apache License, Version 2.0](LICENSE) 开源许可证。所有贡献须遵守开发者原创声明（DCO）并明确披露 AI 参与情况，详见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [NOTICE](NOTICE)。
+Apache-2.0。贡献遵循开发者原产证明(提交需带 `Signed-off-by`)。

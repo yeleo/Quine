@@ -1,12 +1,11 @@
-# Note: Distribution name "dtree-governance" is a placeholder; PyPI availability is UNVERIFIED.
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "dtree-governance"
-version = "2.0.0a1"
-description = "Fact-grounded collaborative decision tree governance engine (stdlib-only core)"
+name = "quine-belief"
+version = "0.2.0"
+description = "Fact-grounded collaborative belief revision and decision governance engine (stdlib-only core)"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 requires-python = ">=3.12"
@@ -24,7 +23,7 @@ classifiers = [
 ]
 
 [project.scripts]
-dtree = "dtree.cli.main:entrypoint"
+quine = "quine_belief.cli.main:entrypoint"
 
 [tool.setuptools.packages.find]
 where = ["src"]

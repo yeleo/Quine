@@ -1,4 +1,4 @@
-"""Shared helpers for dtree unittest suite (stdlib only)."""
+"""Shared helpers for Quine unittest suite (stdlib only)."""
 
 from __future__ import annotations
 
@@ -16,8 +16,8 @@ SRC_DIR = REPO_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from dtree.cli.main import main as cli_main  # noqa: E402
-from dtree.core.events import format_utc_iso_ms, generate_event_id  # noqa: E402
+from quine_belief.cli.main import main as cli_main  # noqa: E402
+from quine_belief.core.events import format_utc_iso_ms, generate_event_id  # noqa: E402
 
 BASE_TS_MS = 1795564800000  # 2026-11-25T00:00:00.000Z
 

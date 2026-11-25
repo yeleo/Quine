@@ -7,17 +7,17 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-from dtree.core.derive import compute_node_confidence, derive_all
-from dtree.core.errors import BusinessError
-from dtree.core.events import format_utc_iso_ms, parse_date_or_iso_utc, utc_now_ms
-from dtree.core.models import EvidenceState, GraphState
-from dtree.core.projection import (
+from quine_belief.core.derive import compute_node_confidence, derive_all
+from quine_belief.core.errors import BusinessError
+from quine_belief.core.events import format_utc_iso_ms, parse_date_or_iso_utc, utc_now_ms
+from quine_belief.core.models import EvidenceState, GraphState
+from quine_belief.core.projection import (
     _compute_evidence_counts,
     get_db_path,
     is_projection_fresh,
     open_readonly_db,
 )
-from dtree.core.store import get_data_dir, load_graph_state_from_log
+from quine_belief.core.store import get_data_dir, load_graph_state_from_log
 
 
 def _ev_dict(ev: EvidenceState) -> dict[str, object]:

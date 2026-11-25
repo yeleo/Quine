@@ -8,18 +8,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from dtree.core.events import iter_event_files
-from dtree.core.projection import (
+from quine_belief.core.events import iter_event_files
+from quine_belief.core.projection import (
     get_db_path,
     is_projection_fresh,
     open_readonly_db,
     probe_fts5_runtime,
 )
-from dtree.core.store import GITIGNORE_CONTENT, get_data_dir
+from quine_belief.core.store import GITIGNORE_CONTENT, get_data_dir
 
 
 def run_doctor(project_root: Path) -> dict[str, Any]:
-    """Inspect runtime capabilities and dtree-data status without modifying disk."""
+    """Inspect runtime capabilities and quine-data status without modifying disk."""
     data_dir = get_data_dir(project_root)
     events_dir = data_dir / "events"
     views_dir = data_dir / "views"

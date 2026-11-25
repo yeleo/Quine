@@ -1,8 +1,8 @@
-"""English message catalog for dtree CLI and diagnostics."""
+"""English message catalog for Quine CLI and diagnostics."""
 
 MESSAGES: dict[str, str] = {
     "ok": "OK",
-    "init.done": "Initialized dtree data directory at {data_dir}",
+    "init.done": "Initialized Quine data directory at {data_dir}",
     "append.done": "Appended {count} event(s) to event log",
     "rebuild.done": "Rebuilt projection ({mode}) with {events} event(s) and {nodes} node(s)",
     "rebuild.skipped_errors": "Replay encountered {count} invalid line(s); skipped without crashing",
@@ -19,7 +19,7 @@ MESSAGES: dict[str, str] = {
     "err.python_version": "Python >= 3.12 is required (detected {version})",
     "err.invalid_args": "Invalid arguments: {detail}",
     "err.invalid_lang": "Unsupported language '{lang}'; expected 'en' or 'zh'",
-    "err.not_initialized": "dtree data directory not found at {root}; run 'dtree init' first",
+    "err.not_initialized": "Quine data directory not found at {root}; run 'quine init' first",
     "err.root_missing": "Root path does not exist or is not a directory: {root}",
     "err.file_not_found": "Input file not found: {path}",
     "err.empty_input": "No input events provided",
@@ -59,6 +59,7 @@ MESSAGES: dict[str, str] = {
     "err.cycle_detected": "Confirmed depends edge {src} -> {dst} creates a dependency cycle",
     "err.simulate_refute_non_epistemic": "Cannot simulate refute on {kind} node '{node_id}'; use --simulate deprecate",
     "err.conflict": "Active conflict between validity=in nodes '{src}' and '{dst}' via confirmed contradicts edge",
+    "err.node_out_unresolved": "Node '{node_id}' is out due to invalidated upstream premise ({chain}); deprecate it, reject the causing edge, or re-attach under a valid option",
     "err.replay_unknown_line": "Replay error in {file}:{line_no}: {detail}",
     "err.internal": "Unexpected error: {detail}",
     # Warnings

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] - 2026-11-25
+
+### Changed
+- Renamed project from `dtree` to **Quine** (蒯因); PyPI package `quine-belief`, import package `quine_belief`, CLI `quine`, data directory `quine-data/`, and language env var `QUINE_LANG`.
+- Seed honesty fix: removed unexecuted `search.recorded` (`none_found`) bootstrap events from `F2`, `F3`, and `F5` (now derived as `supported`), and replaced `model="human+ai"` with `{"type":"ai","id":"seed-builder"}`.
+- Aggregated `quine check` human output by code (up to 3 examples per code, full detail via `--verbose`); JSON output keeps full `errors`/`warnings`/`findings` and adds `counts` summary.
+
+### Added
+- `NODE_OUT_UNRESOLVED` check error rule with upstream invalidation chains (e.g., `D5 ← F5(refuted)`).
+
 ## [2.0.0a1] - 2026-11-25
 
 ### Added

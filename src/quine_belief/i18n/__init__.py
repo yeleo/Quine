@@ -1,12 +1,12 @@
-"""Internationalization (i18n) lookup and language resolution for dtree."""
+"""Internationalization (i18n) lookup and language resolution for Quine."""
 
 from __future__ import annotations
 
 import locale
 import os
 
-from dtree.core.errors import UsageError
-from dtree.i18n import en, zh
+from quine_belief.core.errors import UsageError
+from quine_belief.i18n import en, zh
 
 SUPPORTED_LANGS = ("en", "zh")
 _CATALOGS: dict[str, dict[str, str]] = {
@@ -16,13 +16,13 @@ _CATALOGS: dict[str, dict[str, str]] = {
 
 
 def resolve_lang(explicit_lang: str | None = None) -> str:
-    """Resolve output language from CLI flag, DTREE_LANG env var, or system locale."""
+    """Resolve output language from CLI flag, QUINE_LANG env var, or system locale."""
     if explicit_lang is not None:
         if explicit_lang not in SUPPORTED_LANGS:
             raise UsageError("INVALID_ARGS", "err.invalid_lang", lang=explicit_lang)
         return explicit_lang
 
-    env_lang = os.environ.get("DTREE_LANG", "").strip()
+    env_lang = os.environ.get("QUINE_LANG", "").strip()
     if env_lang:
         normalized = env_lang.lower().split(".")[0].split("_")[0].split("-")[0]
         if env_lang in SUPPORTED_LANGS:

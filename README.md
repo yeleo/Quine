@@ -1,54 +1,66 @@
-# dtree (v2)
+# Quine
 
-[中文文档](README.zh-CN.md)
+> **No belief is immune to revision.**
 
-**dtree** is an open-source, fact-grounded collaborative decision tree governance engine. Any LLM paired with `dtree` can work alongside humans starting from verifiable facts, derive confidence and validity deterministically, and iterate continuously as environments change.
+AI now writes much of our code. Along the way it quietly makes decisions — which platforms to support, which library to use, what "done" means — and every one of them rests on assumptions about the world.
 
-## Core Principles
+Then the world moves. A requirement changes. A version reaches end of life. A test proves an assumption wrong. And nobody can say which decisions were standing on it.
 
-- **Stdlib-only core**: `src/dtree/` uses only the Python standard library (`>= 3.12`), with zero third-party runtime dependencies (no PyYAML). Optional extensions belong in `extras` (none implemented in v2 milestone T1).
-- **Append-only source of truth**: Decisions, facts, goals, conjectures, evidence, defeaters, searches, and edges live in `dtree-data/events/YYYY-MM.jsonl`.
-- **Rebuildable SQLite projection**: `dtree-data/.cache/projection.sqlite` indexes nodes, edges, evidence, defeaters, cards, and FTS5/LIKE search, and can be deleted and rebuilt at any time.
-- **CLI + JSON contract**: All commands support `--root`, `--lang {en,zh}`, and `--json` (`"schema_version": "2.0"`). No IDE plugins or MCP servers in core.
-- **Tool/Data separation**: The `dtree` tool repository is independent from any project's `dtree-data/` directory.
+So you explain things to the AI again. It re-proposes what you already rejected. You review, re-check and re-decide. The human becomes the bottleneck — not because the AI is slow, but because **keeping everything consistent costs attention, and attention is the one thing that doesn't scale.**
 
-## Installation & Requirements
+## What Quine does
 
-- Python `>= 3.12` (tested matrix target: 3.12, 3.13, 3.14, 3.15).
-- Distribution placeholder name in `pyproject.toml`: `dtree-governance` (*PyPI availability unverified*). Import package name: `dtree`.
+Quine is a shared notebook for you and your AI that remembers *why*.
 
-Run directly from source without external dependencies:
+- **Facts, goals, hunches and decisions are kept apart — and linked.** What is true, what you want, what you only suspect, what you chose.
+- **Confidence comes from evidence, not from sounding sure.** A fact counts as verified only after reproducible evidence and an honest search for counter-arguments. Someone's say-so — a human's or an AI's — counts, but only so far.
+- **When something changes, you are told what it touches.** Refute a fact and Quine lists every decision that rested on it. Hold two beliefs that contradict each other and Quine flags it as an error.
+- **You talk; the AI does the bookkeeping.** You supply the facts and make the calls only you can make. The AI re-derives, cross-checks, and brings back only what needs your judgment, in small steps. *(Under construction — see Status.)*
+- **Nothing is sacred.** There are no iron laws. Every conjecture states what would disprove it.
 
-```bash
-PYTHONPATH=src python -m dtree doctor
-```
+## A small example
 
-## Quick Start
+Our own project keeps its decisions in Quine. One fact: *Python 3.10 is end of life.* One decision that rests on it: *require Python 3.12 or newer.* If someone later disproves the fact, the decision is marked as resting on a refuted premise, and everything downstream of it shows up in the impact report.
 
-```bash
-# 1. Initialize project data directory
-python -m dtree init --root /path/to/project
+## Who it is for
 
-# 2. Append events (e.g. bootstrap seed)
-python -m dtree append --root /path/to/project --file seed/seed.jsonl
+Anyone building with AI coding agents who is tired of re-explaining, re-checking and re-deciding — solo builders, small teams, and anyone whose AI "forgets" last week's conclusions.
 
-# 3. Rebuild SQLite projection
-python -m dtree rebuild --root /path/to/project
+## What it is not
 
-# 4. Inspect node, conclusion card, impact, and invariants
-python -m dtree show F3 --root /path/to/project
-python -m dtree card F5 --root /path/to/project --json
-python -m dtree impact D9 --root /path/to/project --simulate deprecate
-python -m dtree check --root /path/to/project
-python -m dtree render --root /path/to/project --lang en
-```
+Not a chat-log archive. Not a replacement for tests. Not an oracle: it won't decide for you, and it cannot tell whether a person's statement is true — it only tracks how well supported it is.
 
-## Documentation
+## Status
 
-- [Data Model & Derivation Rules](docs/en/data-model.md)
-- [CLI Reference & Exit Codes](docs/en/cli.md)
-- [Contributing (DCO + AI Disclosure)](CONTRIBUTING.md)
+Early and experimental. The core works: an append-only event log, evidence-driven confidence, impact analysis and conflict detection. Still to come: the conversational workflow, branching decisions with options, and integrations with AI IDEs. Technical details live in [`docs/`](docs/).
+
+## Why "Quine"?
+
+After the philosopher W. V. Quine, who pictured knowledge as a web of belief in which no strand is exempt from revision — and after the programs that reproduce themselves, because this project is meant to be maintained with itself.
+
+## Acknowledgments
+
+Quine stands on a lot of earlier thinking.
+
+**Ideas we build on**
+
+- W. V. Quine, *Two Dogmas of Empiricism* (1951), and Quine & Ullian, *The Web of Belief* (1970) — the name and the stance.
+- Karl Popper, *The Logic of Scientific Discovery* — falsifiability: a conjecture must say what would refute it.
+- Jon Doyle, "A Truth Maintenance System" (*Artificial Intelligence*, 1979) — recording the reasons for beliefs and retracting what depended on them.
+- Johan de Kleer, "An Assumption-based TMS" (*Artificial Intelligence*, 1986) — keeping alternative assumption contexts side by side.
+- C. Alchourrón, P. Gärdenfors and D. Makinson, the AGM theory of belief revision (1985) — change as little as necessary.
+- Robin Bloomfield and John Rushby, *Assurance 2.0* — confidence viewed from several perspectives, and actively hunting for defeaters.
+
+**Related projects we have studied and will keep learning from**
+
+[foghorn](https://github.com/sandeep-alluru/foghorn), [Crux](https://github.com/ardey26/crux), [Hypotree](https://github.com/tygryso/hypotree), [MnemeBrain Lite](https://github.com/mnemebrain/mnemebrain-lite), [aelfrice](https://github.com/robotrocketscience/aelfrice), [ftl-beliefs](https://pypi.org/project/ftl-beliefs/), [dent8](https://docs.rs/dent8-core/latest/source/README.md), and [Doorstop](https://doorstop-dev.github.io/doorstop/REQ.html) (whose suspect links inspired an early iteration of this project). See [`docs/related-work.md`](docs/related-work.md) for how Quine differs. When we adopt a design from any of them, we will credit it here.
+
+If your work shaped ours and we missed it, please open an issue.
+
+## Built with AI
+
+Much of this code was written with AI assistance, directed and reviewed by the author. Commits carry `Assisted-by` trailers; see [CONTRIBUTING](CONTRIBUTING.md).
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](LICENSE). All contributions require Developer Certificate of Origin (DCO) sign-off and explicit AI participation disclosure; see [CONTRIBUTING.md](CONTRIBUTING.md) and [NOTICE](NOTICE).
+Apache-2.0. Contributions are accepted under the Developer Certificate of Origin (`Signed-off-by`).

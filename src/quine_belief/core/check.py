@@ -2,15 +2,58 @@
 
 from __future__ import annotations
 
+from collections import deque
 from pathlib import Path
 from typing import Any
 
-from dtree.core.derive import find_confirmed_depends_cycles
-from dtree.core.errors import BusinessError
-from dtree.core.events import format_utc_iso_ms, parse_date_or_iso_utc, utc_now_ms
-from dtree.core.models import ReplayIssue
-from dtree.core.sandbox import check_evidence_file_state
-from dtree.core.store import get_data_dir, load_graph_state_from_log
+from quine_belief.core.derive import find_confirmed_depends_cycles
+from quine_belief.core.errors import BusinessError
+from quine_belief.core.events import format_utc_iso_ms, parse_date_or_iso_utc, utc_now_ms
+from quine_belief.core.models import GraphState, ReplayIssue
+from quine_belief.core.sandbox import check_evidence_file_state
+from quine_belief.core.store import get_data_dir, load_graph_state_from_log
+
+
+def _reconstruct_chain(
+    parent_map: dict[str, str | None], leaf_id: str, leaf_label: str
+) -> str:
+    parts: list[str] = [leaf_label]
+    cur = parent_map.get(leaf_id)
+    while cur is not None:
+        parts.append(cur)
+        cur = parent_map.get(cur)
+    parts.reverse()
+    return " ← ".join(parts)
+
+
+def find_out_invalidation_chain(state: GraphState, start_id: str) -> str:
+    """Return shortest deterministic upstream invalidation chain (e.g., 'D5 ← F5(refuted)')."""
+    parent_map: dict[str, str | None] = {start_id: None}
+    queue: deque[str] = deque([start_id])
+    while queue:
+        cur_id = queue.popleft()
+        cur_node = state.nodes.get(cur_id)
+        if cur_node is None:
+            continue
+        if cur_id != start_id:
+            if cur_node.deprecated:
+                return _reconstruct_chain(parent_map, cur_id, f"{cur_id}(deprecated)")
+            if cur_node.confidence == "refuted":
+                return _reconstruct_chain(parent_map, cur_id, f"{cur_id}(refuted)")
+        next_ids = sorted(
+            dst
+            for (src, etype, dst), edge in state.edges.items()
+            if src == cur_id
+            and etype == "depends"
+            and edge.state == "confirmed"
+            and dst in state.nodes
+            and state.nodes[dst].validity == "out"
+        )
+        for nxt in next_ids:
+            if nxt not in parent_map:
+                parent_map[nxt] = cur_id
+                queue.append(nxt)
+    return f"{start_id}(out)"
 
 
 def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, Any]:
@@ -137,6 +180,20 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
                         subject=ev.node_id,
                     )
                 )
+
+    # ERROR: unresolved out nodes (not deprecated, not refuted, validity=out from upstream)
+    for nid, node in sorted(state.nodes.items()):
+        if not node.deprecated and node.confidence != "refuted" and node.validity == "out":
+            chain = find_out_invalidation_chain(state, nid)
+            issues.append(
+                ReplayIssue(
+                    severity="ERROR",
+                    code="NODE_OUT_UNRESOLVED",
+                    msg_key="err.node_out_unresolved",
+                    params={"node_id": nid, "chain": chain},
+                    subject=nid,
+                )
+            )
 
     # WARN: review_due
     for nid, node in sorted(state.nodes.items()):
