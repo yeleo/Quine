@@ -34,4 +34,9 @@ jobs:
 
       - name: Run isolated zero-dependency verification
         run: |
-          python -S -I -c "import pathlib, sys, unittest; root = pathlib.Path.cwd(); sys.path[:0] = [str(root / 'src'), str(root / 'tests')]; suite = unittest.defaultTestLoader.discover('tests'); res = unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if res.wasSuccessful() else 1)"
+          python -S -I -c "import pathlib, sys, unittest; root = pathlib.Path.cwd(); sys.path[:0] = [str(root), str(root / 'src')]; suite = unittest.defaultTestLoader.discover('tests'); res = unittest.TextTestRunner(verbosity=2).run(suite); sys.exit(0 if res.wasSuccessful() else 1)"
+
+      - name: Install package and check dogfood belief store
+        run: |
+          python -m pip install --no-deps .
+          quine --root dogfood check

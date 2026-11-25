@@ -313,8 +313,288 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
     return events
 
 
-def write_seed_jsonl(output_path: Path, *, allow_pyyaml: bool = True, pyyaml_python: str | None = None) -> int:
+def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = None) -> list[dict[str, Any]]:
+    """Build extended Quine dogfood events on top of honest T1 baseline events."""
     events = build_seed_events(allow_pyyaml=allow_pyyaml, pyyaml_python=pyyaml_python)
+    seq = len(events)
+    created: dict[str, str] = {ev["subject"]: ev["id"] for ev in events if ev["type"] == "node.created"}
+
+    def add(ev_type: str, subject: str, payload: dict[str, Any], causes: list[str] | None = None) -> str:
+        nonlocal seq
+        ts_ms = EPOCH_BASE_MS + seq
+        seq += 1
+        ev_id = _det_id(ts_ms, f"{ev_type}:{subject}:{seq}")
+        events.append(
+            {
+                "id": ev_id,
+                "ts": _format_ts(ts_ms),
+                "actor": ACTOR,
+                "type": ev_type,
+                "subject": subject,
+                "payload": payload,
+                "source": SOURCE,
+                "causes": causes or [],
+                "schema_v": 2,
+            }
+        )
+        if ev_type == "node.created":
+            created[subject] = ev_id
+        return ev_id
+
+    # F6 & F7: Quine rename / PyPI availability and Python matrix environment observations
+    f6_ev = add(
+        "node.created",
+        "F6",
+        {
+            "kind": "fact",
+            "statement": "项目改名为 Quine（中文：蒯因），发行包名为 quine-belief、导入包名为 quine_belief、命令为 quine；PyPI 上 quine 已被占用（HTTP 200，0.0.2 'Quine meta package'），quine-belief 与 quine-web 均未占用（HTTP 404）。",
+        },
+    )
+    add(
+        "evidence.added",
+        "F6",
+        {
+            "evidence_id": "ev-F6-1",
+            "kind": "observation",
+            "method": "urllib.request GET https://pypi.org/pypi/{quine,quine-belief,quine-web}/json",
+            "result": "supports",
+            "scope": {"registry": "PyPI"},
+            "observed_at": "2026-11-25",
+            "reproducible": True,
+            "excerpt": "quine -> HTTP 200 (version='0.0.2', summary='Quine meta package'); quine-belief -> HTTP 404; quine-web -> HTTP 404",
+        },
+        causes=[f6_ev],
+    )
+    add(
+        "evidence.added",
+        "F6",
+        {
+            "evidence_id": "ev-F6-2",
+            "kind": "document",
+            "method": "PyPI JSON metadata for quine-belief and package pyproject metadata",
+            "result": "supports",
+            "scope": {"package": "quine-belief", "cli": "quine"},
+            "observed_at": "2026-11-25",
+            "reproducible": True,
+            "uri": "https://pypi.org/pypi/quine-belief/json",
+            "excerpt": "name='quine-belief', script='quine', module='quine_belief'",
+        },
+        causes=[f6_ev],
+    )
+
+    f7_ev = add(
+        "node.created",
+        "F7",
+        {
+            "kind": "fact",
+            "statement": "Windows 默认 PATH 中的 python 为 3.10.22（不满足 >=3.12 约束）；本机已安装 Python 3.14.9（miniconda3）、conda 3.13.18（py313）与 3.15.2（py315），WSL 已安装 3.12.14 与 3.14.4。",
+        },
+    )
+    add(
+        "evidence.added",
+        "F7",
+        {
+            "evidence_id": "ev-F7-1",
+            "kind": "observation",
+            "method": "python --version & conda env Python version checks",
+            "result": "supports",
+            "scope": {"os": "windows"},
+            "observed_at": "2026-11-25",
+            "reproducible": True,
+            "excerpt": "PATH python -> Python 3.10.22; C:\\ProgramData\\miniconda3\\python.exe -> 3.14.9; py313 -> Python 3.13.18; py315 -> Python 3.15.2",
+        },
+        causes=[f7_ev],
+    )
+
+    # C3 & C4: Real environment probe & 100k benchmark evidence
+    add(
+        "evidence.added",
+        "C3",
+        {
+            "evidence_id": "ev-C3-1",
+            "kind": "observation",
+            "method": "sqlite3 FTS5 virtual table probe on Windows & WSL",
+            "result": "supports",
+            "scope": {"os": "windows", "python": "3.14.9"},
+            "observed_at": "2026-11-25",
+            "reproducible": True,
+            "excerpt": "platform=Windows-11-10.0.26300-SP0, py=3.14.9, sqlite=3.53.4, fts5=True",
+        },
+        causes=[created["C3"]],
+    )
+    add(
+        "evidence.added",
+        "C4",
+        {
+            "evidence_id": "ev-C4-1",
+            "kind": "observation",
+            "method": "python bench/run.py --scales 100000 (T1 1dffe1c & P1 5e6dbeb on Windows / WSL)",
+            "result": "supports",
+            "scope": {"events": 100000, "nodes": 20000},
+            "observed_at": "2026-11-25",
+            "reproducible": True,
+            "excerpt": "log=34.396 MiB; Win T1 23.3509s / 109.214 MiB; Win P1 31.8761s / 117.939 MiB (both <60s & <500MB)",
+        },
+        causes=[created["C4"]],
+    )
+
+    # C5: 1M event replay hypothesis -> refuted by real benchmark observation
+    c5_ev = add(
+        "node.created",
+        "C5",
+        {
+            "kind": "conjecture",
+            "statement": "100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。",
+            "falsifier": "任意规模为 100 万事件的合成日志重放在默认环境中超过 60 秒或 tracemalloc 峰值内存超过 500 MB。",
+        },
+    )
+    add(
+        "evidence.added",
+        "C5",
+        {
+            "evidence_id": "ev-C5-1",
+            "kind": "observation",
+            "method": "python bench/run.py --scales 1000000 --skip-impact (T1 1dffe1c baseline & P1 5e6dbeb on Windows-11)",
+            "result": "refutes",
+            "scope": {"events": 1000000, "nodes": 200000, "os": "windows"},
+            "observed_at": "2026-11-25",
+            "reproducible": True,
+            "excerpt": "T1 Win 1M: full_rebuild_sec=214.1712 (>60s), peak_memory_tracemalloc_mib=1106.949 (>500MB); P1 Win 1M: full_rebuild_sec=310.7279, peak=1193.844 MiB",
+        },
+        causes=[c5_ev],
+    )
+
+    # C6: Thin dialogue protocol + thin adapter cross-model conjecture
+    add(
+        "node.created",
+        "C6",
+        {
+            "kind": "conjecture",
+            "statement": "只维护完整对话协议（docs/{en,zh}/dialogue-protocol.md）与薄适配层（AGENTS.md + SKILL.md）已足以跨模型稳定遵守 13 条对话规则。",
+            "falsifier": "在至少两类不同模型或跨会话盲测中出现跳过滚动账本、遗漏矛盾追问或未先运行 quine check，且增厚适配器可显著改善遵守率，则反驳本猜想。",
+            "note": "状态:待检验",
+            "tags": ["investigating"],
+        },
+    )
+
+    # Upgrade D5 with formal revisit_if & options before defining D15 child under D5[3.12]
+    add(
+        "node.revised",
+        "D5",
+        {
+            "revisit_if": "3.12 进入 EOL 前一年",
+            "reason": "补充结构化 revisit_if 条件以配合 T2 决策分支模型",
+        },
+        causes=[created["D5"]],
+    )
+    opt_310_ev = add(
+        "option.defined",
+        "D5",
+        {
+            "key": "3.10",
+            "summary": "以 Python 3.10 作为最低支持版本",
+            "state": "rejected",
+            "reason_rejected": "Python 3.10 已达 EOL（最终版本 3.10.22），见 F5 与 F7。",
+        },
+        causes=[created["D5"], created["F5"], f7_ev],
+    )
+    opt_311_ev = add(
+        "option.defined",
+        "D5",
+        {
+            "key": "3.11",
+            "summary": "以 Python 3.11 作为最低支持版本",
+            "state": "rejected",
+            "reason_rejected": "Python 3.11 将于 2027-10 EOL，维护窗口过短，见 F5。",
+        },
+        causes=[created["D5"], created["F5"]],
+    )
+    opt_312_ev = add(
+        "option.defined",
+        "D5",
+        {
+            "key": "3.12",
+            "summary": "以 Python 3.12 作为最低支持版本",
+            "state": "chosen",
+            "note": "2028-10 EOL，兼顾标准库现代语法与维护周期。",
+        },
+        causes=[created["D5"], created["F5"]],
+    )
+
+    # D10-D14: Core T2 architectural decisions
+    d10_ev = add(
+        "node.created",
+        "D10",
+        {"kind": "decision", "statement": "T2 全项目改名为 Quine（发行包 quine-belief / 导入包 quine_belief / 命令 quine）。"},
+        causes=[f6_ev],
+    )
+    d11_ev = add(
+        "node.created",
+        "D11",
+        {"kind": "decision", "statement": "决策分支模型采用 selection=single|multi 与唯一 confirmed under 边构成无环子树，选项翻案时整棵子树失效。"},
+        causes=[created["G1"], created["D6"]],
+    )
+    d12_ev = add(
+        "node.created",
+        "D12",
+        {"kind": "decision", "statement": "需复核（needs_review）基于直接上游 state_ts(u) > ack_ts(n) 判定；触发条件涵盖语义/选项/有效性变更及置信度降级，不因置信度升级触发。"},
+        causes=[created["F1"], created["D1"]],
+    )
+    d13_ev = add(
+        "node.created",
+        "D13",
+        {"kind": "decision", "statement": "人工闸门事件通过 actor/source 与 quote 唯一性校验防止无意越界；真正的防伪强制性依赖代码评审与分支保护。"},
+        causes=[created["G1"], created["D8"]],
+    )
+    d14_ev = add(
+        "node.created",
+        "D14",
+        {"kind": "decision", "statement": "采用双语完整对话协议（docs/{en,zh}/dialogue-protocol.md）作为唯一真相源，仅提供薄适配层（AGENTS.md + SKILL.md）。"},
+        causes=[created["G2"], created["G4"]],
+    )
+    d15_ev = add(
+        "node.created",
+        "D15",
+        {"kind": "decision", "statement": "CI 验证矩阵涵盖 Python 3.12+ 与 PyYAML 依赖探测。"},
+        causes=[created["D5"], opt_312_ev, created["F3"], f7_ev],
+    )
+
+    # Confirmed depends & under edges for D10-D15 (no node depends on refuted C5)
+    for src, dst, c_ev in (
+        ("D10", "F6", f6_ev),
+        ("D11", "G1", created["G1"]),
+        ("D11", "D6", created["D6"]),
+        ("D12", "F1", created["F1"]),
+        ("D12", "D1", created["D1"]),
+        ("D13", "G1", created["G1"]),
+        ("D13", "D8", created["D8"]),
+        ("D14", "G2", created["G2"]),
+        ("D14", "G4", created["G4"]),
+        ("D15", "F3", created["F3"]),
+        ("D15", "F7", f7_ev),
+    ):
+        add(
+            "edge.resolved",
+            f"{src}->depends->{dst}",
+            {"edge": {"src": src, "dst": dst, "type": "depends"}, "state": "confirmed", "note": "dogfood dependency"},
+            causes=[created[src], c_ev],
+        )
+
+    add(
+        "edge.resolved",
+        "D15->under->D5[3.12]",
+        {
+            "edge": {"src": "D15", "dst": "D5", "type": "under", "option": "3.12"},
+            "state": "confirmed",
+            "note": "CI Python matrix follows selected minimum Python 3.12 option",
+        },
+        causes=[d15_ev, opt_310_ev, opt_311_ev, opt_312_ev],
+    )
+
+    return events
+
+
+def write_events_jsonl(output_path: Path, events: list[dict[str, Any]]) -> int:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8", newline="\n") as fh:
         for ev in events:
@@ -322,12 +602,62 @@ def write_seed_jsonl(output_path: Path, *, allow_pyyaml: bool = True, pyyaml_pyt
     return len(events)
 
 
+def write_seed_jsonl(output_path: Path, *, allow_pyyaml: bool = True, pyyaml_python: str | None = None) -> int:
+    events = build_seed_events(allow_pyyaml=allow_pyyaml, pyyaml_python=pyyaml_python)
+    return write_events_jsonl(output_path, events)
+
+
+def build_dogfood_store(
+    dogfood_root: Path,
+    *,
+    allow_pyyaml: bool = True,
+    pyyaml_python: str | None = None,
+) -> int:
+    """Create or refresh a real quine-data store under dogfood_root with rendered views."""
+    repo_root = Path(__file__).resolve().parent.parent
+    src_dir = str(repo_root / "src")
+    if src_dir not in sys.path:
+        sys.path.insert(0, src_dir)
+    from quine_belief.cli.main import main as quine_main
+
+    data_dir = dogfood_root / "quine-data"
+    if data_dir.exists():
+        shutil.rmtree(data_dir)
+    events = build_dogfood_events(allow_pyyaml=allow_pyyaml, pyyaml_python=pyyaml_python)
+    tmp_jsonl = dogfood_root / "_dogfood_events.tmp.jsonl"
+    try:
+        write_events_jsonl(tmp_jsonl, events)
+        if quine_main(["--root", str(dogfood_root), "init"]) != 0:
+            raise RuntimeError("quine init failed for dogfood store")
+        if quine_main(["--root", str(dogfood_root), "append", "--file", str(tmp_jsonl)]) != 0:
+            raise RuntimeError("quine append failed for dogfood store")
+        if quine_main(["--root", str(dogfood_root), "--lang", "zh", "render"]) != 0:
+            raise RuntimeError("quine render failed for dogfood store")
+        if quine_main(["--root", str(dogfood_root), "check"]) != 0:
+            raise RuntimeError("quine check failed for dogfood store")
+    finally:
+        if tmp_jsonl.exists():
+            tmp_jsonl.unlink()
+    (data_dir / ".gitignore").write_text(".cache/\n", encoding="utf-8", newline="\n")
+    return len(events)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build seed/seed.jsonl")
+    parser = argparse.ArgumentParser(description="Build seed/seed.jsonl or dogfood/quine-data")
     parser.add_argument(
         "--out",
         default=str(Path(__file__).resolve().parent / "seed.jsonl"),
-        help="Output JSONL path",
+        help="Output JSONL path for seed mode",
+    )
+    parser.add_argument(
+        "--dogfood",
+        action="store_true",
+        help="Build full dogfood/quine-data store and rendered views instead of seed.jsonl",
+    )
+    parser.add_argument(
+        "--dogfood-root",
+        default=str(Path(__file__).resolve().parent.parent / "dogfood"),
+        help="Project root containing quine-data/ when --dogfood is enabled",
     )
     parser.add_argument("--no-pyyaml", action="store_true", help="Build without PyYAML experiment evidence")
     parser.add_argument(
@@ -336,6 +666,14 @@ def main() -> int:
         help="Optional Python executable to probe PyYAML (default: current Python)",
     )
     args = parser.parse_args()
+    if args.dogfood:
+        count = build_dogfood_store(
+            Path(args.dogfood_root),
+            allow_pyyaml=not args.no_pyyaml,
+            pyyaml_python=args.pyyaml_python,
+        )
+        print(f"Built dogfood store ({count} events) under {Path(args.dogfood_root) / 'quine-data'}")
+        return 0
     count = write_seed_jsonl(
         Path(args.out),
         allow_pyyaml=not args.no_pyyaml,
