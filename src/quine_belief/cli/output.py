@@ -136,6 +136,10 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
     if command == "show":
         lines.append(f"  statement: {data['statement']}")
         lines.append(f"  scope: {json.dumps(data['scope'], ensure_ascii=False, sort_keys=True)}")
+        if data.get("selection"):
+            lines.append(f"  selection: {data['selection']}")
+        if data.get("revisit_if"):
+            lines.append(f"  revisit_if: {data['revisit_if']}")
         if data.get("falsifier"):
             lines.append(f"  falsifier: {data['falsifier']}")
         if data.get("note"):
@@ -143,8 +147,18 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         if data.get("review_after"):
             lines.append(f"  review_after: {data['review_after']} (due={data['review_due']})")
         lines.append(
-            f"  deprecated: {data['deprecated']} | conflict: {data['conflict']} | digest: {data['status_digest']}"
+            f"  deprecated: {data['deprecated']} | conflict: {data['conflict']} | needs_review: {data.get('needs_review', False)} | digest: {data['status_digest']}"
         )
+        if data.get("under"):
+            u = data["under"]
+            lines.append(
+                f"  under: {u['decision_id']}[{u['option']}] (option_state={u['option_state']}, decision_validity={u['decision_validity']})"
+            )
+        if data.get("options"):
+            lines.append(f"  options ({len(data['options'])}):")
+            for opt in data["options"]:
+                extra = f" (reason_rejected={opt['reason_rejected']})" if opt.get("reason_rejected") else ""
+                lines.append(f"    - {opt['key']} [{opt['state']}]: {opt['summary']}{extra}")
         lines.append(f"  evidence ({len(data['evidence'])}):")
         for ev in data["evidence"]:
             flags = []
@@ -161,17 +175,27 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         if out_edges:
             lines.append(f"  outgoing_edges ({len(out_edges)}):")
             for e in out_edges:
-                lines.append(f"    - {e['src']} -[{e['type']}:{e['state']}]-> {e['dst']}")
+                opt_s = f"[{e['option']}]" if e.get("type") == "under" else ""
+                lines.append(f"    - {e['src']} -[{e['type']}{opt_s}:{e['state']}]-> {e['dst']}")
         if in_edges:
             lines.append(f"  incoming_edges ({len(in_edges)}):")
             for e in in_edges:
-                lines.append(f"    - {e['src']} -[{e['type']}:{e['state']}]-> {e['dst']}")
+                opt_s = f"[{e['option']}]" if e.get("type") == "under" else ""
+                lines.append(f"    - {e['src']} -[{e['type']}{opt_s}:{e['state']}]-> {e['dst']}")
 
     elif command == "card" and "status_digest" in data:
         lines.append(f"  id: {data['id']} ({data['kind']})")
         lines.append(f"  statement: {data['statement']}")
-        lines.append(f"  confidence: {data['confidence']} | validity: {data['validity']}")
+        lines.append(
+            f"  confidence: {data['confidence']} | validity: {data['validity']} | needs_review: {data.get('needs_review', False)}"
+        )
         lines.append(f"  scope: {json.dumps(data['scope'], ensure_ascii=False, sort_keys=True)}")
+        if data.get("options"):
+            opts = ", ".join(f"{o['key']}[{o['state']}]" for o in data["options"])
+            lines.append(f"  options: {opts}")
+        if data.get("under"):
+            u = data["under"]
+            lines.append(f"  under: {u['decision_id']}[{u['option']}] ({u['option_state']})")
         deps = ", ".join(f"{d['id']}({d['validity']})" for d in data["depends"]) or "-"
         lines.append(f"  depends: {deps}")
         lines.append(
@@ -183,8 +207,23 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         lines.append(
             f"  target: {data['id']} (current={data['current_validity']}, simulated={data['simulated_validity']})"
         )
+        if data.get("simulate_option"):
+            so = data["simulate_option"]
+            lines.append(
+                f"  simulated_option: {so['decision_id']}[{so['key']}] ({so['from_state']} -> {so['to_state']})"
+            )
         lines.append(f"  will_be_out ({len(data['will_be_out'])}):")
         for item in data["will_be_out"]:
+            lines.append(
+                f"    - {item['id']} ({item['kind']}, current={item['current_validity']}, evidence={item['evidence_count']}): {item['statement']}"
+            )
+        lines.append(f"  restored ({len(data.get('restored', []))}):")
+        for item in data.get("restored", []):
+            lines.append(
+                f"    - {item['id']} ({item['kind']}, current={item['current_validity']}, evidence={item['evidence_count']}): {item['statement']}"
+            )
+        lines.append(f"  will_need_review ({len(data.get('will_need_review', []))}):")
+        for item in data.get("will_need_review", []):
             lines.append(
                 f"    - {item['id']} ({item['kind']}, current={item['current_validity']}, evidence={item['evidence_count']}): {item['statement']}"
             )
@@ -194,6 +233,27 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
             lines.append(
                 f"    - {item['id']} ({item['kind']}, current={item['current_validity']}, evidence={item['evidence_count']}, via={via or 'downstream'})"
             )
+
+    elif command == "tree":
+        def _render_tree_node(node: dict[str, Any], indent: str) -> None:
+            conf_s = node["confidence"] if node["confidence"] is not None else "null"
+            badges = list(node.get("badges", []))
+            if node.get("deprecated"):
+                badges.append("deprecated")
+            badge_s = f" [{', '.join(badges)}]" if badges else ""
+            lines.append(
+                f"{indent}[{node['id']}] {node['kind']} {conf_s}/{node['validity']}{badge_s} {node['statement_preview']}"
+            )
+            if node.get("depends"):
+                dep_s = ", ".join(f"{d['id']}({d['validity']})" for d in node["depends"])
+                lines.append(f"{indent}  depends: {dep_s}")
+            for opt in node.get("options", []):
+                lines.append(f"{indent}  option {opt['key']} [{opt['state']}]: {opt['summary']}")
+                for ch in opt.get("children", []):
+                    _render_tree_node(ch, indent + "    ")
+
+        for root_node in data.get("roots", []):
+            _render_tree_node(root_node, "")
 
     elif command == "check":
         if data.get("verbose"):

@@ -26,19 +26,22 @@ Replay always sorts events by `(ts, id)` regardless of line or file order. Appen
 
 ## Event Types
 
-1. `node.created`: `{kind: conjecture|fact|goal|decision, statement, scope?, review_after?, falsifier?, tags?, note?}`. `conjecture` requires a non-empty `falsifier`. Note: optional `note` string is included in the whitelist for `node.created`/`node.revised` to support bootstrap/node annotations while rejecting all other unknown keys.
-2. `node.revised`: `{statement?, scope?, review_after?, falsifier?, kind?, reason, note?}`. `kind` only allows `conjecture -> fact` when current derived confidence is `verified` and `source.quote` is non-empty.
-3. `node.deprecated`: `{reason}`.
-4. `evidence.added`: `{evidence_id, kind: testimony|experiment|observation|document|derivation, method, result: supports|refutes|inconclusive, scope?, observed_at, reproducible: bool, excerpt?, path?, uri?, note?, file_sha256?}`.
+1. `node.created`: `{kind: conjecture|fact|goal|decision, statement, scope?, review_after?, falsifier?, tags?, note?, selection?, revisit_if?}`. `conjecture` requires a non-empty `falsifier`. For `kind=decision`, optional `selection` (`single|multi`, default `single`) and `revisit_if` (string) are supported. Note: optional `note` string is included in the whitelist for `node.created`/`node.revised` to support bootstrap/node annotations while rejecting all other unknown keys.
+2. `node.revised`: `{statement?, scope?, review_after?, falsifier?, kind?, reason, note?, revisit_if?}`. `kind` only allows `conjecture -> fact` when current derived confidence is `verified` and `source.quote` is non-empty (human-gated when changing `kind`).
+3. `node.deprecated`: `{reason}` (human-gated).
+4. `node.reaffirmed`: `{note}` (human-gated). Records that a human has reviewed this node against current upstream states, setting `ack_ts` without mutating observed node state `S(n)`.
+5. `option.defined`: `subject` = decision node ID; `{key, summary, state: chosen|reserved|rejected, reason_rejected?, note?}` (human-gated). `key` must be a non-empty string (booleans/numbers rejected). `reason_rejected` is mandatory when `state=rejected`. Under `selection=single`, at most one option may be `chosen` at a time (zero `chosen` is allowed).
+6. `option.state_set`: `subject` = decision node ID; `{key, state: chosen|reserved|rejected, reason, reopen_reason?}` (human-gated). Transitioning from `rejected` to `chosen` requires non-empty `reopen_reason`; `append` rejects violations.
+7. `evidence.added`: `{evidence_id, kind: testimony|experiment|observation|document|derivation, method, result: supports|refutes|inconclusive, scope?, observed_at, reproducible: bool, excerpt?, path?, uri?, note?, file_sha256?}` (human-gated when `kind=testimony`).
    - If `path` is provided: must be a relative path inside project root (no absolute paths, no `..`, no symlink escape after `realpath`), `excerpt` is mandatory and must match exactly once after whitespace normalization, and `file_sha256` is automatically computed and recorded during `append`.
-5. `evidence.retracted`: `{evidence_id, reason}`.
-6. `defeater.raised`: `{defeater_id, statement}`.
-7. `defeater.resolved`: `{defeater_id, resolution: refuted|accepted|mitigated, note}`. `accepted` permanently blocks `verified`.
-8. `search.recorded`: `{search_kind: "defeater_search", outcome: none_found|found, note}`.
-9. `edge.proposed`: `{edge: {src, dst, type: depends|supports|contradicts}, rationale, reopen_reason?}`. Initial state is `proposed`. Re-proposing a previously `rejected` edge without `reopen_reason` produces a `check` warning.
-10. `edge.resolved`: `{edge: {src, dst, type}, state: confirmed|rejected|investigating, note}`. Creates the edge directly if no prior proposal exists. Confirmed `depends` cycles are rejected on `append`.
+8. `evidence.retracted`: `{evidence_id, reason}`.
+9. `defeater.raised`: `{defeater_id, statement}`.
+10. `defeater.resolved`: `{defeater_id, resolution: refuted|accepted|mitigated, note}`. `accepted` permanently blocks `verified`.
+11. `search.recorded`: `{search_kind: "defeater_search", outcome: none_found|found, note}`.
+12. `edge.proposed`: `{edge: {src, dst, type: depends|supports|contradicts|under, option?}, rationale, reopen_reason?}`. Initial state is `proposed`. Re-proposing a previously `rejected` edge without `reopen_reason` produces a `check` warning. For `under`, `src` is the child node, `dst` is a decision node, and `option` is a mandatory existing option key on `dst`.
+13. `edge.resolved`: `{edge: {src, dst, type, option?}, state: confirmed|rejected|investigating, note}` (human-gated). Creates the edge directly if no prior proposal exists. Each child node may have at most one `confirmed under` edge. The combined directed graph of `confirmed depends` and `confirmed under` edges must remain acyclic; cycles are rejected on `append`.
 
-Semantics: `src depends dst` means `src` depends on `dst` (`dst` becoming `out` makes `src` become `out`).
+Semantics: `src depends dst` means `src` depends on `dst` (`dst` becoming `out` makes `src` become `out`). `src under dst[option]` means `src` is a child node under decision `dst`'s option `option`.
 
 ## Derivation Rules
 
@@ -48,11 +51,25 @@ Semantics: `src depends dst` means `src` depends on `dst` (`dst` becoming `out` 
   2. `verified`: At least one non-retracted, non-conflicting `supports` evidence with `kind in {experiment, observation, document}` and `reproducible=true`, AND no unresolved defeaters, AND either an `outcome=none_found` `defeater_search` record or at least one defeater with all defeaters resolved as `refuted`/`mitigated`. (Non-vacuous interpretation ensures `defeater_search` is a meaningful gate when zero defeaters exist.)
   3. `supported`: At least one non-retracted, non-conflicting `supports` evidence (`testimony` stops here).
   4. `conjecture`: Otherwise.
-- **Validity** (`in` | `out`): `out` iff `deprecated`, OR `confidence == "refuted"`, OR transitively depends (via `confirmed depends`) on an `out` node.
-- **Unresolved `out` node (`NODE_OUT_UNRESOLVED`)**: A non-deprecated, non-refuted node with `validity == "out"` is flagged as `ERROR [NODE_OUT_UNRESOLVED]` in `quine check` with its upstream invalidation chain (e.g. `D5 ← F5(refuted)`). It is legally resolved only by `node.deprecated`, changing the causing edge to `rejected`, or (for `under` edges) re-attaching under a valid option. A refuted node itself being `out` is normal and does not emit an error.
+- **Validity** (`in` | `out`): `out` iff `deprecated`, OR `confidence == "refuted"`, OR transitively depends (via `confirmed depends`) on an `out` node, OR has a `confirmed under` edge pointing to an `out` decision node or an option whose `state != "chosen"`.
+- **Unresolved `out` node (`NODE_OUT_UNRESOLVED`)**: A non-deprecated, non-refuted node with `validity == "out"` is flagged as `ERROR [NODE_OUT_UNRESOLVED]` in `quine check` with its upstream invalidation chain (e.g. `D5 ← F5(refuted)` or `D15 ← D5[3.12:rejected]`). It is legally resolved only by `node.deprecated`, changing the causing edge to `rejected`, or (for `under` edges) re-attaching under a valid option. A refuted node itself being `out` is normal and does not emit an error.
+- **Needs review (`needs_review`)**: Observed state is `S(n) = (statement, scope, kind, options+states, validity, deprecated, confidence)`. Review-triggering changes are any change to `statement`, `scope`, `kind`, `options`, `validity`, or `deprecated`, plus confidence downgrade along `refuted < conjecture < supported < verified` (confidence upgrades do not trigger). `state_ts(n)` is the `ts` of the latest triggering change (including propagated validity changes); `ack_ts(n) = max(node.created ts, node.reaffirmed ts...)`. `needs_review(n)` is true iff `n` is not deprecated and has a direct `confirmed depends` or `confirmed under` upstream `u` with `state_ts(u) > ack_ts(n)`. Included in `check`, `card`, `show`, `tree`, and `card.status_digest`.
 - **Conflict**: True when two `validity=in`, non-deprecated nodes are connected by a `confirmed contradicts` edge.
 - **Review due**: Warning only when `review_after < now` (`--now` injectable for deterministic testing).
 
+## Human-Gated Events and Verification
+
+Human-gated event types are: `edge.resolved`, `option.defined`, `option.state_set`, `node.deprecated`, `node.reaffirmed`, `node.revised` (when changing `kind`), and `evidence.added` (when `kind=testimony`).
+
+- On `append`: When `actor.type == "ai"`, human-gated events must satisfy `(source.kind == "human_utterance" and non-empty source.quote)` or `source.kind == "conversation_summary"`; otherwise `append` rejects with exit code `1`.
+- On `check`: Counts `conversation_summary` events as an aggregated `WARN`. When `source.ref` is a repository-relative file path, checks that `source.quote` matches uniquely (after whitespace normalization) inside that file, emitting `WARN [QUOTE_NOT_FOUND]` if not.
+
+## Trust model and known limitations
+
+- The `actor` field in JSONL events is self-reported: an AI process can claim `actor.type = "human"` or fabricate a quote.
+- These client-side validations only guard against accidental AI overreach and raise the cost of spoofing; they cannot prevent deliberate forgery by an untrusted writer.
+- Real enforcement requires human code review and repository branch protection over commits touching `quine-data/events/`.
+
 ## SQLite Projection
 
-Tables: `nodes`, `edges`, `evidence`, `defeaters`, `searches`, `cards`, `replay_cursor` (recording `last_event_id`), `file_cursors`, `seen_events`, `replay_errors`, plus `nodes_fts` when SQLite FTS5 is available (otherwise `LIKE` fallback). Reachability uses cycle-safe `WITH RECURSIVE ... UNION ...` CTEs.
+Tables: `nodes`, `options`, `edges`, `evidence`, `defeaters`, `searches`, `cards`, `replay_cursor` (recording `last_event_id`), `file_cursors`, `seen_events`, `replay_errors`, plus `nodes_fts` when SQLite FTS5 is available (otherwise `LIKE` fallback). Reachability uses cycle-safe `WITH RECURSIVE ... UNION ...` CTEs.

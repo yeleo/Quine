@@ -1,18 +1,26 @@
-"""Read-only graph queries: show, card, verify, and impact (with pure counterfactual simulation)."""
+"""Read-only graph queries: show, card, tree, verify, and impact (with pure counterfactual simulation)."""
 
 from __future__ import annotations
 
 import json
+import sqlite3
 from collections import deque
 from pathlib import Path
 from typing import Any
 
-from quine_belief.core.derive import compute_node_confidence, derive_all
+from quine_belief.core.derive import (
+    _propagate_validity_and_state_ts,
+    compute_node_needs_review,
+)
 from quine_belief.core.errors import BusinessError
 from quine_belief.core.events import format_utc_iso_ms, parse_date_or_iso_utc, utc_now_ms
 from quine_belief.core.models import EvidenceState, GraphState
 from quine_belief.core.projection import (
+    _build_card_options_and_under,
     _compute_evidence_counts,
+    _row_to_edge,
+    _row_to_node,
+    _row_to_option,
     get_db_path,
     is_projection_fresh,
     open_readonly_db,
@@ -57,15 +65,14 @@ def _card_from_state(state: GraphState, node_id: str) -> dict[str, Any]:
     if node is None:
         raise BusinessError("NODE_NOT_FOUND", "err.node_not_found", node_id=node_id)
 
-    deps = []
-    for (src, etype, dst), edge in state.edges.items():
-        if src == node_id and etype == "depends" and edge.state == "confirmed":
-            if dst in state.nodes:
-                deps.append({"id": dst, "validity": state.nodes[dst].validity})
-    deps.sort(key=lambda item: item["id"])
-
+    deps = [
+        {"id": dst, "validity": state.nodes[dst].validity}
+        for dst in sorted(state.confirmed_depends_adj.get(node_id, ()))
+        if dst in state.nodes
+    ]
     ev_list = [state.evidence[eid] for eid in state.node_evidence.get(node_id, [])]
     counts = _compute_evidence_counts(ev_list)
+    opts_list, under_info = _build_card_options_and_under(state, node_id)
 
     return {
         "id": node.id,
@@ -74,6 +81,9 @@ def _card_from_state(state: GraphState, node_id: str) -> dict[str, Any]:
         "scope": node.scope,
         "confidence": node.confidence,
         "validity": node.validity,
+        "needs_review": node.needs_review,
+        "options": opts_list,
+        "under": under_info,
         "depends": deps,
         "evidence_counts": counts,
         "last_event_id": node.last_event_id,
@@ -90,6 +100,7 @@ def get_card(project_root: Path, node_id: str) -> dict[str, Any]:
             row = conn.execute("SELECT * FROM cards WHERE node_id = ?", (node_id,)).fetchone()
             if row is None:
                 raise BusinessError("NODE_NOT_FOUND", "err.node_not_found", node_id=node_id)
+            under_raw = row["under_json"]
             return {
                 "id": row["node_id"],
                 "kind": row["kind"],
@@ -97,6 +108,9 @@ def get_card(project_root: Path, node_id: str) -> dict[str, Any]:
                 "scope": json.loads(row["scope_json"]),
                 "confidence": row["confidence"],
                 "validity": row["validity"],
+                "needs_review": bool(row["needs_review"]),
+                "options": json.loads(row["options_json"]),
+                "under": json.loads(under_raw) if under_raw else None,
                 "depends": json.loads(row["depends_json"]),
                 "evidence_counts": json.loads(row["evidence_counts_json"]),
                 "last_event_id": row["last_event_id"],
@@ -121,9 +135,12 @@ def show_node(
             if n_row is None:
                 raise BusinessError("NODE_NOT_FOUND", "err.node_not_found", node_id=node_id)
             card_row = conn.execute(
-                "SELECT status_digest, evidence_counts_json FROM cards WHERE node_id = ?",
+                "SELECT status_digest, evidence_counts_json, under_json FROM cards WHERE node_id = ?",
                 (node_id,),
             ).fetchone()
+            opt_rows = conn.execute(
+                "SELECT * FROM options WHERE node_id = ? ORDER BY opt_key", (node_id,)
+            ).fetchall()
             ev_rows = conn.execute(
                 "SELECT * FROM evidence WHERE node_id = ? ORDER BY event_id", (node_id,)
             ).fetchall()
@@ -134,10 +151,25 @@ def show_node(
                 "SELECT * FROM searches WHERE node_id = ? ORDER BY event_id", (node_id,)
             ).fetchall()
             edge_rows = conn.execute(
-                "SELECT * FROM edges WHERE src = ? OR dst = ? ORDER BY src, type, dst",
+                "SELECT * FROM edges WHERE src = ? OR dst = ? ORDER BY src, type, dst, option_key",
                 (node_id, node_id),
             ).fetchall()
 
+            def _edge_dict_row(r: sqlite3.Row) -> dict[str, object]:
+                d: dict[str, object] = {
+                    "src": r["src"],
+                    "type": r["type"],
+                    "dst": r["dst"],
+                    "state": r["state"],
+                    "rationale": r["rationale"],
+                    "reopen_reason": r["reopen_reason"],
+                    "note": r["note"],
+                }
+                if r["type"] == "under":
+                    d["option"] = r["option_key"]
+                return d
+
+            under_raw = card_row["under_json"] if card_row else None
             return {
                 "id": n_row["id"],
                 "kind": n_row["kind"],
@@ -148,6 +180,8 @@ def show_node(
                 "falsifier": n_row["falsifier"],
                 "tags": json.loads(n_row["tags_json"]),
                 "note": n_row["note"],
+                "selection": n_row["selection"],
+                "revisit_if": n_row["revisit_if"],
                 "deprecated": bool(n_row["deprecated"]),
                 "deprecated_reason": n_row["deprecated_reason"],
                 "confidence": n_row["confidence"],
@@ -155,10 +189,27 @@ def show_node(
                 "conflict": bool(n_row["conflict"]),
                 "conflicts_with": json.loads(n_row["conflicts_with_json"]),
                 "has_accepted_defeater": bool(n_row["has_accepted_defeater"]),
+                "state_ts": n_row["state_ts"],
+                "ack_ts": n_row["ack_ts"],
+                "needs_review": bool(n_row["needs_review"]),
                 "last_event_id": n_row["last_event_id"],
                 "created_at": n_row["created_at"],
                 "updated_at": n_row["updated_at"],
                 "status_digest": card_row["status_digest"] if card_row else "",
+                "options": [
+                    {
+                        "key": r["opt_key"],
+                        "summary": r["summary"],
+                        "state": r["state"],
+                        "reason_rejected": r["reason_rejected"],
+                        "note": r["note"],
+                        "last_reason": r["last_reason"],
+                        "reopen_reason": r["reopen_reason"],
+                        "last_event_id": r["last_event_id"],
+                    }
+                    for r in opt_rows
+                ],
+                "under": json.loads(under_raw) if under_raw else None,
                 "evidence_counts": (
                     json.loads(card_row["evidence_counts_json"]) if card_row else {}
                 ),
@@ -205,32 +256,8 @@ def show_node(
                     for r in search_rows
                 ],
                 "edges": {
-                    "outgoing": [
-                        {
-                            "src": r["src"],
-                            "type": r["type"],
-                            "dst": r["dst"],
-                            "state": r["state"],
-                            "rationale": r["rationale"],
-                            "reopen_reason": r["reopen_reason"],
-                            "note": r["note"],
-                        }
-                        for r in edge_rows
-                        if r["src"] == node_id
-                    ],
-                    "incoming": [
-                        {
-                            "src": r["src"],
-                            "type": r["type"],
-                            "dst": r["dst"],
-                            "state": r["state"],
-                            "rationale": r["rationale"],
-                            "reopen_reason": r["reopen_reason"],
-                            "note": r["note"],
-                        }
-                        for r in edge_rows
-                        if r["dst"] == node_id
-                    ],
+                    "outgoing": [_edge_dict_row(r) for r in edge_rows if r["src"] == node_id],
+                    "incoming": [_edge_dict_row(r) for r in edge_rows if r["dst"] == node_id],
                 },
             }
         finally:
@@ -244,8 +271,10 @@ def show_node(
     counts = _compute_evidence_counts(ev_list)
     defs = state.node_defeaters.get(node_id, [])
     searches = state.node_searches.get(node_id, [])
-    outgoing = [
-        {
+    _, under_info = _build_card_options_and_under(state, node_id)
+
+    def _edge_dict_obj(e: Any) -> dict[str, object]:
+        d: dict[str, object] = {
             "src": e.src,
             "type": e.type,
             "dst": e.dst,
@@ -254,20 +283,18 @@ def show_node(
             "reopen_reason": e.reopen_reason,
             "note": e.note,
         }
-        for (_, _, _), e in sorted(state.edges.items())
+        if e.type == "under":
+            d["option"] = e.option
+        return d
+
+    outgoing = [
+        _edge_dict_obj(e)
+        for (_, _, _, _), e in sorted(state.edges.items())
         if e.src == node_id
     ]
     incoming = [
-        {
-            "src": e.src,
-            "type": e.type,
-            "dst": e.dst,
-            "state": e.state,
-            "rationale": e.rationale,
-            "reopen_reason": e.reopen_reason,
-            "note": e.note,
-        }
-        for (_, _, _), e in sorted(state.edges.items())
+        _edge_dict_obj(e)
+        for (_, _, _, _), e in sorted(state.edges.items())
         if e.dst == node_id
     ]
 
@@ -281,6 +308,8 @@ def show_node(
         "falsifier": node.falsifier,
         "tags": node.tags,
         "note": node.note,
+        "selection": node.selection,
+        "revisit_if": node.revisit_if,
         "deprecated": node.deprecated,
         "deprecated_reason": node.deprecated_reason,
         "confidence": node.confidence,
@@ -288,10 +317,27 @@ def show_node(
         "conflict": node.conflict,
         "conflicts_with": node.conflicts_with,
         "has_accepted_defeater": node.has_accepted_defeater,
+        "state_ts": node.state_ts,
+        "ack_ts": node.ack_ts,
+        "needs_review": node.needs_review,
         "last_event_id": node.last_event_id,
         "created_at": node.created_at,
         "updated_at": node.updated_at,
         "status_digest": node.status_digest,
+        "options": [
+            {
+                "key": o.key,
+                "summary": o.summary,
+                "state": o.state,
+                "reason_rejected": o.reason_rejected,
+                "note": o.note,
+                "last_reason": o.last_reason,
+                "reopen_reason": o.reopen_reason,
+                "last_event_id": o.last_event_id,
+            }
+            for _, o in sorted(state.options.get(node_id, {}).items())
+        ],
+        "under": under_info,
         "evidence_counts": counts,
         "evidence": [_ev_dict(ev) for ev in ev_list],
         "defeaters": [
@@ -319,19 +365,237 @@ def show_node(
     }
 
 
+def _load_graph_skeleton_from_sqlite_ro(
+    db_path: Path,
+) -> tuple[GraphState, dict[str, dict[str, int]]]:
+    """Load nodes, options, edges, and evidence counts strictly read-only from projection.sqlite."""
+    conn = open_readonly_db(db_path)
+    try:
+        state = GraphState()
+        ev_counts_map: dict[str, dict[str, int]] = {}
+        for row in conn.execute("SELECT * FROM nodes"):
+            n = _row_to_node(row)
+            state.nodes[n.id] = n
+            if n.kind == "decision":
+                state.options.setdefault(n.id, {})
+        for row in conn.execute("SELECT * FROM options"):
+            opt = _row_to_option(row)
+            state.options.setdefault(opt.node_id, {})[opt.key] = opt
+        for row in conn.execute("SELECT * FROM edges"):
+            e = _row_to_edge(row)
+            state.edges[e.key] = e
+            if e.state == "confirmed":
+                if e.type == "depends":
+                    state.confirmed_depends_adj.setdefault(e.src, set()).add(e.dst)
+                    state.confirmed_depends_rev.setdefault(e.dst, set()).add(e.src)
+                elif e.type == "under":
+                    state.confirmed_under_by_src[e.src] = (e.dst, e.option)
+                    state.confirmed_under_by_dst.setdefault(e.dst, set()).add(e.src)
+                    state.confirmed_under_children.setdefault((e.dst, e.option), set()).add(e.src)
+        for row in conn.execute("SELECT node_id, evidence_counts_json FROM cards"):
+            ev_counts_map[row["node_id"]] = json.loads(row["evidence_counts_json"])
+        return state, ev_counts_map
+    finally:
+        conn.close()
+
+
 def analyze_impact(
-    project_root: Path, node_id: str, *, simulate: str | None = None
+    project_root: Path,
+    node_id: str | None = None,
+    *,
+    simulate: str | None = None,
+    simulate_option: tuple[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Analyze downstream impact (will_be_out and possible) purely read-only."""
+    """Analyze downstream impact (will_be_out, restored, will_need_review, possible) purely read-only."""
+    if simulate is not None and simulate_option is not None:
+        raise ValueError("Cannot specify both simulate and simulate_option")
     if simulate is not None and simulate not in ("refute", "deprecate"):
         raise ValueError(f"Unsupported simulate mode: {simulate!r}")
 
     data_dir = get_data_dir(project_root)
-    if is_projection_fresh(project_root):
+    fresh = is_projection_fresh(project_root)
+
+    if simulate_option is not None:
+        dec_id, opt_key = simulate_option
+        if fresh:
+            state, ev_counts_map = _load_graph_skeleton_from_sqlite_ro(get_db_path(data_dir))
+            return _impact_simulate_option(state, dec_id, opt_key, ev_counts_map=ev_counts_map)
+        state, _ = load_graph_state_from_log(data_dir)
+        return _impact_simulate_option(state, dec_id, opt_key, ev_counts_map=None)
+
+    if node_id is None:
+        raise ValueError("node_id is required when simulate_option is not provided")
+
+    if fresh:
         return _impact_from_sqlite_ro(get_db_path(data_dir), node_id, simulate=simulate)
 
     state, _ = load_graph_state_from_log(data_dir)
     return _impact_from_state(state, node_id, simulate=simulate)
+
+
+def _node_entry_from_state(
+    state: GraphState,
+    nid: str,
+    ev_counts_map: dict[str, dict[str, int]] | None,
+) -> dict[str, Any]:
+    n = state.nodes[nid]
+    if ev_counts_map is not None and nid in ev_counts_map:
+        counts = ev_counts_map[nid]
+    else:
+        ev_list = [state.evidence[eid] for eid in state.node_evidence.get(nid, [])]
+        counts = _compute_evidence_counts(ev_list)
+    return {
+        "id": n.id,
+        "kind": n.kind,
+        "statement": n.statement,
+        "current_confidence": n.confidence,
+        "current_validity": n.validity,
+        "evidence_count": counts.get("active_total", 0),
+        "evidence_counts": counts,
+    }
+
+
+def _collect_possible_from_state(
+    state: GraphState,
+    base_set: set[str],
+) -> tuple[set[str], dict[str, list[dict[str, str]]]]:
+    rev_all_deps: dict[str, list[str]] = {}
+    for edge in state.edges.values():
+        if edge.type in ("depends", "under") and edge.state in ("confirmed", "proposed", "investigating"):
+            rev_all_deps.setdefault(edge.dst, []).append(edge.src)
+
+    possible_seed_edges: dict[str, list[dict[str, str]]] = {}
+    for edge in state.edges.values():
+        if edge.state not in ("proposed", "investigating"):
+            continue
+        edge_desc: dict[str, str] = {
+            "src": edge.src,
+            "type": edge.type,
+            "dst": edge.dst,
+            "state": edge.state,
+        }
+        if edge.type == "under":
+            edge_desc["option"] = edge.option
+        if edge.type in ("depends", "under") and edge.dst in base_set and edge.src not in base_set:
+            possible_seed_edges.setdefault(edge.src, []).append(edge_desc)
+        elif edge.type == "supports" and edge.src in base_set and edge.dst not in base_set:
+            possible_seed_edges.setdefault(edge.dst, []).append(edge_desc)
+        elif edge.type == "contradicts":
+            if edge.src in base_set and edge.dst not in base_set:
+                possible_seed_edges.setdefault(edge.dst, []).append(edge_desc)
+            if edge.dst in base_set and edge.src not in base_set:
+                possible_seed_edges.setdefault(edge.src, []).append(edge_desc)
+
+    possible_set: set[str] = set(possible_seed_edges.keys())
+    pq: deque[str] = deque(possible_set)
+    while pq:
+        cur = pq.popleft()
+        for dep_src in rev_all_deps.get(cur, []):
+            if dep_src not in base_set and dep_src not in possible_set:
+                possible_set.add(dep_src)
+                pq.append(dep_src)
+    return possible_set, possible_seed_edges
+
+
+def _impact_simulate_option(
+    state: GraphState,
+    dec_id: str,
+    opt_key: str,
+    *,
+    ev_counts_map: dict[str, dict[str, int]] | None,
+) -> dict[str, Any]:
+    target = state.nodes.get(dec_id)
+    if target is None:
+        raise BusinessError("NODE_NOT_FOUND", "err.node_not_found", node_id=dec_id)
+    if target.kind != "decision":
+        raise BusinessError(
+            "SIMULATE_OPTION_INVALID",
+            "err.simulate_option_invalid",
+            node_id=dec_id,
+            detail=f"node kind is '{target.kind}', expected 'decision'",
+        )
+    opts = state.options.get(dec_id, {})
+    opt = opts.get(opt_key)
+    if opt is None:
+        raise BusinessError("OPTION_NOT_FOUND", "err.option_not_found", node_id=dec_id, key=opt_key)
+
+    before_validity = {nid: n.validity for nid, n in state.nodes.items()}
+    before_needs_review = {nid: n.needs_review for nid, n in state.nodes.items()}
+
+    old_state = opt.state
+    new_state = "rejected" if old_state == "chosen" else "chosen"
+    opt.state = new_state
+
+    sim_ts = "9999-12-31T23:59:59.999Z"
+    target.state_ts = sim_ts
+    children = sorted(state.confirmed_under_children.get((dec_id, opt_key), ()))
+    if children:
+        _propagate_validity_and_state_ts(state, children, sim_ts)
+
+    for node in state.nodes.values():
+        node.needs_review = compute_node_needs_review(state, node)
+
+    will_out_ids = sorted(
+        nid for nid, n in state.nodes.items() if before_validity[nid] == "in" and n.validity == "out"
+    )
+    restored_ids = sorted(
+        nid for nid, n in state.nodes.items() if before_validity[nid] == "out" and n.validity == "in"
+    )
+    review_ids = sorted(
+        nid for nid, n in state.nodes.items() if not before_needs_review[nid] and n.needs_review
+    )
+
+    base_set = {dec_id} | set(will_out_ids) | set(restored_ids)
+    possible_set, possible_seed_edges = _collect_possible_from_state(state, base_set)
+
+    will_be_out = []
+    for nid in will_out_ids:
+        entry = _node_entry_from_state(state, nid, ev_counts_map)
+        entry["current_validity"] = before_validity[nid]
+        entry["simulated_validity"] = "out"
+        will_be_out.append(entry)
+
+    restored = []
+    for nid in restored_ids:
+        entry = _node_entry_from_state(state, nid, ev_counts_map)
+        entry["current_validity"] = before_validity[nid]
+        entry["simulated_validity"] = "in"
+        restored.append(entry)
+
+    will_need_review = []
+    for nid in review_ids:
+        entry = _node_entry_from_state(state, nid, ev_counts_map)
+        entry["current_validity"] = before_validity[nid]
+        entry["simulated_validity"] = state.nodes[nid].validity
+        will_need_review.append(entry)
+
+    possible = []
+    for nid in sorted(possible_set):
+        entry = _node_entry_from_state(state, nid, ev_counts_map)
+        entry["current_validity"] = before_validity[nid]
+        entry["via_edges"] = possible_seed_edges.get(nid, [])
+        possible.append(entry)
+
+    return {
+        "id": dec_id,
+        "kind": target.kind,
+        "simulate": f"option:{opt_key}",
+        "simulate_option": {
+            "decision_id": dec_id,
+            "key": opt_key,
+            "from_state": old_state,
+            "to_state": new_state,
+        },
+        "read_only": True,
+        "current_confidence": target.confidence,
+        "current_validity": before_validity[dec_id],
+        "simulated_confidence": target.confidence,
+        "simulated_validity": target.validity,
+        "will_be_out": will_be_out,
+        "restored": restored,
+        "will_need_review": will_need_review,
+        "possible": possible,
+    }
 
 
 def _impact_from_sqlite_ro(
@@ -352,17 +616,17 @@ def _impact_from_sqlite_ro(
                 node_id=node_id,
             )
 
-        # Cycle-safe UNION recursive CTE for will_be_out
+        # Cycle-safe UNION recursive CTE for will_be_out across confirmed depends & under
         will_rows = conn.execute(
             """WITH RECURSIVE impacted(id) AS (
                    SELECT src
                    FROM edges
-                   WHERE dst = ? AND type = 'depends' AND state = 'confirmed'
+                   WHERE dst = ? AND type IN ('depends', 'under') AND state = 'confirmed'
                    UNION
                    SELECT e.src
                    FROM edges e
                    JOIN impacted ON e.dst = impacted.id
-                   WHERE e.type = 'depends' AND e.state = 'confirmed'
+                   WHERE e.type IN ('depends', 'under') AND e.state = 'confirmed'
                )
                SELECT id FROM impacted ORDER BY id""",
             (node_id,),
@@ -371,21 +635,38 @@ def _impact_from_sqlite_ro(
         will_set = set(will_ids)
         base_set = {node_id} | will_set
 
-        # Possible via proposed/investigating edges touching base_set, then downstream depends
-        possible_seed_edges: dict[str, list[dict[str, str]]] = {}
-        placeholders = ",".join("?" for _ in base_set)
+        # Nodes directly downstream of base_set (via confirmed depends/under) that would need review
         base_tuple = tuple(sorted(base_set))
+        placeholders = ",".join("?" for _ in base_set)
+        rev_rows = conn.execute(
+            f"""SELECT DISTINCT n.id
+                FROM edges e
+                JOIN nodes n ON n.id = e.src
+                WHERE e.dst IN ({placeholders})
+                  AND e.type IN ('depends', 'under')
+                  AND e.state = 'confirmed'
+                  AND n.deprecated = 0
+                  AND n.needs_review = 0
+                  AND n.id != ?""",
+            base_tuple + (node_id,),
+        ).fetchall()
+        review_set = {r["id"] for r in rev_rows}
+
+        # Possible via proposed/investigating edges touching base_set, then downstream depends/under
+        possible_seed_edges: dict[str, list[dict[str, str]]] = {}
         uncertain_rows = conn.execute(
-            f"""SELECT src, type, dst, state FROM edges
+            f"""SELECT src, type, dst, option_key, state FROM edges
                 WHERE state IN ('proposed', 'investigating')
                   AND (dst IN ({placeholders}) OR src IN ({placeholders}))""",
             base_tuple + base_tuple,
         ).fetchall()
 
         for r in uncertain_rows:
-            s, et, d, st = r["src"], r["type"], r["dst"], r["state"]
-            edge_desc = {"src": s, "type": et, "dst": d, "state": st}
-            if et == "depends" and d in base_set and s not in base_set:
+            s, et, d, ok, st = r["src"], r["type"], r["dst"], r["option_key"], r["state"]
+            edge_desc: dict[str, str] = {"src": s, "type": et, "dst": d, "state": st}
+            if et == "under":
+                edge_desc["option"] = ok
+            if et in ("depends", "under") and d in base_set and s not in base_set:
                 possible_seed_edges.setdefault(s, []).append(edge_desc)
             elif et == "supports" and s in base_set and d not in base_set:
                 possible_seed_edges.setdefault(d, []).append(edge_desc)
@@ -406,7 +687,7 @@ def _impact_from_sqlite_ro(
                         SELECT e.src
                         FROM edges e
                         JOIN p_imp ON e.dst = p_imp.id
-                        WHERE e.type = 'depends' AND e.state IN ('confirmed', 'proposed', 'investigating')
+                        WHERE e.type IN ('depends', 'under') AND e.state IN ('confirmed', 'proposed', 'investigating')
                     )
                     SELECT id FROM p_imp""",
                 p_tuple,
@@ -416,7 +697,7 @@ def _impact_from_sqlite_ro(
                 if pid not in base_set:
                     possible_set.add(pid)
 
-        all_needed = sorted(will_set | possible_set)
+        all_needed = sorted(will_set | review_set | possible_set)
         details_map: dict[str, dict[str, Any]] = {}
         if all_needed:
             a_ph = ",".join("?" for _ in all_needed)
@@ -444,6 +725,12 @@ def _impact_from_sqlite_ro(
             item["simulated_validity"] = "out"
             will_be_out.append(item)
 
+        will_need_review = []
+        for nid in sorted(review_set):
+            item = dict(details_map[nid])
+            item["simulated_validity"] = "out" if nid in will_set else item["current_validity"]
+            will_need_review.append(item)
+
         possible = []
         for nid in sorted(possible_set):
             item = dict(details_map[nid])
@@ -464,6 +751,8 @@ def _impact_from_sqlite_ro(
             "simulated_confidence": sim_conf,
             "simulated_validity": "out" if simulate else target_row["validity"],
             "will_be_out": will_be_out,
+            "restored": [],
+            "will_need_review": will_need_review,
             "possible": possible,
         }
     finally:
@@ -486,13 +775,9 @@ def _impact_from_state(
         )
 
     rev_confirmed: dict[str, list[str]] = {}
-    rev_all_depends: dict[str, list[str]] = {}
-    for (src, etype, dst), edge in state.edges.items():
-        if etype == "depends":
-            if edge.state == "confirmed":
-                rev_confirmed.setdefault(dst, []).append(src)
-            if edge.state in ("confirmed", "proposed", "investigating"):
-                rev_all_depends.setdefault(dst, []).append(src)
+    for edge in state.edges.values():
+        if edge.type in ("depends", "under") and edge.state == "confirmed":
+            rev_confirmed.setdefault(edge.dst, []).append(edge.src)
 
     # BFS for will_be_out
     will_set: set[str] = set()
@@ -505,55 +790,31 @@ def _impact_from_state(
                 q.append(dep_src)
 
     base_set = {node_id} | will_set
+    review_set: set[str] = set()
+    for base_nid in base_set:
+        for child_id in rev_confirmed.get(base_nid, []):
+            if child_id != node_id:
+                ch = state.nodes.get(child_id)
+                if ch is not None and not ch.deprecated and not ch.needs_review:
+                    review_set.add(child_id)
 
-    # Possible via proposed/investigating edges
-    possible_seed_edges: dict[str, list[dict[str, str]]] = {}
-    for (_, etype, _), edge in state.edges.items():
-        if edge.state not in ("proposed", "investigating"):
-            continue
-        edge_desc = {"src": edge.src, "type": edge.type, "dst": edge.dst, "state": edge.state}
-        if etype == "depends" and edge.dst in base_set and edge.src not in base_set:
-            possible_seed_edges.setdefault(edge.src, []).append(edge_desc)
-        elif etype == "supports" and edge.src in base_set and edge.dst not in base_set:
-            possible_seed_edges.setdefault(edge.dst, []).append(edge_desc)
-        elif etype == "contradicts":
-            if edge.src in base_set and edge.dst not in base_set:
-                possible_seed_edges.setdefault(edge.dst, []).append(edge_desc)
-            if edge.dst in base_set and edge.src not in base_set:
-                possible_seed_edges.setdefault(edge.src, []).append(edge_desc)
-
-    possible_set: set[str] = set(possible_seed_edges.keys())
-    pq: deque[str] = deque(possible_set)
-    while pq:
-        cur = pq.popleft()
-        for dep_src in rev_all_depends.get(cur, []):
-            if dep_src not in base_set and dep_src not in possible_set:
-                possible_set.add(dep_src)
-                pq.append(dep_src)
-
-    def node_entry(nid: str) -> dict[str, Any]:
-        n = state.nodes[nid]
-        ev_list = [state.evidence[eid] for eid in state.node_evidence.get(nid, [])]
-        counts = _compute_evidence_counts(ev_list)
-        return {
-            "id": n.id,
-            "kind": n.kind,
-            "statement": n.statement,
-            "current_confidence": n.confidence,
-            "current_validity": n.validity,
-            "evidence_count": counts["active_total"],
-            "evidence_counts": counts,
-        }
+    possible_set, possible_seed_edges = _collect_possible_from_state(state, base_set)
 
     will_be_out = []
     for nid in sorted(will_set):
-        entry = node_entry(nid)
+        entry = _node_entry_from_state(state, nid, None)
         entry["simulated_validity"] = "out"
         will_be_out.append(entry)
 
+    will_need_review = []
+    for nid in sorted(review_set):
+        entry = _node_entry_from_state(state, nid, None)
+        entry["simulated_validity"] = "out" if nid in will_set else entry["current_validity"]
+        will_need_review.append(entry)
+
     possible = []
     for nid in sorted(possible_set):
-        entry = node_entry(nid)
+        entry = _node_entry_from_state(state, nid, None)
         entry["via_edges"] = possible_seed_edges.get(nid, [])
         possible.append(entry)
 
@@ -571,5 +832,174 @@ def _impact_from_state(
         "simulated_confidence": sim_conf,
         "simulated_validity": "out" if simulate else target.validity,
         "will_be_out": will_be_out,
+        "restored": [],
+        "will_need_review": will_need_review,
         "possible": possible,
+    }
+
+
+def _badges_for_node(node: Any, now_iso: str | None) -> list[str]:
+    badges: list[str] = []
+    if node.needs_review:
+        badges.append("needs_review")
+    if node.conflict:
+        badges.append("conflict")
+    if _is_review_due(node.review_after, now_iso):
+        badges.append("review_due")
+    if not node.deprecated and node.confidence != "refuted" and node.validity == "out":
+        badges.append("out-unresolved")
+    return badges
+
+
+def get_tree(
+    project_root: Path,
+    *,
+    depth: int | None = None,
+    only_issues: bool = False,
+    kind: str | None = None,
+    now_iso: str | None = None,
+) -> dict[str, Any]:
+    """Build decision/belief forest view purely read-only."""
+    data_dir = get_data_dir(project_root)
+    if is_projection_fresh(project_root):
+        state, _ = _load_graph_skeleton_from_sqlite_ro(get_db_path(data_dir))
+    else:
+        state, _ = load_graph_state_from_log(data_dir)
+
+    effective_now = now_iso if now_iso is not None else format_utc_iso_ms(utc_now_ms())
+    badges_map: dict[str, list[str]] = {
+        nid: _badges_for_node(node, effective_now) for nid, node in state.nodes.items()
+    }
+
+    # Build full forest adjacency (decision -> option -> children)
+    roots_all = sorted(
+        nid
+        for nid in state.nodes
+        if nid not in state.confirmed_under_by_src
+        or state.confirmed_under_by_src[nid][0] not in state.nodes
+    )
+
+    def _children_under_decision(dec_id: str) -> list[str]:
+        return sorted(state.confirmed_under_by_dst.get(dec_id, ()))
+
+    # Determine keep_set for --only-issues (nodes with badges and their ancestor chains)
+    if only_issues:
+        keep_issues: set[str] = set()
+        visited_up: set[str] = set()
+        for nid, b in badges_map.items():
+            if not b:
+                continue
+            cur: str | None = nid
+            while cur is not None and cur in state.nodes and cur not in visited_up:
+                keep_issues.add(cur)
+                visited_up.add(cur)
+                under_ref = state.confirmed_under_by_src.get(cur)
+                cur = under_ref[0] if under_ref is not None else None
+    else:
+        keep_issues = set(state.nodes.keys())
+
+    # If --kind K is given, collect matching nodes (preserving relative hierarchy via promotion)
+    def _collect_promoted_roots() -> list[str]:
+        if kind is None:
+            return [nid for nid in roots_all if nid in keep_issues]
+        promoted: list[str] = []
+        for nid in sorted(state.nodes):
+            if nid not in keep_issues or state.nodes[nid].kind != kind:
+                continue
+            # Check if any ancestor is ALSO included (same kind & in keep_issues)
+            cur_ref = state.confirmed_under_by_src.get(nid)
+            has_kept_anc = False
+            seen_anc: set[str] = {nid}
+            while cur_ref is not None:
+                p_id = cur_ref[0]
+                if p_id in seen_anc or p_id not in state.nodes:
+                    break
+                seen_anc.add(p_id)
+                if p_id in keep_issues and state.nodes[p_id].kind == kind:
+                    has_kept_anc = True
+                    break
+                cur_ref = state.confirmed_under_by_src.get(p_id)
+            if not has_kept_anc:
+                promoted.append(nid)
+        return promoted
+
+    def _find_kept_descendants_under(dec_id: str, opt_key: str) -> list[str]:
+        direct = sorted(state.confirmed_under_children.get((dec_id, opt_key), ()))
+        if kind is None:
+            return [cid for cid in direct if cid in keep_issues]
+        # Promote nearest descendants matching `kind` inside this option's subtree
+        out: list[str] = []
+        q: deque[str] = deque(direct)
+        seen: set[str] = set()
+        while q:
+            cid = q.popleft()
+            if cid in seen or cid not in state.nodes:
+                continue
+            seen.add(cid)
+            if cid in keep_issues and state.nodes[cid].kind == kind:
+                out.append(cid)
+            else:
+                for gcid in _children_under_decision(cid):
+                    q.append(gcid)
+        return sorted(out)
+
+    shown_nodes: set[str] = set()
+
+    def _build_node_entry(nid: str, cur_depth: int, path_seen: set[str]) -> dict[str, Any]:
+        shown_nodes.add(nid)
+        node = state.nodes[nid]
+        deps = [
+            {"id": dst, "validity": state.nodes[dst].validity}
+            for dst in sorted(state.confirmed_depends_adj.get(nid, ()))
+            if dst in state.nodes
+        ]
+        _, under_info = _build_card_options_and_under(state, nid)
+        preview = node.statement[:60] + ("..." if len(node.statement) > 60 else "")
+
+        options_tree: list[dict[str, Any]] = []
+        if node.kind == "decision":
+            opts_map = state.options.get(nid, {})
+            for opt_key, opt in sorted(opts_map.items()):
+                child_entries: list[dict[str, Any]] = []
+                if depth is None or cur_depth < depth:
+                    for cid in _find_kept_descendants_under(nid, opt_key):
+                        if cid not in path_seen:
+                            child_entries.append(
+                                _build_node_entry(cid, cur_depth + 1, path_seen | {cid})
+                            )
+                options_tree.append(
+                    {
+                        "key": opt.key,
+                        "summary": opt.summary,
+                        "state": opt.state,
+                        "reason_rejected": opt.reason_rejected,
+                        "children": child_entries,
+                    }
+                )
+
+        return {
+            "id": node.id,
+            "kind": node.kind,
+            "statement": node.statement,
+            "statement_preview": preview,
+            "confidence": node.confidence,
+            "validity": node.validity,
+            "deprecated": node.deprecated,
+            "badges": badges_map[nid],
+            "depends": deps,
+            "under": under_info,
+            "options": options_tree,
+        }
+
+    root_ids = _collect_promoted_roots()
+    forest: list[dict[str, Any]] = []
+    if depth is None or depth >= 0:
+        for rid in root_ids:
+            forest.append(_build_node_entry(rid, 0, {rid}))
+
+    return {
+        "now": effective_now,
+        "node_count": len(shown_nodes),
+        "root_count": len(forest),
+        "roots": forest,
     }

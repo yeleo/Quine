@@ -1,4 +1,4 @@
-<!-- source-sha256: f7c42a67764b33fc9e9be5de98ff7d20f5e34293aab7a4e1a81515b721d05cdb -->
+<!-- source-sha256: e009b870d0f931e0f5ffaaf20fda3b5bf7a8cf63edb67ca0dc374f809935a996 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -20,12 +20,13 @@
 - `quine init`：幂等创建 `quine-data/{events,views,.cache}` 与 `.gitignore`（内容为 `.cache/`），不覆盖已有文件。
 - `quine append [--file F]`：从文件或 `stdin` 读取并校验 JSON/JSONL 事件，自动补全 `id`、`ts` 与 `file_sha256`，并通过 `O_APPEND` 原子写入 `quine-data/events/YYYY-MM.jsonl`。
 - `quine rebuild [--full]`：默认从重放游标增量更新 `projection.sqlite`；指定 `--full` 或日志与游标不一致时自动全量重建。重放遇到未知事件类型或 `schema_v` 时报 `ERROR` 并跳过该行而不崩溃。
-- `quine show <ID> [--now ISO]`：输出节点 `<ID>` 的完整派生状态。
-- `quine card <ID>`：输出结论卡 `{id, kind, statement, scope, confidence, validity, depends, evidence_counts, status_digest}`，其中 `status_digest` 为 `(validity, confidence, last_event, 上游 digest)` 的 SHA-256。
+- `quine show <ID> [--now ISO]`：输出节点 `<ID>` 的完整派生状态，含 `selection`、`revisit_if`、`options`、`under` 与 `needs_review`。
+- `quine card <ID>`：输出结论卡 `{id, kind, statement, scope, confidence, validity, needs_review, options, under, depends, evidence_counts, status_digest}`，其中 `status_digest` 为 `(validity, confidence, last_event, needs_review, options, under, 上游 digest)` 的 SHA-256。
 - `quine card --verify <ID> <digest>`：摘要一致退出 `0`，否则退出 `1`。
-- `quine impact <ID> [--simulate refute|deprecate]`：纯只读影响分析，区分 `will_be_out`（经 `confirmed depends` 传递）与 `possible`（经 `proposed`/`investigating` 边），均附带关联证据计数。
+- `quine impact [<ID>] [--simulate refute|deprecate | --simulate-option <DECISION_ID> <KEY>]`：纯只读影响分析，区分 `will_be_out`、`restored`、`will_need_review` 与 `possible`（经 `proposed`/`investigating` 边），均附带关联证据计数。`--simulate-option` 在内存中翻转选项状态（`chosen -> rejected`，否则 `-> chosen`），允许 `single` 模式临时出现两个 `chosen`。
+- `quine tree [--depth N] [--only-issues] [--kind K] [--now ISO]`：输出决策与信念森林。根节点为没有 `confirmed under` 边的节点；每个决策节点先列选项及状态，再列各选项下的子节点；每行显示 `[id] kind 置信度/有效性` 与徽标（`needs_review`、`conflict`、`review_due`、`out-unresolved`），后接陈述前 60 个字符及缩进的 `depends` 附注行。
 - `quine check [--now ISO] [--verbose]`：直接基于事件日志和磁盘证据文件执行完整校验。人读输出按 `code` 聚合（每个 code 一行，最多显示 3 个示例）；`--verbose` 输出全部。JSON 输出保留完整的 `errors`、`warnings` 与 `findings` 列表，并附带 `counts` 汇总。
-  - **ERROR**（退出 `1`）：信封/载荷校验失败、事件引用悬空、`confirmed depends` 环路、活跃 `conflict`、`NODE_OUT_UNRESOLVED`（未废弃且非 `refuted` 的节点因上游失效而处于 `out`，并输出失效链）、`file_sha256` 未变时 `excerpt` 不再唯一命中、活跃证据文件缺失或路径越界、重放未知类型/版本。
-  - **WARN**（无 ERROR 时退出 `0`）：`review_due`、证据 `scope` 冲突、重新提议被否决的边未带 `reopen_reason`、证据文件哈希已变（`STALE`，含 `excerpt` 是否仍存在）、`source.kind=conversation_summary` 事件、未决（`proposed`/`investigating`）边。
+  - **ERROR**（退出 `1`）：信封/载荷校验失败、事件引用悬空、`confirmed depends`/`under` 组合环路、活跃 `conflict`、`NODE_OUT_UNRESOLVED`（未废弃且非 `refuted` 的节点因上游失效或非选中选项而处于 `out`，并输出失效链）、`file_sha256` 未变时 `excerpt` 不再唯一命中、活跃证据文件缺失或路径越界、重放未知类型/版本。
+  - **WARN**（无 ERROR 时退出 `0`）：`NEEDS_REVIEW`、`review_due`、证据 `scope` 冲突、重新提议被否决的边未带 `reopen_reason`、证据文件哈希已变（`STALE`，含 `excerpt` 是否仍存在）、`source.kind=conversation_summary` 事件、`QUOTE_NOT_FOUND`（`source.ref` 为仓库相对路径且 `source.quote` 未唯一命中），以及未决（`proposed`/`investigating`）边。
 - `quine render`：生成 `quine-data/views/tree.md` 与 `quine-data/views/cards.md`。
 - `quine doctor`：报告 Python 版本、SQLite 版本、FTS5 可用性及 `quine-data` 状态。

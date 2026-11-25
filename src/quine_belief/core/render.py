@@ -27,6 +27,9 @@ _LABELS: dict[str, dict[str, str]] = {
         "validity": "Validity",
         "scope": "Scope",
         "depends": "Depends on",
+        "under": "Under option",
+        "options": "Options",
+        "needs_review": "NEEDS_REVIEW",
         "evidence": "Evidence counts",
         "digest": "Status digest",
         "none": "(none)",
@@ -49,6 +52,9 @@ _LABELS: dict[str, dict[str, str]] = {
         "validity": "有效性",
         "scope": "适用范围",
         "depends": "依赖项",
+        "under": "所属选项",
+        "options": "选项",
+        "needs_review": "需复核",
         "evidence": "证据计数",
         "digest": "状态摘要",
         "none": "（无）",
@@ -92,6 +98,8 @@ def _render_tree_md(state: GraphState, lang: str) -> str:
                 flags.append(lbl["deprecated"])
             if n.conflict:
                 flags.append(lbl["conflict_flag"])
+            if n.needs_review:
+                flags.append(lbl["needs_review"])
             flag_str = f" [{' | '.join(flags)}]" if flags else ""
             conf_str = n.confidence if n.confidence is not None else "null"
             lines.append(
@@ -102,7 +110,7 @@ def _render_tree_md(state: GraphState, lang: str) -> str:
     lines.extend([lbl["dependencies"], ""])
     conf_deps = [
         e
-        for (_, etype, _), e in sorted(state.edges.items())
+        for (_, etype, _, _), e in sorted(state.edges.items())
         if etype == "depends" and e.state == "confirmed"
     ]
     if conf_deps:
@@ -114,8 +122,9 @@ def _render_tree_md(state: GraphState, lang: str) -> str:
 
     lines.extend([lbl["all_edges"], ""])
     if state.edges:
-        for (_, _, _), e in sorted(state.edges.items()):
-            lines.append(f"- `{e.src}` -[{e.type}, `{e.state}`]-> `{e.dst}`")
+        for (_, _, _, _), e in sorted(state.edges.items()):
+            opt_s = f"[{e.option}]" if e.type == "under" else ""
+            lines.append(f"- `{e.src}` -[{e.type}{opt_s}, `{e.state}`]-> `{e.dst}`")
     else:
         lines.append(f"- {lbl['none']}")
     lines.append("")
@@ -136,6 +145,17 @@ def _render_cards_md(state: GraphState, lang: str) -> str:
             if card["depends"]
             else lbl["none"]
         )
+        opts_s = (
+            ", ".join(f"{o['key']}[{o['state']}]" for o in card["options"])
+            if card.get("options")
+            else lbl["none"]
+        )
+        under_info = card.get("under")
+        under_s = (
+            f"{under_info['decision_id']}[{under_info['option']}:{under_info['option_state']}]"
+            if under_info
+            else lbl["none"]
+        )
         ev_s = json.dumps(card["evidence_counts"], ensure_ascii=False, sort_keys=True)
         lines.extend(
             [
@@ -145,7 +165,10 @@ def _render_cards_md(state: GraphState, lang: str) -> str:
                 f"- Statement: {card['statement']}",
                 f"- {lbl['confidence']}: `{conf}`",
                 f"- {lbl['validity']}: `{card['validity']}`",
+                f"- {lbl['needs_review']}: `{card['needs_review']}`",
                 f"- {lbl['scope']}: `{scope_s}`",
+                f"- {lbl['options']}: {opts_s}",
+                f"- {lbl['under']}: {under_s}",
                 f"- {lbl['depends']}: {deps_s}",
                 f"- {lbl['evidence']}: `{ev_s}`",
                 f"- {lbl['digest']}: `{card['status_digest']}`",

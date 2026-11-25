@@ -1,4 +1,4 @@
-"""Pure replay derivation logic for confidence, validity, conflicts, and status digests."""
+"""Pure replay derivation logic for confidence, validity, options, review status, conflicts, and digests."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from typing import Any
 
 from quine_belief.core.errors import BusinessError
 from quine_belief.core.models import (
+    CONFIDENCE_RANK,
     EPISTEMIC_KINDS,
     VERIFIABLE_EVIDENCE_KINDS,
     DefeaterState,
@@ -16,6 +17,7 @@ from quine_belief.core.models import (
     EvidenceState,
     GraphState,
     NodeState,
+    OptionState,
     ReplayIssue,
     SearchRecord,
 )
@@ -39,6 +41,13 @@ def _refresh_node_scope_conflicts(state: GraphState, node_id: str) -> None:
     for ev_id in state.node_evidence.get(node_id, []):
         ev = state.evidence[ev_id]
         ev.scope_conflict = scopes_conflict(node.scope, ev.scope)
+
+
+def is_confidence_downgrade(old_conf: str | None, new_conf: str | None) -> bool:
+    """Return True iff confidence strictly drops along refuted < conjecture < supported < verified."""
+    if old_conf is None or new_conf is None:
+        return False
+    return CONFIDENCE_RANK[new_conf] < CONFIDENCE_RANK[old_conf]
 
 
 def compute_node_confidence(
@@ -86,11 +95,12 @@ def compute_node_confidence(
     return "conjecture"
 
 
-def has_confirmed_depends_path(state: GraphState, start: str, target: str) -> bool:
-    """Return True if target is reachable from start along confirmed depends edges (src -> dst)."""
+def has_confirmed_dependency_path(state: GraphState, start: str, target: str) -> bool:
+    """Return True if target is reachable from start along confirmed depends/under edges (src -> dst)."""
     if start == target:
         return True
     adj = state.confirmed_depends_adj
+    under_by_src = state.confirmed_under_by_src
     visited: set[str] = {start}
     queue: deque[str] = deque([start])
     while queue:
@@ -101,18 +111,29 @@ def has_confirmed_depends_path(state: GraphState, start: str, target: str) -> bo
             if nxt not in visited:
                 visited.add(nxt)
                 queue.append(nxt)
+        under_ref = under_by_src.get(cur)
+        if under_ref is not None:
+            nxt = under_ref[0]
+            if nxt == target:
+                return True
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append(nxt)
     return False
 
 
-def find_confirmed_depends_cycles(state: GraphState) -> list[list[str]]:
-    """Detect cycles in confirmed depends graph using Tarjan / DFS."""
+has_confirmed_depends_path = has_confirmed_dependency_path
+
+
+def find_confirmed_dependency_cycles(state: GraphState) -> list[list[str]]:
+    """Detect cycles in combined confirmed depends + confirmed under directed graph."""
     adj: dict[str, list[str]] = {}
     nodes: set[str] = set()
-    for (src, etype, dst), edge in state.edges.items():
-        if etype == "depends" and edge.state == "confirmed":
-            adj.setdefault(src, []).append(dst)
-            nodes.add(src)
-            nodes.add(dst)
+    for (_src, etype, _dst, _opt), edge in state.edges.items():
+        if etype in ("depends", "under") and edge.state == "confirmed":
+            adj.setdefault(edge.src, []).append(edge.dst)
+            nodes.add(edge.src)
+            nodes.add(edge.dst)
 
     color: dict[str, int] = {}  # 0=unvisited, 1=visiting, 2=done
     stack: list[str] = []
@@ -145,66 +166,183 @@ def find_confirmed_depends_cycles(state: GraphState) -> list[list[str]]:
     return cycles
 
 
+find_confirmed_depends_cycles = find_confirmed_dependency_cycles
+
+
+def _node_local_or_parent_out(state: GraphState, node: NodeState) -> bool:
+    """Return True if node must be validity='out' based on own state and direct confirmed parents."""
+    if node.deprecated or node.confidence == "refuted":
+        return True
+    for dst in state.confirmed_depends_adj.get(node.id, ()):
+        dst_node = state.nodes.get(dst)
+        if dst_node is not None and dst_node.validity == "out":
+            return True
+    under_ref = state.confirmed_under_by_src.get(node.id)
+    if under_ref is not None:
+        parent_id, opt_key = under_ref
+        parent = state.nodes.get(parent_id)
+        if parent is None or parent.validity == "out":
+            return True
+        opt = state.options.get(parent_id, {}).get(opt_key)
+        if opt is None or opt.state != "chosen":
+            return True
+    return False
+
+
+def _propagate_validity_and_state_ts(
+    state: GraphState, seed_ids: list[str], ts: str
+) -> None:
+    """Incrementally update validity and state_ts downstream of seed_ids at event timestamp ts."""
+    to_out_q: deque[str] = deque()
+    recover_seeds: list[str] = []
+
+    for nid in seed_ids:
+        node = state.nodes.get(nid)
+        if node is None:
+            continue
+        want_out = _node_local_or_parent_out(state, node)
+        if want_out and node.validity == "in":
+            node.validity = "out"
+            node.state_ts = ts
+            to_out_q.append(nid)
+        elif not want_out and node.validity == "out":
+            recover_seeds.append(nid)
+
+    while to_out_q:
+        u = to_out_q.popleft()
+        for child_id in state.confirmed_depends_rev.get(u, ()):
+            child = state.nodes.get(child_id)
+            if child is not None and child.validity == "in":
+                child.validity = "out"
+                child.state_ts = ts
+                to_out_q.append(child_id)
+        for child_id in state.confirmed_under_by_dst.get(u, ()):
+            child = state.nodes.get(child_id)
+            if child is not None and child.validity == "in":
+                child.validity = "out"
+                child.state_ts = ts
+                to_out_q.append(child_id)
+
+    if not recover_seeds:
+        return
+
+    # Collect downstream 'out' subgraph reachable from recover_seeds
+    sub: set[str] = set(recover_seeds)
+    bfs: deque[str] = deque(recover_seeds)
+    while bfs:
+        u = bfs.popleft()
+        for child_id in state.confirmed_depends_rev.get(u, ()):
+            child = state.nodes.get(child_id)
+            if child is not None and child.validity == "out" and child_id not in sub:
+                sub.add(child_id)
+                bfs.append(child_id)
+        for child_id in state.confirmed_under_by_dst.get(u, ()):
+            child = state.nodes.get(child_id)
+            if child is not None and child.validity == "out" and child_id not in sub:
+                sub.add(child_id)
+                bfs.append(child_id)
+
+    # Topological evaluation within sub (parents before children)
+    indeg: dict[str, int] = {nid: 0 for nid in sub}
+    sub_children: dict[str, list[str]] = {nid: [] for nid in sub}
+    for nid in sub:
+        for dst in state.confirmed_depends_adj.get(nid, ()):
+            if dst in sub:
+                indeg[nid] += 1
+                sub_children[dst].append(nid)
+        under_ref = state.confirmed_under_by_src.get(nid)
+        if under_ref is not None and under_ref[0] in sub:
+            indeg[nid] += 1
+            sub_children[under_ref[0]].append(nid)
+
+    topo_q: deque[str] = deque(sorted(nid for nid, deg in indeg.items() if deg == 0))
+    processed: set[str] = set()
+    while topo_q:
+        nid = topo_q.popleft()
+        processed.add(nid)
+        node = state.nodes[nid]
+        new_val = "out" if _node_local_or_parent_out(state, node) else "in"
+        if new_val != node.validity:
+            node.validity = new_val
+            node.state_ts = ts
+        for ch in sub_children[nid]:
+            indeg[ch] -= 1
+            if indeg[ch] == 0:
+                topo_q.append(ch)
+
+    # Cycle fallback inside recovery subgraph (if manual cycle exists)
+    leftover = sorted(sub - processed)
+    if leftover:
+        for _ in range(len(leftover) + 1):
+            changed = False
+            for nid in leftover:
+                node = state.nodes[nid]
+                new_val = "out" if _node_local_or_parent_out(state, node) else "in"
+                if new_val != node.validity:
+                    node.validity = new_val
+                    node.state_ts = ts
+                    changed = True
+            if not changed:
+                break
+
+
+def compute_node_needs_review(state: GraphState, node: NodeState) -> bool:
+    """Return True iff node is not deprecated and a direct confirmed upstream has state_ts > ack_ts."""
+    if node.deprecated:
+        return False
+    for dst in state.confirmed_depends_adj.get(node.id, ()):
+        u = state.nodes.get(dst)
+        if u is not None and u.state_ts is not None and u.state_ts > node.ack_ts:
+            return True
+    under_ref = state.confirmed_under_by_src.get(node.id)
+    if under_ref is not None:
+        u = state.nodes.get(under_ref[0])
+        if u is not None and u.state_ts is not None and u.state_ts > node.ack_ts:
+            return True
+    return False
+
+
 def compute_card_digest(
     validity: str,
     confidence: str | None,
     last_event_id: str,
     upstream_digests: list[tuple[str, str]],
+    *,
+    needs_review: bool = False,
+    options_summary: list[tuple[str, str]] | None = None,
+    under_ref: tuple[str, str] | None = None,
 ) -> str:
     """Compute SHA-256 status_digest for a node conclusion card."""
-    payload = {
+    payload: dict[str, object] = {
         "validity": validity,
         "confidence": confidence,
         "last_event": last_event_id,
+        "needs_review": needs_review,
         "upstream": [[uid, dig] for uid, dig in sorted(upstream_digests)],
     }
+    if options_summary:
+        payload["options"] = [[k, st] for k, st in sorted(options_summary)]
+    if under_ref is not None:
+        payload["under"] = [under_ref[0], under_ref[1]]
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def derive_all(state: GraphState) -> None:
-    """Recompute confidence, validity propagation, conflicts, and card status_digests."""
-    # 1. Scope conflicts & confidence per node
-    for node_id, node in state.nodes.items():
-        _refresh_node_scope_conflicts(state, node_id)
-        evs = [state.evidence[eid] for eid in state.node_evidence.get(node_id, [])]
-        defs = [state.defeaters[did] for did in state.node_defeaters.get(node_id, [])]
-        searches = state.node_searches.get(node_id, [])
-        node.confidence = compute_node_confidence(node, evs, defs, searches)
+    """Recompute needs_review, conflicts, and card status_digests across GraphState."""
+    # 1. needs_review per node
+    for node in state.nodes.values():
+        node.needs_review = compute_node_needs_review(state, node)
 
-    # 2. Validity propagation: out if deprecated or refuted, then propagate dst -> src on confirmed depends
-    rev_depends: dict[str, list[str]] = {}
-    fwd_depends: dict[str, list[str]] = {}
-    for (src, etype, dst), edge in state.edges.items():
-        if etype == "depends" and edge.state == "confirmed":
-            rev_depends.setdefault(dst, []).append(src)
-            fwd_depends.setdefault(src, []).append(dst)
-
-    queue: deque[str] = deque()
-    for node_id, node in state.nodes.items():
-        if node.deprecated or node.confidence == "refuted":
-            node.validity = "out"
-            queue.append(node_id)
-        else:
-            node.validity = "in"
-
-    while queue:
-        u = queue.popleft()
-        for dep_src in rev_depends.get(u, []):
-            dep_node = state.nodes.get(dep_src)
-            if dep_node is not None and dep_node.validity != "out":
-                dep_node.validity = "out"
-                queue.append(dep_src)
-
-    # 3. Conflicts: confirmed contradicts between two validity=in and non-deprecated nodes
+    # 2. Conflicts: confirmed contradicts between two validity=in and non-deprecated nodes
     for node in state.nodes.values():
         node.conflict = False
         node.conflicts_with = []
 
-    for (src, etype, dst), edge in state.edges.items():
+    for (_src, etype, _dst, _opt), edge in state.edges.items():
         if etype == "contradicts" and edge.state == "confirmed":
-            n_src = state.nodes.get(src)
-            n_dst = state.nodes.get(dst)
+            n_src = state.nodes.get(edge.src)
+            n_dst = state.nodes.get(edge.dst)
             if (
                 n_src is not None
                 and n_dst is not None
@@ -215,36 +353,71 @@ def derive_all(state: GraphState) -> None:
             ):
                 n_src.conflict = True
                 n_dst.conflict = True
-                if dst not in n_src.conflicts_with:
-                    n_src.conflicts_with.append(dst)
-                if src not in n_dst.conflicts_with:
-                    n_dst.conflicts_with.append(src)
+                if edge.dst not in n_src.conflicts_with:
+                    n_src.conflicts_with.append(edge.dst)
+                if edge.src not in n_dst.conflicts_with:
+                    n_dst.conflicts_with.append(edge.src)
 
     for node in state.nodes.values():
         node.conflicts_with.sort()
 
-    # 4. Topological status_digest computation (upstream dst before downstream src)
-    indegree: dict[str, int] = {nid: 0 for nid in state.nodes}
-    for src, deps in fwd_depends.items():
-        if src in indegree:
-            indegree[src] = sum(1 for d in deps if d in state.nodes)
+    # 3. Topological status_digest computation (upstream dst before downstream src)
+    fwd_parents: dict[str, list[str]] = {}
+    rev_children: dict[str, list[str]] = {}
+    for nid in state.nodes:
+        parents: list[str] = []
+        for dst in state.confirmed_depends_adj.get(nid, ()):
+            if dst in state.nodes:
+                parents.append(dst)
+        under_ref = state.confirmed_under_by_src.get(nid)
+        if under_ref is not None and under_ref[0] in state.nodes:
+            if under_ref[0] not in parents:
+                parents.append(under_ref[0])
+        if parents:
+            fwd_parents[nid] = parents
+            for p in parents:
+                rev_children.setdefault(p, []).append(nid)
 
+    indegree: dict[str, int] = {
+        nid: len(fwd_parents.get(nid, ())) for nid in state.nodes
+    }
     topo_q: deque[str] = deque(sorted(nid for nid, deg in indegree.items() if deg == 0))
     processed: set[str] = set()
+
+    def _compute_digest_for(nid: str, *, cycle_fallback: bool = False) -> None:
+        node = state.nodes[nid]
+        upstream: list[tuple[str, str]] = []
+        for dst in state.confirmed_depends_adj.get(nid, ()):
+            if dst in state.nodes:
+                dig = state.nodes[dst].status_digest
+                if cycle_fallback and not dig:
+                    dig = "CYCLE"
+                upstream.append((dst, dig))
+        under_ref = state.confirmed_under_by_src.get(nid)
+        if under_ref is not None and under_ref[0] in state.nodes:
+            p_id = under_ref[0]
+            dig = state.nodes[p_id].status_digest
+            if cycle_fallback and not dig:
+                dig = "CYCLE"
+            if p_id not in state.confirmed_depends_adj.get(nid, ()):
+                upstream.append((p_id, dig))
+        opts_map = state.options.get(nid)
+        opts_summary = [(o.key, o.state) for o in opts_map.values()] if opts_map else None
+        node.status_digest = compute_card_digest(
+            node.validity,
+            node.confidence,
+            node.last_event_id,
+            upstream,
+            needs_review=node.needs_review,
+            options_summary=opts_summary,
+            under_ref=under_ref,
+        )
 
     while topo_q:
         nid = topo_q.popleft()
         processed.add(nid)
-        node = state.nodes[nid]
-        upstream = [
-            (dst, state.nodes[dst].status_digest)
-            for dst in fwd_depends.get(nid, [])
-            if dst in state.nodes
-        ]
-        node.status_digest = compute_card_digest(
-            node.validity, node.confidence, node.last_event_id, upstream
-        )
-        for dep_src in rev_depends.get(nid, []):
+        _compute_digest_for(nid)
+        for dep_src in rev_children.get(nid, ()):
             if dep_src in indegree:
                 indegree[dep_src] -= 1
                 if indegree[dep_src] == 0:
@@ -253,15 +426,7 @@ def derive_all(state: GraphState) -> None:
     # Fallback for any nodes caught in an invalid manual cycle
     remaining = sorted(set(state.nodes.keys()) - processed)
     for nid in remaining:
-        node = state.nodes[nid]
-        upstream = [
-            (dst, state.nodes[dst].status_digest or "CYCLE")
-            for dst in fwd_depends.get(nid, [])
-            if dst in state.nodes
-        ]
-        node.status_digest = compute_card_digest(
-            node.validity, node.confidence, node.last_event_id, upstream
-        )
+        _compute_digest_for(nid, cycle_fallback=True)
 
 
 def _apply_event_impl(
@@ -299,20 +464,35 @@ def _apply_event_impl(
 
     if source.get("kind") == "conversation_summary":
         state.conversation_summary_events.append(ev_id)
+    ref_val = source.get("ref")
+    if isinstance(ref_val, str) and ref_val.strip() != "" and "://" not in ref_val:
+        if "/" in ref_val or "\\" in ref_val or "." in ref_val or source.get("quote") is not None:
+            state.quote_source_events.append(
+                (ev_id, subject, source.get("kind"), source.get("quote"), ref_val)
+            )
 
     if ev_type == "node.created":
         if subject in state.nodes:
             record_or_raise("NODE_EXISTS", "err.node_exists", node_id=subject)
             return
+        kind = payload["kind"]
+        init_conf = "conjecture" if kind in EPISTEMIC_KINDS else None
+        selection = (payload.get("selection") or "single") if kind == "decision" else None
         state.nodes[subject] = NodeState(
             id=subject,
-            kind=payload["kind"],
+            kind=kind,
             statement=payload["statement"],
             scope=dict(payload.get("scope") or {}),
             review_after=payload.get("review_after"),
             falsifier=payload.get("falsifier"),
             tags=list(payload.get("tags") or []),
             note=payload.get("note"),
+            selection=selection,
+            revisit_if=payload.get("revisit_if"),
+            confidence=init_conf,
+            validity="in",
+            state_ts=None,
+            ack_ts=ts,
             last_event_id=ev_id,
             created_at=ts,
             updated_at=ts,
@@ -320,12 +500,19 @@ def _apply_event_impl(
         state.node_evidence.setdefault(subject, [])
         state.node_defeaters.setdefault(subject, [])
         state.node_searches.setdefault(subject, [])
+        if kind == "decision":
+            state.options.setdefault(subject, {})
 
     elif ev_type == "node.revised":
         node = state.nodes.get(subject)
         if node is None:
             record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
             return
+        old_stmt = node.statement
+        old_scope = dict(node.scope)
+        old_kind = node.kind
+        old_conf = node.confidence
+
         if "kind" in payload:
             new_kind = payload["kind"]
             if not (node.kind == "conjecture" and new_kind == "fact"):
@@ -365,24 +552,160 @@ def _apply_event_impl(
             node.statement = payload["statement"]
         if "scope" in payload:
             node.scope = dict(payload["scope"])
+            _refresh_node_scope_conflicts(state, subject)
+            node.confidence = compute_node_confidence(
+                node,
+                [state.evidence[eid] for eid in state.node_evidence.get(subject, [])],
+                [state.defeaters[did] for did in state.node_defeaters.get(subject, [])],
+                state.node_searches.get(subject, []),
+            )
         if "review_after" in payload:
             node.review_after = payload["review_after"]
         if "falsifier" in payload:
             node.falsifier = payload["falsifier"]
         if "note" in payload:
             node.note = payload["note"]
+        if "revisit_if" in payload:
+            node.revisit_if = payload["revisit_if"]
         node.last_event_id = ev_id
         node.updated_at = ts
+
+        if (
+            node.statement != old_stmt
+            or node.scope != old_scope
+            or node.kind != old_kind
+            or is_confidence_downgrade(old_conf, node.confidence)
+        ):
+            node.state_ts = ts
+        if (old_conf == "refuted") != (node.confidence == "refuted"):
+            _propagate_validity_and_state_ts(state, [subject], ts)
 
     elif ev_type == "node.deprecated":
         node = state.nodes.get(subject)
         if node is None:
             record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
             return
+        was_dep = node.deprecated
         node.deprecated = True
         node.deprecated_reason = payload["reason"]
         node.last_event_id = ev_id
         node.updated_at = ts
+        if not was_dep:
+            node.state_ts = ts
+            _propagate_validity_and_state_ts(state, [subject], ts)
+
+    elif ev_type == "node.reaffirmed":
+        node = state.nodes.get(subject)
+        if node is None:
+            record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
+            return
+        if ts > node.ack_ts:
+            node.ack_ts = ts
+        node.last_event_id = ev_id
+        node.updated_at = ts
+
+    elif ev_type == "option.defined":
+        node = state.nodes.get(subject)
+        if node is None:
+            record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
+            return
+        if node.kind != "decision":
+            record_or_raise(
+                "OPTION_ON_NON_DECISION",
+                "err.option_on_non_decision",
+                node_id=subject,
+                kind=node.kind,
+            )
+            return
+        opts = state.options.setdefault(subject, {})
+        opt_key = payload["key"]
+        if opt_key in opts:
+            record_or_raise("OPTION_EXISTS", "err.option_exists", node_id=subject, key=opt_key)
+            return
+        opt_state = payload["state"]
+        if opt_state == "chosen" and node.selection == "single":
+            if any(o.state == "chosen" for o in opts.values()):
+                record_or_raise(
+                    "OPTION_SINGLE_CONFLICT",
+                    "err.option_single_conflict",
+                    node_id=subject,
+                    key=opt_key,
+                )
+                return
+        opts[opt_key] = OptionState(
+            node_id=subject,
+            key=opt_key,
+            summary=payload["summary"],
+            state=opt_state,
+            reason_rejected=payload.get("reason_rejected") if opt_state == "rejected" else None,
+            note=payload.get("note"),
+            was_rejected=(opt_state == "rejected"),
+            last_event_id=ev_id,
+        )
+        node.state_ts = ts
+        node.last_event_id = ev_id
+        node.updated_at = ts
+
+    elif ev_type == "option.state_set":
+        node = state.nodes.get(subject)
+        if node is None:
+            record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
+            return
+        if node.kind != "decision":
+            record_or_raise(
+                "OPTION_ON_NON_DECISION",
+                "err.option_on_non_decision",
+                node_id=subject,
+                kind=node.kind,
+            )
+            return
+        opts = state.options.setdefault(subject, {})
+        opt_key = payload["key"]
+        opt = opts.get(opt_key)
+        if opt is None:
+            record_or_raise("OPTION_NOT_FOUND", "err.option_not_found", node_id=subject, key=opt_key)
+            return
+        old_opt_state = opt.state
+        new_opt_state = payload["state"]
+        reopen_reason = payload.get("reopen_reason")
+        if old_opt_state == "rejected" and new_opt_state == "chosen":
+            if not isinstance(reopen_reason, str) or reopen_reason.strip() == "":
+                record_or_raise(
+                    "REOPEN_REASON_REQUIRED",
+                    "err.reopen_reason_required",
+                    node_id=subject,
+                    key=opt_key,
+                )
+                return
+        if new_opt_state == "chosen" and node.selection == "single":
+            if any(k != opt_key and o.state == "chosen" for k, o in opts.items()):
+                record_or_raise(
+                    "OPTION_SINGLE_CONFLICT",
+                    "err.option_single_conflict",
+                    node_id=subject,
+                    key=opt_key,
+                )
+                return
+        opt.state = new_opt_state
+        opt.last_reason = payload["reason"]
+        opt.last_event_id = ev_id
+        if new_opt_state == "rejected":
+            opt.reason_rejected = payload["reason"]
+            opt.was_rejected = True
+        else:
+            opt.reason_rejected = None
+        if reopen_reason is not None:
+            opt.reopen_reason = reopen_reason
+        node.last_event_id = ev_id
+        node.updated_at = ts
+        if old_opt_state != new_opt_state:
+            node.state_ts = ts
+            if (old_opt_state == "chosen") != (new_opt_state == "chosen"):
+                affected_children = sorted(
+                    state.confirmed_under_children.get((subject, opt_key), ())
+                )
+                if affected_children:
+                    _propagate_validity_and_state_ts(state, affected_children, ts)
 
     elif ev_type == "evidence.added":
         node = state.nodes.get(subject)
@@ -416,6 +739,18 @@ def _apply_event_impl(
         node.last_event_id = ev_id
         node.updated_at = ts
 
+        old_conf = node.confidence
+        node.confidence = compute_node_confidence(
+            node,
+            [state.evidence[eid] for eid in state.node_evidence.get(subject, [])],
+            [state.defeaters[did] for did in state.node_defeaters.get(subject, [])],
+            state.node_searches.get(subject, []),
+        )
+        if is_confidence_downgrade(old_conf, node.confidence):
+            node.state_ts = ts
+        if (old_conf == "refuted") != (node.confidence == "refuted"):
+            _propagate_validity_and_state_ts(state, [subject], ts)
+
     elif ev_type == "evidence.retracted":
         node = state.nodes.get(subject)
         if node is None:
@@ -443,6 +778,18 @@ def _apply_event_impl(
         node.last_event_id = ev_id
         node.updated_at = ts
 
+        old_conf = node.confidence
+        node.confidence = compute_node_confidence(
+            node,
+            [state.evidence[eid] for eid in state.node_evidence.get(subject, [])],
+            [state.defeaters[did] for did in state.node_defeaters.get(subject, [])],
+            state.node_searches.get(subject, []),
+        )
+        if is_confidence_downgrade(old_conf, node.confidence):
+            node.state_ts = ts
+        if (old_conf == "refuted") != (node.confidence == "refuted"):
+            _propagate_validity_and_state_ts(state, [subject], ts)
+
     elif ev_type == "defeater.raised":
         node = state.nodes.get(subject)
         if node is None:
@@ -463,6 +810,16 @@ def _apply_event_impl(
         state.node_defeaters.setdefault(subject, []).append(defeater_id)
         node.last_event_id = ev_id
         node.updated_at = ts
+
+        old_conf = node.confidence
+        node.confidence = compute_node_confidence(
+            node,
+            [state.evidence[eid] for eid in state.node_evidence.get(subject, [])],
+            [state.defeaters[did] for did in state.node_defeaters.get(subject, [])],
+            state.node_searches.get(subject, []),
+        )
+        if is_confidence_downgrade(old_conf, node.confidence):
+            node.state_ts = ts
 
     elif ev_type == "defeater.resolved":
         node = state.nodes.get(subject)
@@ -495,6 +852,18 @@ def _apply_event_impl(
         node.last_event_id = ev_id
         node.updated_at = ts
 
+        old_conf = node.confidence
+        node.confidence = compute_node_confidence(
+            node,
+            [state.evidence[eid] for eid in state.node_evidence.get(subject, [])],
+            [state.defeaters[did] for did in state.node_defeaters.get(subject, [])],
+            state.node_searches.get(subject, []),
+        )
+        if is_confidence_downgrade(old_conf, node.confidence):
+            node.state_ts = ts
+        if (old_conf == "refuted") != (node.confidence == "refuted"):
+            _propagate_validity_and_state_ts(state, [subject], ts)
+
     elif ev_type == "search.recorded":
         node = state.nodes.get(subject)
         if node is None:
@@ -511,76 +880,129 @@ def _apply_event_impl(
         node.last_event_id = ev_id
         node.updated_at = ts
 
-    elif ev_type == "edge.proposed":
-        e_ref = payload["edge"]
-        src, etype, dst = e_ref["src"], e_ref["type"], e_ref["dst"]
-        if src not in state.nodes:
-            record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=src)
-            return
-        if dst not in state.nodes:
-            record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=dst)
-            return
-        key = (src, etype, dst)
-        existing = state.edges.get(key)
-        reopen_reason = payload.get("reopen_reason")
-        was_rejected = existing.state == "rejected" if existing else False
-        reopened_without_reason = (
-            existing.reopened_without_reason if existing else False
-        ) or (was_rejected and not reopen_reason)
-
-        state.edges[key] = EdgeState(
-            src=src,
-            type=etype,
-            dst=dst,
-            state="proposed",
-            rationale=payload["rationale"],
-            reopen_reason=reopen_reason,
-            note=existing.note if existing else None,
-            was_rejected=was_rejected or (existing.was_rejected if existing else False),
-            reopened_without_reason=reopened_without_reason,
-            last_event_id=ev_id,
+        old_conf = node.confidence
+        node.confidence = compute_node_confidence(
+            node,
+            [state.evidence[eid] for eid in state.node_evidence.get(subject, [])],
+            [state.defeaters[did] for did in state.node_defeaters.get(subject, [])],
+            state.node_searches.get(subject, []),
         )
-        if etype == "depends":
-            state.confirmed_depends_adj.get(src, set()).discard(dst)
-        state.nodes[src].last_event_id = ev_id
-        state.nodes[src].updated_at = ts
-        if etype == "contradicts":
-            state.nodes[dst].last_event_id = ev_id
-            state.nodes[dst].updated_at = ts
+        if is_confidence_downgrade(old_conf, node.confidence):
+            node.state_ts = ts
 
-    elif ev_type == "edge.resolved":
+    elif ev_type in ("edge.proposed", "edge.resolved"):
         e_ref = payload["edge"]
         src, etype, dst = e_ref["src"], e_ref["type"], e_ref["dst"]
+        option_key = e_ref.get("option", "") if etype == "under" else ""
         if src not in state.nodes:
             record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=src)
             return
         if dst not in state.nodes:
             record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=dst)
             return
-        new_state = payload["state"]
-        if etype == "depends" and new_state == "confirmed" and strict:
-            if src == dst or has_confirmed_depends_path(state, dst, src):
-                record_or_raise("CYCLE_DETECTED", "err.cycle_detected", src=src, dst=dst)
+        if etype == "under":
+            dst_node = state.nodes[dst]
+            if dst_node.kind != "decision":
+                record_or_raise(
+                    "UNDER_TARGET_NOT_DECISION",
+                    "err.under_target_not_decision",
+                    dst=dst,
+                    kind=dst_node.kind,
+                )
                 return
-        key = (src, etype, dst)
+            if option_key not in state.options.get(dst, {}):
+                record_or_raise(
+                    "OPTION_NOT_FOUND",
+                    "err.option_not_found",
+                    node_id=dst,
+                    key=option_key,
+                )
+                return
+
+        key = (src, etype, dst, option_key)
         existing = state.edges.get(key)
-        state.edges[key] = EdgeState(
-            src=src,
-            type=etype,
-            dst=dst,
-            state=new_state,
-            rationale=existing.rationale if existing else None,
-            reopen_reason=existing.reopen_reason if existing else None,
-            note=payload["note"],
-            was_rejected=(existing.was_rejected if existing else False) or (new_state == "rejected"),
-            reopened_without_reason=False,
-            last_event_id=ev_id,
-        )
-        if etype == "depends":
-            if new_state == "confirmed":
-                state.confirmed_depends_adj.setdefault(src, set()).add(dst)
-            else:
+
+        if ev_type == "edge.proposed":
+            reopen_reason = payload.get("reopen_reason")
+            was_rejected = existing.state == "rejected" if existing else False
+            reopened_without_reason = (
+                existing.reopened_without_reason if existing else False
+            ) or (was_rejected and not reopen_reason)
+
+            state.edges[key] = EdgeState(
+                src=src,
+                type=etype,
+                dst=dst,
+                state="proposed",
+                option=option_key,
+                rationale=payload["rationale"],
+                reopen_reason=reopen_reason,
+                note=existing.note if existing else None,
+                was_rejected=was_rejected or (existing.was_rejected if existing else False),
+                reopened_without_reason=reopened_without_reason,
+                last_event_id=ev_id,
+            )
+            if etype == "depends":
                 state.confirmed_depends_adj.get(src, set()).discard(dst)
+                state.confirmed_depends_rev.get(dst, set()).discard(src)
+                _propagate_validity_and_state_ts(state, [src], ts)
+            elif etype == "under":
+                if state.confirmed_under_by_src.get(src) == (dst, option_key):
+                    del state.confirmed_under_by_src[src]
+                    state.confirmed_under_by_dst.get(dst, set()).discard(src)
+                    state.confirmed_under_children.get((dst, option_key), set()).discard(src)
+                    _propagate_validity_and_state_ts(state, [src], ts)
+        else:
+            new_state = payload["state"]
+            if etype == "under" and new_state == "confirmed":
+                cur_under = state.confirmed_under_by_src.get(src)
+                if cur_under is not None and cur_under != (dst, option_key):
+                    record_or_raise(
+                        "MULTIPLE_CONFIRMED_UNDER",
+                        "err.multiple_confirmed_under",
+                        src=src,
+                        existing_dst=cur_under[0],
+                        existing_option=cur_under[1],
+                    )
+                    return
+            if etype in ("depends", "under") and new_state == "confirmed" and strict:
+                if src == dst or has_confirmed_dependency_path(state, dst, src):
+                    record_or_raise("CYCLE_DETECTED", "err.cycle_detected", src=src, dst=dst)
+                    return
+
+            state.edges[key] = EdgeState(
+                src=src,
+                type=etype,
+                dst=dst,
+                state=new_state,
+                option=option_key,
+                rationale=existing.rationale if existing else None,
+                reopen_reason=existing.reopen_reason if existing else None,
+                note=payload["note"],
+                was_rejected=(existing.was_rejected if existing else False) or (new_state == "rejected"),
+                reopened_without_reason=False,
+                last_event_id=ev_id,
+            )
+            if etype == "depends":
+                if new_state == "confirmed":
+                    state.confirmed_depends_adj.setdefault(src, set()).add(dst)
+                    state.confirmed_depends_rev.setdefault(dst, set()).add(src)
+                else:
+                    state.confirmed_depends_adj.get(src, set()).discard(dst)
+                    state.confirmed_depends_rev.get(dst, set()).discard(src)
+                _propagate_validity_and_state_ts(state, [src], ts)
+            elif etype == "under":
+                if new_state == "confirmed":
+                    state.confirmed_under_by_src[src] = (dst, option_key)
+                    state.confirmed_under_by_dst.setdefault(dst, set()).add(src)
+                    state.confirmed_under_children.setdefault((dst, option_key), set()).add(src)
+                else:
+                    if state.confirmed_under_by_src.get(src) == (dst, option_key):
+                        del state.confirmed_under_by_src[src]
+                        state.confirmed_under_by_dst.get(dst, set()).discard(src)
+                        state.confirmed_under_children.get((dst, option_key), set()).discard(src)
+                _propagate_validity_and_state_ts(state, [src], ts)
+
         state.nodes[src].last_event_id = ev_id
         state.nodes[src].updated_at = ts
         if etype == "contradicts":

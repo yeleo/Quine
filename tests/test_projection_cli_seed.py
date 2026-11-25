@@ -18,10 +18,11 @@ def _dump_db_tables(db_path: Path) -> dict[str, list[tuple]]:
     conn = sqlite3.connect(str(db_path))
     try:
         tables = {}
-        for tbl in ("nodes", "edges", "evidence", "defeaters", "searches", "cards", "replay_cursor"):
+        for tbl in ("nodes", "options", "edges", "evidence", "defeaters", "searches", "cards", "replay_cursor"):
             order = {
                 "nodes": "id",
-                "edges": "src, type, dst",
+                "options": "node_id, opt_key",
+                "edges": "src, type, dst, option_key",
                 "evidence": "evidence_id",
                 "defeaters": "defeater_id",
                 "searches": "event_id",

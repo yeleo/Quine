@@ -6,29 +6,33 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-from quine_belief.core.derive import find_confirmed_depends_cycles
+from quine_belief.core.derive import find_confirmed_dependency_cycles
 from quine_belief.core.errors import BusinessError
 from quine_belief.core.events import format_utc_iso_ms, parse_date_or_iso_utc, utc_now_ms
 from quine_belief.core.models import GraphState, ReplayIssue
-from quine_belief.core.sandbox import check_evidence_file_state
+from quine_belief.core.sandbox import (
+    check_evidence_file_state,
+    check_quote_in_repo_file,
+    is_repo_relative_ref,
+)
 from quine_belief.core.store import get_data_dir, load_graph_state_from_log
 
 
 def _reconstruct_chain(
-    parent_map: dict[str, str | None], leaf_id: str, leaf_label: str
+    parent_map: dict[str, tuple[str | None, str]], leaf_id: str, leaf_label: str
 ) -> str:
     parts: list[str] = [leaf_label]
-    cur = parent_map.get(leaf_id)
+    cur = parent_map.get(leaf_id, (None, ""))[0]
     while cur is not None:
-        parts.append(cur)
-        cur = parent_map.get(cur)
+        parts.append(parent_map[cur][1])
+        cur = parent_map[cur][0]
     parts.reverse()
     return " ← ".join(parts)
 
 
 def find_out_invalidation_chain(state: GraphState, start_id: str) -> str:
     """Return shortest deterministic upstream invalidation chain (e.g., 'D5 ← F5(refuted)')."""
-    parent_map: dict[str, str | None] = {start_id: None}
+    parent_map: dict[str, tuple[str | None, str]] = {start_id: (None, start_id)}
     queue: deque[str] = deque([start_id])
     while queue:
         cur_id = queue.popleft()
@@ -40,18 +44,37 @@ def find_out_invalidation_chain(state: GraphState, start_id: str) -> str:
                 return _reconstruct_chain(parent_map, cur_id, f"{cur_id}(deprecated)")
             if cur_node.confidence == "refuted":
                 return _reconstruct_chain(parent_map, cur_id, f"{cur_id}(refuted)")
+
+        # 1. Check confirmed under parent first if present
+        under_ref = state.confirmed_under_by_src.get(cur_id)
+        if under_ref is not None:
+            p_id, opt_key = under_ref
+            p_node = state.nodes.get(p_id)
+            opt = state.options.get(p_id, {}).get(opt_key)
+            if p_node is None:
+                return _reconstruct_chain(parent_map, cur_id, f"{parent_map[cur_id][1]} → missing:{p_id}")
+            if opt is None or opt.state != "chosen":
+                opt_st = opt.state if opt is not None else "missing"
+                parts: list[str] = [f"{p_id}[{opt_key}:{opt_st}]", parent_map[cur_id][1]]
+                anc = parent_map[cur_id][0]
+                while anc is not None:
+                    parts.append(parent_map[anc][1])
+                    anc = parent_map[anc][0]
+                parts.reverse()
+                return " ← ".join(parts)
+            if p_node.validity == "out" and p_id not in parent_map:
+                parent_map[p_id] = (cur_id, f"{p_id}[{opt_key}]")
+                queue.append(p_id)
+
+        # 2. Check confirmed depends edges
         next_ids = sorted(
             dst
-            for (src, etype, dst), edge in state.edges.items()
-            if src == cur_id
-            and etype == "depends"
-            and edge.state == "confirmed"
-            and dst in state.nodes
-            and state.nodes[dst].validity == "out"
+            for dst in state.confirmed_depends_adj.get(cur_id, ())
+            if dst in state.nodes and state.nodes[dst].validity == "out"
         )
         for nxt in next_ids:
             if nxt not in parent_map:
-                parent_map[nxt] = cur_id
+                parent_map[nxt] = (cur_id, nxt)
                 queue.append(nxt)
     return f"{start_id}(out)"
 
@@ -77,8 +100,8 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
     state, replay_issues = load_graph_state_from_log(data_dir)
     issues: list[ReplayIssue] = list(replay_issues)
 
-    # ERROR: confirmed depends cycles
-    for cycle in find_confirmed_depends_cycles(state):
+    # ERROR: confirmed depends + confirmed under cycles
+    for cycle in find_confirmed_dependency_cycles(state):
         issues.append(
             ReplayIssue(
                 severity="ERROR",
@@ -90,10 +113,10 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
         )
 
     # ERROR: active conflicts between validity=in and non-deprecated nodes
-    for (src, etype, dst), edge in sorted(state.edges.items()):
+    for (_src, etype, _dst, _opt), edge in sorted(state.edges.items()):
         if etype == "contradicts" and edge.state == "confirmed":
-            n_src = state.nodes.get(src)
-            n_dst = state.nodes.get(dst)
+            n_src = state.nodes.get(edge.src)
+            n_dst = state.nodes.get(edge.dst)
             if (
                 n_src is not None
                 and n_dst is not None
@@ -107,8 +130,8 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
                         severity="ERROR",
                         code="ACTIVE_CONFLICT",
                         msg_key="err.conflict",
-                        params={"src": src, "dst": dst},
-                        subject=f"{src}->{etype}->{dst}",
+                        params={"src": edge.src, "dst": edge.dst},
+                        subject=edge.canonical_id,
                     )
                 )
 
@@ -195,6 +218,19 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
                 )
             )
 
+    # WARN: needs_review
+    for nid, node in sorted(state.nodes.items()):
+        if node.needs_review:
+            issues.append(
+                ReplayIssue(
+                    severity="WARN",
+                    code="NEEDS_REVIEW",
+                    msg_key="warn.needs_review",
+                    params={"node_id": nid},
+                    subject=nid,
+                )
+            )
+
     # WARN: review_due
     for nid, node in sorted(state.nodes.items()):
         if node.review_after is not None:
@@ -215,14 +251,14 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
                 )
 
     # WARN: edges proposed/investigating & reopened rejected edge without reopen_reason
-    for (src, etype, dst), edge in sorted(state.edges.items()):
+    for (_src, etype, _dst, _opt), edge in sorted(state.edges.items()):
         if edge.reopened_without_reason:
             issues.append(
                 ReplayIssue(
                     severity="WARN",
                     code="REOPEN_WITHOUT_REASON",
                     msg_key="warn.reopen_without_reason",
-                    params={"src": src, "edge_type": etype, "dst": dst},
+                    params={"src": edge.src, "edge_type": etype, "dst": edge.dst},
                     subject=edge.canonical_id,
                 )
             )
@@ -232,7 +268,12 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
                     severity="WARN",
                     code="UNRESOLVED_EDGE",
                     msg_key="warn.unresolved_edge",
-                    params={"src": src, "edge_type": etype, "dst": dst, "state": edge.state},
+                    params={
+                        "src": edge.src,
+                        "edge_type": etype,
+                        "dst": edge.dst,
+                        "state": edge.state,
+                    },
                     subject=edge.canonical_id,
                 )
             )
@@ -248,6 +289,22 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
                 event_id=ev_id,
             )
         )
+
+    # WARN: QUOTE_NOT_FOUND when source.ref is a repo-relative file path
+    for ev_id, subj, _skind, quote, ref_path in state.quote_source_events:
+        if is_repo_relative_ref(project_root, ref_path):
+            ok_quote, matches = check_quote_in_repo_file(project_root, ref_path, quote)
+            if not ok_quote:
+                issues.append(
+                    ReplayIssue(
+                        severity="WARN",
+                        code="QUOTE_NOT_FOUND",
+                        msg_key="warn.quote_not_found",
+                        params={"event_id": ev_id, "ref": ref_path, "matches": matches},
+                        event_id=ev_id,
+                        subject=subj,
+                    )
+                )
 
     errors = [iss for iss in issues if iss.severity == "ERROR"]
     warnings = [iss for iss in issues if iss.severity == "WARN"]

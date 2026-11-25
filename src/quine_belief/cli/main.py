@@ -21,7 +21,7 @@ from quine_belief.core.check import run_check
 from quine_belief.core.doctor import run_doctor
 from quine_belief.core.errors import BusinessError, QuineError, UsageError
 from quine_belief.core.events import parse_event_input
-from quine_belief.core.graph import analyze_impact, get_card, show_node
+from quine_belief.core.graph import analyze_impact, get_card, get_tree, show_node
 from quine_belief.core.projection import rebuild_projection
 from quine_belief.core.render import render_views
 from quine_belief.core.store import (
@@ -85,13 +85,31 @@ def _build_parser() -> argparse.ArgumentParser:
     p_card.add_argument("target", nargs="+", help="<ID> or <ID> <digest> with --verify")
 
     p_impact = sub.add_parser("impact", parents=[common], help="Analyze downstream impact")
-    p_impact.add_argument("node_id", help="Target node ID")
+    p_impact.add_argument("node_id", nargs="?", default=None, help="Target node ID")
     p_impact.add_argument(
         "--simulate",
         choices=("refute", "deprecate"),
         default=None,
         help="Read-only counterfactual simulation",
     )
+    p_impact.add_argument(
+        "--simulate-option",
+        nargs=2,
+        metavar=("DECISION_ID", "KEY"),
+        default=None,
+        help="Read-only counterfactual option flip simulation",
+    )
+
+    p_tree = sub.add_parser("tree", parents=[common], help="Display decision and belief forest")
+    p_tree.add_argument("--depth", type=int, default=None, help="Maximum depth to display (0 = roots only)")
+    p_tree.add_argument("--only-issues", action="store_true", help="Show only nodes with issue badges and their ancestors")
+    p_tree.add_argument(
+        "--kind",
+        choices=("conjecture", "fact", "goal", "decision"),
+        default=None,
+        help="Filter nodes by kind",
+    )
+    p_tree.add_argument("--now", default=None, help="Override current UTC ISO/date for review_due badge")
 
     p_check = sub.add_parser("check", parents=[common], help="Verify event log and invariants")
     p_check.add_argument("--now", default=None, help="Override current UTC ISO/date for review_due")
@@ -112,7 +130,18 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
     json_mode = "--json" in argv
     explicit_lang: str | None = None
     command: str | None = None
-    known_cmds = {"init", "append", "rebuild", "show", "card", "impact", "check", "render", "doctor"}
+    known_cmds = {
+        "init",
+        "append",
+        "rebuild",
+        "show",
+        "card",
+        "impact",
+        "tree",
+        "check",
+        "render",
+        "doctor",
+    }
 
     i = 0
     while i < len(argv):
@@ -308,7 +337,29 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
         }
 
     if cmd == "impact":
-        imp = analyze_impact(root, args.node_id, simulate=args.simulate)
+        if args.simulate is not None and args.simulate_option is not None:
+            raise UsageError(
+                "INVALID_ARGS",
+                "err.invalid_args",
+                detail="cannot combine --simulate and --simulate-option",
+            )
+        if args.simulate_option is not None:
+            dec_id, opt_key = args.simulate_option
+            if args.node_id is not None and args.node_id != dec_id:
+                raise UsageError(
+                    "INVALID_ARGS",
+                    "err.invalid_args",
+                    detail="positional node_id must match --simulate-option decision ID",
+                )
+            imp = analyze_impact(root, dec_id, simulate_option=(dec_id, opt_key))
+        else:
+            if args.node_id is None:
+                raise UsageError(
+                    "INVALID_ARGS",
+                    "err.invalid_args",
+                    detail="node_id is required unless --simulate-option is provided",
+                )
+            imp = analyze_impact(root, args.node_id, simulate=args.simulate)
         return 0, {
             "schema_version": CLI_SCHEMA_VERSION,
             "ok": True,
@@ -319,9 +370,42 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
                 lang,
                 node_id=imp["id"],
                 will_be_out_count=len(imp["will_be_out"]),
+                restored_count=len(imp["restored"]),
+                will_need_review_count=len(imp["will_need_review"]),
                 possible_count=len(imp["possible"]),
             ),
             **imp,
+        }
+
+    if cmd == "tree":
+        if args.depth is not None and args.depth < 0:
+            raise UsageError("INVALID_ARGS", "err.invalid_args", detail="--depth must be >= 0")
+        if args.now is not None:
+            from quine_belief.core.events import parse_date_or_iso_utc
+
+            try:
+                parse_date_or_iso_utc(args.now)
+            except ValueError as exc:
+                raise UsageError("INVALID_ARGS", "err.invalid_ts", value=args.now) from exc
+        tree_data = get_tree(
+            root,
+            depth=args.depth,
+            only_issues=bool(args.only_issues),
+            kind=args.kind,
+            now_iso=args.now,
+        )
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "tree",
+            "code": "OK",
+            "message": t(
+                "tree.done",
+                lang,
+                node_count=tree_data["node_count"],
+                root_count=tree_data["root_count"],
+            ),
+            **tree_data,
         }
 
     if cmd == "check":

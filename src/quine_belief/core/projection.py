@@ -11,11 +11,10 @@ from pathlib import Path
 from typing import Any
 
 from quine_belief.core.derive import (
+    _apply_event_impl,
     compute_card_digest,
-    compute_node_confidence,
-    has_confirmed_depends_path,
+    compute_node_needs_review,
     replay_events_to_state,
-    scopes_conflict,
 )
 from quine_belief.core.errors import BusinessError
 from quine_belief.core.events import (
@@ -31,13 +30,14 @@ from quine_belief.core.models import (
     EvidenceState,
     GraphState,
     NodeState,
+    OptionState,
     ReplayIssue,
     SearchRecord,
 )
 from quine_belief.core.store import get_data_dir
 from quine_belief.core.validate import validate_envelope_structure, validate_payload_structure
 
-PROJECTION_SCHEMA_VERSION = "2"
+PROJECTION_SCHEMA_VERSION = "3"
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS nodes (
@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS nodes (
     falsifier TEXT,
     tags_json TEXT NOT NULL,
     note TEXT,
+    selection TEXT,
+    revisit_if TEXT,
     deprecated INTEGER NOT NULL DEFAULT 0,
     deprecated_reason TEXT,
     confidence TEXT,
@@ -56,15 +58,35 @@ CREATE TABLE IF NOT EXISTS nodes (
     conflict INTEGER NOT NULL DEFAULT 0,
     conflicts_with_json TEXT NOT NULL DEFAULT '[]',
     has_accepted_defeater INTEGER NOT NULL DEFAULT 0,
+    state_ts TEXT,
+    ack_ts TEXT NOT NULL DEFAULT '',
+    needs_review INTEGER NOT NULL DEFAULT 0,
     last_event_id TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS options (
+    node_id TEXT NOT NULL,
+    opt_key TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    state TEXT NOT NULL,
+    reason_rejected TEXT,
+    note TEXT,
+    last_reason TEXT,
+    reopen_reason TEXT,
+    was_rejected INTEGER NOT NULL DEFAULT 0,
+    last_event_id TEXT NOT NULL,
+    PRIMARY KEY (node_id, opt_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_options_node_id ON options(node_id);
+
 CREATE TABLE IF NOT EXISTS edges (
     src TEXT NOT NULL,
     type TEXT NOT NULL,
     dst TEXT NOT NULL,
+    option_key TEXT NOT NULL DEFAULT '',
     state TEXT NOT NULL,
     rationale TEXT,
     reopen_reason TEXT,
@@ -72,7 +94,7 @@ CREATE TABLE IF NOT EXISTS edges (
     was_rejected INTEGER NOT NULL DEFAULT 0,
     reopened_without_reason INTEGER NOT NULL DEFAULT 0,
     last_event_id TEXT NOT NULL,
-    PRIMARY KEY (src, type, dst)
+    PRIMARY KEY (src, type, dst, option_key)
 );
 
 CREATE INDEX IF NOT EXISTS idx_edges_dst_type_state ON edges(dst, type, state);
@@ -130,6 +152,9 @@ CREATE TABLE IF NOT EXISTS cards (
     scope_json TEXT NOT NULL,
     confidence TEXT,
     validity TEXT NOT NULL,
+    needs_review INTEGER NOT NULL DEFAULT 0,
+    options_json TEXT NOT NULL DEFAULT '[]',
+    under_json TEXT,
     depends_json TEXT NOT NULL,
     evidence_counts_json TEXT NOT NULL,
     last_event_id TEXT NOT NULL,
@@ -283,6 +308,34 @@ def _compute_evidence_counts(ev_rows: list[EvidenceState]) -> dict[str, int]:
     return counts
 
 
+def _build_card_options_and_under(
+    state: GraphState, nid: str
+) -> tuple[list[dict[str, object]], dict[str, object] | None]:
+    opts_map = state.options.get(nid, {})
+    opts_list = [
+        {
+            "key": o.key,
+            "summary": o.summary,
+            "state": o.state,
+            "reason_rejected": o.reason_rejected,
+        }
+        for _, o in sorted(opts_map.items())
+    ]
+    under_info: dict[str, object] | None = None
+    under_ref = state.confirmed_under_by_src.get(nid)
+    if under_ref is not None:
+        parent_id, opt_key = under_ref
+        parent_node = state.nodes.get(parent_id)
+        opt_obj = state.options.get(parent_id, {}).get(opt_key)
+        under_info = {
+            "decision_id": parent_id,
+            "option": opt_key,
+            "decision_validity": parent_node.validity if parent_node else None,
+            "option_state": opt_obj.state if opt_obj else None,
+        }
+    return opts_list, under_info
+
+
 def _populate_full_db(
     conn: sqlite3.Connection,
     state: GraphState,
@@ -308,6 +361,8 @@ def _populate_full_db(
             n.falsifier,
             _json_canon(n.tags),
             n.note,
+            n.selection,
+            n.revisit_if,
             1 if n.deprecated else 0,
             n.deprecated_reason,
             n.confidence,
@@ -315,6 +370,9 @@ def _populate_full_db(
             1 if n.conflict else 0,
             _json_canon(n.conflicts_with),
             1 if n.has_accepted_defeater else 0,
+            n.state_ts,
+            n.ack_ts,
+            1 if n.needs_review else 0,
             n.last_event_id,
             n.created_at,
             n.updated_at,
@@ -324,9 +382,10 @@ def _populate_full_db(
     conn.executemany(
         """INSERT INTO nodes (
             id, kind, statement, scope_json, review_after, falsifier, tags_json, note,
-            deprecated, deprecated_reason, confidence, validity, conflict, conflicts_with_json,
-            has_accepted_defeater, last_event_id, created_at, updated_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            selection, revisit_if, deprecated, deprecated_reason, confidence, validity,
+            conflict, conflicts_with_json, has_accepted_defeater, state_ts, ack_ts,
+            needs_review, last_event_id, created_at, updated_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         node_rows,
     )
 
@@ -340,12 +399,39 @@ def _populate_full_db(
             fts_rows,
         )
 
+    # Options
+    option_rows = [
+        (
+            o.node_id,
+            o.key,
+            o.summary,
+            o.state,
+            o.reason_rejected,
+            o.note,
+            o.last_reason,
+            o.reopen_reason,
+            1 if o.was_rejected else 0,
+            o.last_event_id,
+        )
+        for opts in state.options.values()
+        for o in opts.values()
+    ]
+    if option_rows:
+        conn.executemany(
+            """INSERT INTO options (
+                node_id, opt_key, summary, state, reason_rejected, note,
+                last_reason, reopen_reason, was_rejected, last_event_id
+            ) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            option_rows,
+        )
+
     # Edges
     edge_rows = [
         (
             e.src,
             e.type,
             e.dst,
+            e.option,
             e.state,
             e.rationale,
             e.reopen_reason,
@@ -358,9 +444,9 @@ def _populate_full_db(
     ]
     conn.executemany(
         """INSERT INTO edges (
-            src, type, dst, state, rationale, reopen_reason, note,
+            src, type, dst, option_key, state, rationale, reopen_reason, note,
             was_rejected, reopened_without_reason, last_event_id
-        ) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
         edge_rows,
     )
 
@@ -430,20 +516,16 @@ def _populate_full_db(
     )
 
     # Cards
-    confirmed_deps: dict[str, list[str]] = {}
-    for (src, etype, dst), edge in state.edges.items():
-        if etype == "depends" and edge.state == "confirmed":
-            confirmed_deps.setdefault(src, []).append(dst)
-
     card_rows = []
     for nid, node in state.nodes.items():
         deps = [
             {"id": dst, "validity": state.nodes[dst].validity}
-            for dst in sorted(confirmed_deps.get(nid, []))
+            for dst in sorted(state.confirmed_depends_adj.get(nid, ()))
             if dst in state.nodes
         ]
         ev_list = [state.evidence[eid] for eid in state.node_evidence.get(nid, [])]
         counts = _compute_evidence_counts(ev_list)
+        opts_list, under_info = _build_card_options_and_under(state, nid)
         card_rows.append(
             (
                 node.id,
@@ -452,6 +534,9 @@ def _populate_full_db(
                 _json_canon(node.scope),
                 node.confidence,
                 node.validity,
+                1 if node.needs_review else 0,
+                _json_canon(opts_list),
+                _json_canon(under_info) if under_info is not None else None,
                 _json_canon(deps),
                 _json_canon(counts),
                 node.last_event_id,
@@ -461,8 +546,9 @@ def _populate_full_db(
     conn.executemany(
         """INSERT INTO cards (
             node_id, kind, statement, scope_json, confidence, validity,
-            depends_json, evidence_counts_json, last_event_id, status_digest
-        ) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+            needs_review, options_json, under_json, depends_json,
+            evidence_counts_json, last_event_id, status_digest
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         card_rows,
     )
 
@@ -552,6 +638,8 @@ def _row_to_node(row: sqlite3.Row) -> NodeState:
         falsifier=row["falsifier"],
         tags=json.loads(row["tags_json"]),
         note=row["note"],
+        selection=row["selection"],
+        revisit_if=row["revisit_if"],
         deprecated=bool(row["deprecated"]),
         deprecated_reason=row["deprecated_reason"],
         confidence=row["confidence"],
@@ -559,9 +647,27 @@ def _row_to_node(row: sqlite3.Row) -> NodeState:
         conflict=bool(row["conflict"]),
         conflicts_with=json.loads(row["conflicts_with_json"]),
         has_accepted_defeater=bool(row["has_accepted_defeater"]),
+        state_ts=row["state_ts"],
+        ack_ts=row["ack_ts"],
+        needs_review=bool(row["needs_review"]),
         last_event_id=row["last_event_id"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
+    )
+
+
+def _row_to_option(row: sqlite3.Row) -> OptionState:
+    return OptionState(
+        node_id=row["node_id"],
+        key=row["opt_key"],
+        summary=row["summary"],
+        state=row["state"],
+        reason_rejected=row["reason_rejected"],
+        note=row["note"],
+        last_reason=row["last_reason"],
+        reopen_reason=row["reopen_reason"],
+        was_rejected=bool(row["was_rejected"]),
+        last_event_id=row["last_event_id"],
     )
 
 
@@ -606,6 +712,7 @@ def _row_to_edge(row: sqlite3.Row) -> EdgeState:
         type=row["type"],
         dst=row["dst"],
         state=row["state"],
+        option=row["option_key"],
         rationale=row["rationale"],
         reopen_reason=row["reopen_reason"],
         note=row["note"],
@@ -638,7 +745,6 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
         current_files = iter_event_files(data_dir)
         current_names = {p.name for p in current_files}
 
-        # Any tracked file removed -> full rebuild
         if not set(saved_cursors.keys()).issubset(current_names):
             return None
 
@@ -663,10 +769,9 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             with path.open("rb") as fh:
                 fh.seek(old_offset)
                 tail_bytes = fh.read()
-            base_line = 0  # Computed lazily only if needed
 
             tail_text = tail_bytes.decode("utf-8")
-            for idx, raw_line in enumerate(tail_text.splitlines(), start=base_line + 1):
+            for idx, raw_line in enumerate(tail_text.splitlines(), start=1):
                 line = raw_line.strip()
                 if not line:
                     continue
@@ -711,13 +816,11 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
 
         new_items.sort(key=lambda item: (item[0], item[1]))
 
-        # If any newly discovered valid event is out-of-order relative to cursor, full rebuild!
         if last_ts is not None and last_id is not None and new_items:
             first_ts, first_id = new_items[0][0], new_items[0][1]
             if (first_ts, first_id) <= (last_ts, last_id):
                 return None
 
-        # Validate structure and check causes/duplicates incrementally
         valid_events: list[tuple[str, int, dict[str, Any]]] = []
         batch_seen_ids: set[str] = set()
         for ts, ev_id, fname, line_no, ev in new_items:
@@ -760,7 +863,6 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                 if cause_id not in batch_seen_ids and not conn.execute(
                     "SELECT 1 FROM seen_events WHERE event_id = ?", (cause_id,)
                 ).fetchone():
-                    # Could still be a dangling cause; fall back to full rebuild or record issue
                     new_issues.append(
                         ReplayIssue(
                             severity="ERROR",
@@ -775,130 +877,174 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             batch_seen_ids.add(ev_id)
             valid_events.append((fname, line_no, ev))
 
-        # Apply valid events onto an incremental working overlay backed by SQLite
-        nodes_cache: dict[str, NodeState] = {}
-        ev_by_node: dict[str, list[EvidenceState]] = {}
-        def_by_node: dict[str, list[DefeaterState]] = {}
-        searches_by_node: dict[str, list[SearchRecord]] = {}
-        edges_cache: dict[tuple[str, str, str], EdgeState] = {}
-        evidence_by_id: dict[str, EvidenceState] = {}
-        defeater_by_id: dict[str, DefeaterState] = {}
+        # Determine seed nodes and expand transitive downstream closure along confirmed depends + under
+        seed_nodes: set[str] = set()
+        fts_dirty_nodes: set[str] = set()
+        ev_id_probes: set[str] = set()
+        def_id_probes: set[str] = set()
+        for _, _, ev in valid_events:
+            et = ev["type"]
+            if et in ("edge.proposed", "edge.resolved"):
+                seed_nodes.add(ev["payload"]["edge"]["src"])
+                seed_nodes.add(ev["payload"]["edge"]["dst"])
+            else:
+                seed_nodes.add(ev["subject"])
+                if et in ("node.created", "node.revised"):
+                    fts_dirty_nodes.add(ev["subject"])
+                elif et == "evidence.added":
+                    ev_id_probes.add(ev["payload"]["evidence_id"])
+                elif et == "defeater.raised":
+                    def_id_probes.add(ev["payload"]["defeater_id"])
 
-        def _batch_prefetch_nodes(nids: set[str]) -> None:
-            missing = [nid for nid in nids if nid not in nodes_cache]
-            for start in range(0, len(missing), 500):
-                chunk = missing[start : start + 500]
+        dirty_closure: set[str] = set(seed_nodes)
+        if seed_nodes:
+            seed_list = list(seed_nodes)
+            for start in range(0, len(seed_list), 500):
+                chunk = seed_list[start : start + 500]
+                ph = ",".join("?" for _ in chunk)
+                cte_sql = f"""
+                    WITH RECURSIVE closure(id) AS (
+                        SELECT id FROM nodes WHERE id IN ({ph})
+                        UNION
+                        SELECT e.src
+                        FROM edges e
+                        JOIN closure c ON e.dst = c.id
+                        WHERE e.type IN ('depends', 'under') AND e.state = 'confirmed'
+                    )
+                    SELECT id FROM closure
+                """
+                for row in conn.execute(cte_sql, tuple(chunk)).fetchall():
+                    dirty_closure.add(row["id"])
+
+            # Include confirmed contradicts partners so conflict flags stay exact
+            base_list = list(dirty_closure)
+            for start in range(0, len(base_list), 450):
+                chunk = base_list[start : start + 450]
+                ph = ",".join("?" for _ in chunk)
+                for row in conn.execute(
+                    f"""SELECT src, dst FROM edges
+                        WHERE type = 'contradicts' AND state = 'confirmed'
+                          AND (src IN ({ph}) OR dst IN ({ph}))""",
+                    tuple(chunk) + tuple(chunk),
+                ).fetchall():
+                    dirty_closure.add(row["src"])
+                    dirty_closure.add(row["dst"])
+
+        # Populate an in-memory GraphState overlay covering dirty_closure + direct outside upstreams
+        overlay = GraphState()
+        overlay.last_event_id = last_id
+        overlay.last_event_ts = last_ts
+        overlay.applied_count = applied_count
+
+        dirty_list = sorted(dirty_closure)
+        for start in range(0, len(dirty_list), 500):
+            chunk = dirty_list[start : start + 500]
+            ph = ",".join("?" for _ in chunk)
+            for row in conn.execute(f"SELECT * FROM nodes WHERE id IN ({ph})", tuple(chunk)).fetchall():
+                n = _row_to_node(row)
+                overlay.nodes[n.id] = n
+                overlay.node_evidence.setdefault(n.id, [])
+                overlay.node_defeaters.setdefault(n.id, [])
+                overlay.node_searches.setdefault(n.id, [])
+                if n.kind == "decision":
+                    overlay.options.setdefault(n.id, {})
+
+            for row in conn.execute(f"SELECT * FROM options WHERE node_id IN ({ph})", tuple(chunk)).fetchall():
+                opt = _row_to_option(row)
+                overlay.options.setdefault(opt.node_id, {})[opt.key] = opt
+
+            for row in conn.execute(
+                f"SELECT * FROM evidence WHERE node_id IN ({ph}) ORDER BY event_id", tuple(chunk)
+            ).fetchall():
+                ev_obj = _row_to_evidence(row)
+                overlay.evidence[ev_obj.evidence_id] = ev_obj
+                overlay.node_evidence.setdefault(ev_obj.node_id, []).append(ev_obj.evidence_id)
+
+            for row in conn.execute(
+                f"SELECT * FROM defeaters WHERE node_id IN ({ph}) ORDER BY raised_event_id", tuple(chunk)
+            ).fetchall():
+                d_obj = _row_to_defeater(row)
+                overlay.defeaters[d_obj.defeater_id] = d_obj
+                overlay.node_defeaters.setdefault(d_obj.node_id, []).append(d_obj.defeater_id)
+
+            for row in conn.execute(
+                f"SELECT * FROM searches WHERE node_id IN ({ph}) ORDER BY event_id", tuple(chunk)
+            ).fetchall():
+                s_obj = SearchRecord(
+                    event_id=row["event_id"],
+                    node_id=row["node_id"],
+                    search_kind=row["search_kind"],
+                    outcome=row["outcome"],
+                    note=row["note"],
+                )
+                overlay.node_searches.setdefault(s_obj.node_id, []).append(s_obj)
+
+        # Load all edges with src in dirty_closure OR dst in dirty_closure (for confirms/contradicts)
+        outside_upstreams: set[str] = set()
+        for start in range(0, len(dirty_list), 450):
+            chunk = dirty_list[start : start + 450]
+            ph = ",".join("?" for _ in chunk)
+            for row in conn.execute(
+                f"""SELECT * FROM edges
+                    WHERE src IN ({ph}) OR dst IN ({ph})""",
+                tuple(chunk) + tuple(chunk),
+            ).fetchall():
+                e = _row_to_edge(row)
+                overlay.edges[e.key] = e
+                if e.state == "confirmed":
+                    if e.type == "depends":
+                        overlay.confirmed_depends_adj.setdefault(e.src, set()).add(e.dst)
+                        overlay.confirmed_depends_rev.setdefault(e.dst, set()).add(e.src)
+                    elif e.type == "under":
+                        overlay.confirmed_under_by_src[e.src] = (e.dst, e.option)
+                        overlay.confirmed_under_by_dst.setdefault(e.dst, set()).add(e.src)
+                        overlay.confirmed_under_children.setdefault((e.dst, e.option), set()).add(e.src)
+                if e.src in dirty_closure and e.dst not in dirty_closure and e.state == "confirmed":
+                    if e.type in ("depends", "under", "contradicts"):
+                        outside_upstreams.add(e.dst)
+
+        # Load outside_upstreams (read-only context: nodes, options, card status_digest)
+        outside_digests: dict[str, str] = {}
+        if outside_upstreams:
+            out_list = sorted(outside_upstreams)
+            for start in range(0, len(out_list), 500):
+                chunk = out_list[start : start + 500]
                 ph = ",".join("?" for _ in chunk)
                 for row in conn.execute(f"SELECT * FROM nodes WHERE id IN ({ph})", tuple(chunk)).fetchall():
-                    nodes_cache[row["id"]] = _row_to_node(row)
+                    n = _row_to_node(row)
+                    overlay.nodes[n.id] = n
+                for row in conn.execute(f"SELECT * FROM options WHERE node_id IN ({ph})", tuple(chunk)).fetchall():
+                    opt = _row_to_option(row)
+                    overlay.options.setdefault(opt.node_id, {})[opt.key] = opt
+                for row in conn.execute(
+                    f"SELECT node_id, status_digest FROM cards WHERE node_id IN ({ph})", tuple(chunk)
+                ).fetchall():
+                    outside_digests[row["node_id"]] = row["status_digest"]
 
-        def _batch_prefetch_node_details(nids: set[str]) -> None:
-            missing_ev = [nid for nid in nids if nid not in ev_by_node]
-            for start in range(0, len(missing_ev), 500):
-                chunk = missing_ev[start : start + 500]
-                for nid in chunk:
-                    ev_by_node[nid] = []
+        # Check evidence/defeater ID collisions against nodes outside dirty_closure
+        if ev_id_probes:
+            probe_list = [eid for eid in ev_id_probes if eid not in overlay.evidence]
+            for start in range(0, len(probe_list), 500):
+                chunk = probe_list[start : start + 500]
                 ph = ",".join("?" for _ in chunk)
                 for row in conn.execute(
-                    f"SELECT * FROM evidence WHERE node_id IN ({ph}) ORDER BY event_id", tuple(chunk)
+                    f"SELECT * FROM evidence WHERE evidence_id IN ({ph})", tuple(chunk)
                 ).fetchall():
-                    ev = _row_to_evidence(row)
-                    ev_by_node[ev.node_id].append(ev)
-                    evidence_by_id[ev.evidence_id] = ev
-
-            missing_def = [nid for nid in nids if nid not in def_by_node]
-            for start in range(0, len(missing_def), 500):
-                chunk = missing_def[start : start + 500]
-                for nid in chunk:
-                    def_by_node[nid] = []
+                    ev_obj = _row_to_evidence(row)
+                    overlay.evidence[ev_obj.evidence_id] = ev_obj
+        if def_id_probes:
+            probe_list = [did for did in def_id_probes if did not in overlay.defeaters]
+            for start in range(0, len(probe_list), 500):
+                chunk = probe_list[start : start + 500]
                 ph = ",".join("?" for _ in chunk)
                 for row in conn.execute(
-                    f"SELECT * FROM defeaters WHERE node_id IN ({ph}) ORDER BY raised_event_id", tuple(chunk)
+                    f"SELECT * FROM defeaters WHERE defeater_id IN ({ph})", tuple(chunk)
                 ).fetchall():
-                    d = _row_to_defeater(row)
-                    def_by_node[d.node_id].append(d)
-                    defeater_by_id[d.defeater_id] = d
+                    d_obj = _row_to_defeater(row)
+                    overlay.defeaters[d_obj.defeater_id] = d_obj
 
-            missing_s = [nid for nid in nids if nid not in searches_by_node]
-            for start in range(0, len(missing_s), 500):
-                chunk = missing_s[start : start + 500]
-                for nid in chunk:
-                    searches_by_node[nid] = []
-                ph = ",".join("?" for _ in chunk)
-                for row in conn.execute(
-                    f"SELECT * FROM searches WHERE node_id IN ({ph}) ORDER BY event_id", tuple(chunk)
-                ).fetchall():
-                    s = SearchRecord(
-                        event_id=row["event_id"],
-                        node_id=row["node_id"],
-                        search_kind=row["search_kind"],
-                        outcome=row["outcome"],
-                        note=row["note"],
-                    )
-                    searches_by_node[s.node_id].append(s)
-
-        def get_node(nid: str) -> NodeState | None:
-            if nid in nodes_cache:
-                return nodes_cache[nid]
-            row = conn.execute("SELECT * FROM nodes WHERE id = ?", (nid,)).fetchone()
-            if row is None:
-                return None
-            n = _row_to_node(row)
-            nodes_cache[nid] = n
-            return n
-
-        def get_node_evidence(nid: str) -> list[EvidenceState]:
-            if nid not in ev_by_node:
-                rows = conn.execute(
-                    "SELECT * FROM evidence WHERE node_id = ? ORDER BY event_id", (nid,)
-                ).fetchall()
-                lst = [_row_to_evidence(r) for r in rows]
-                ev_by_node[nid] = lst
-                for item in lst:
-                    evidence_by_id[item.evidence_id] = item
-            return ev_by_node[nid]
-
-        def get_node_defeaters(nid: str) -> list[DefeaterState]:
-            if nid not in def_by_node:
-                rows = conn.execute(
-                    "SELECT * FROM defeaters WHERE node_id = ? ORDER BY raised_event_id", (nid,)
-                ).fetchall()
-                lst = [_row_to_defeater(r) for r in rows]
-                def_by_node[nid] = lst
-                for item in lst:
-                    defeater_by_id[item.defeater_id] = item
-            return def_by_node[nid]
-
-        def get_node_searches(nid: str) -> list[SearchRecord]:
-            if nid not in searches_by_node:
-                rows = conn.execute(
-                    "SELECT * FROM searches WHERE node_id = ? ORDER BY event_id", (nid,)
-                ).fetchall()
-                searches_by_node[nid] = [
-                    SearchRecord(
-                        event_id=r["event_id"],
-                        node_id=r["node_id"],
-                        search_kind=r["search_kind"],
-                        outcome=r["outcome"],
-                        note=r["note"],
-                    )
-                    for r in rows
-                ]
-            return searches_by_node[nid]
-
-        def get_edge(key: tuple[str, str, str]) -> EdgeState | None:
-            if key in edges_cache:
-                return edges_cache[key]
-            row = conn.execute(
-                "SELECT * FROM edges WHERE src = ? AND type = ? AND dst = ?", key
-            ).fetchone()
-            if row is None:
-                return None
-            e = _row_to_edge(row)
-            edges_cache[key] = e
-            return e
-
-        def db_has_confirmed_depends_path(start: str, target: str) -> bool:
+        # Check cycles if a new confirmed depends/under edge connects nodes via DB outside dirty_closure
+        def db_has_confirmed_dependency_path(start: str, target: str) -> bool:
             if start == target:
                 return True
             visited: set[str] = {start}
@@ -908,16 +1054,16 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                 db_dsts = {
                     r["dst"]
                     for r in conn.execute(
-                        "SELECT dst FROM edges WHERE src = ? AND type = 'depends' AND state = 'confirmed'",
+                        "SELECT dst FROM edges WHERE src = ? AND type IN ('depends', 'under') AND state = 'confirmed'",
                         (cur,),
                     ).fetchall()
                 }
-                for (s, et, d), e_obj in edges_cache.items():
-                    if s == cur and et == "depends":
+                for e_obj in overlay.edges.values():
+                    if e_obj.src == cur and e_obj.type in ("depends", "under"):
                         if e_obj.state == "confirmed":
-                            db_dsts.add(d)
+                            db_dsts.add(e_obj.dst)
                         else:
-                            db_dsts.discard(d)
+                            db_dsts.discard(e_obj.dst)
                 for nxt in db_dsts:
                     if nxt == target:
                         return True
@@ -926,348 +1072,183 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         q.append(nxt)
             return False
 
-        # Prefetch target nodes of valid_events in batch
-        prefetch_targets: set[str] = set()
-        for _, _, ev in valid_events:
-            if ev["type"] in ("edge.proposed", "edge.resolved"):
-                prefetch_targets.add(ev["payload"]["edge"]["src"])
-                prefetch_targets.add(ev["payload"]["edge"]["dst"])
-            else:
-                prefetch_targets.add(ev["subject"])
-        _batch_prefetch_nodes(prefetch_targets)
-
-        seed_dirty_nodes: set[str] = set()
-        fts_dirty_nodes: set[str] = set()
+        # Apply valid events onto overlay using the exact replay semantics
         new_seen_ids: list[str] = []
-        new_searches_rows: list[tuple[str, str, str, str, str]] = []
+        new_search_records: list[SearchRecord] = []
+        before_search_counts = {nid: len(lst) for nid, lst in overlay.node_searches.items()}
+        before_ev_ids = set(overlay.evidence.keys())
+        before_def_ids = set(overlay.defeaters.keys())
+        dirty_evidence_ids: set[str] = set()
+        dirty_defeater_ids: set[str] = set()
+        dirty_option_keys: set[tuple[str, str]] = set()
+        dirty_edge_keys: set[tuple[str, str, str, str]] = set()
 
         for fname, line_no, event in valid_events:
             ev_id = event["id"]
-            ts = event["ts"]
             ev_type = event["type"]
-            subject = event["subject"]
             payload = event["payload"]
-            source = event["source"]
 
+            if ev_type == "edge.resolved":
+                e_ref = payload["edge"]
+                if e_ref["type"] in ("depends", "under") and payload["state"] == "confirmed":
+                    if e_ref["src"] == e_ref["dst"] or db_has_confirmed_dependency_path(
+                        e_ref["dst"], e_ref["src"]
+                    ):
+                        return None  # Fallback to full rebuild when cycle exists
+
+            issue_start = len(overlay.issues)
+            _apply_event_impl(overlay, event, strict=False)
             new_seen_ids.append(ev_id)
-            last_id = ev_id
-            last_ts = ts
-            applied_count += 1
-
-            def add_err(code: str, msg_key: str, **params: object) -> None:
-                new_issues.append(
-                    ReplayIssue(
-                        severity="ERROR",
-                        code=code,
-                        msg_key=msg_key,
-                        params=params,
-                        event_id=ev_id,
-                        subject=subject,
-                        file=fname,
-                        line_no=line_no,
-                    )
-                )
+            for iss in overlay.issues[issue_start:]:
+                iss.file = fname
+                iss.line_no = line_no
+                new_issues.append(iss)
 
             if ev_type == "node.created":
-                if get_node(subject) is not None:
-                    add_err("NODE_EXISTS", "err.node_exists", node_id=subject)
-                    continue
-                nodes_cache[subject] = NodeState(
-                    id=subject,
-                    kind=payload["kind"],
-                    statement=payload["statement"],
-                    scope=dict(payload.get("scope") or {}),
-                    review_after=payload.get("review_after"),
-                    falsifier=payload.get("falsifier"),
-                    tags=list(payload.get("tags") or []),
-                    note=payload.get("note"),
-                    last_event_id=ev_id,
-                    created_at=ts,
-                    updated_at=ts,
-                )
-                ev_by_node.setdefault(subject, [])
-                def_by_node.setdefault(subject, [])
-                searches_by_node.setdefault(subject, [])
-                seed_dirty_nodes.add(subject)
-                fts_dirty_nodes.add(subject)
-
-            elif ev_type == "node.revised":
-                node = get_node(subject)
-                if node is None:
-                    add_err("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
-                    continue
-                if "kind" in payload:
-                    new_kind = payload["kind"]
-                    if not (node.kind == "conjecture" and new_kind == "fact"):
-                        add_err(
-                            "KIND_TRANSITION_DENIED",
-                            "err.kind_transition_denied",
-                            node_id=subject,
-                            detail=f"cannot change {node.kind} -> {new_kind}",
-                        )
-                        continue
-                    cur_conf = compute_node_confidence(
-                        node,
-                        get_node_evidence(subject),
-                        get_node_defeaters(subject),
-                        get_node_searches(subject),
-                    )
-                    if cur_conf != "verified":
-                        add_err(
-                            "KIND_TRANSITION_DENIED",
-                            "err.kind_transition_denied",
-                            node_id=subject,
-                            detail=f"confidence must be verified (got {cur_conf})",
-                        )
-                        continue
-                    quote = source.get("quote")
-                    if not isinstance(quote, str) or quote.strip() == "":
-                        add_err(
-                            "KIND_TRANSITION_DENIED",
-                            "err.kind_transition_denied",
-                            node_id=subject,
-                            detail="source.quote must be non-empty",
-                        )
-                        continue
-                    node.kind = new_kind
-                if "statement" in payload:
-                    node.statement = payload["statement"]
-                if "scope" in payload:
-                    node.scope = dict(payload["scope"])
-                    for ev_obj in get_node_evidence(subject):
-                        ev_obj.scope_conflict = scopes_conflict(node.scope, ev_obj.scope)
-                if "review_after" in payload:
-                    node.review_after = payload["review_after"]
-                if "falsifier" in payload:
-                    node.falsifier = payload["falsifier"]
-                if "note" in payload:
-                    node.note = payload["note"]
-                node.last_event_id = ev_id
-                node.updated_at = ts
-                seed_dirty_nodes.add(subject)
-                fts_dirty_nodes.add(subject)
-
-            elif ev_type == "node.deprecated":
-                node = get_node(subject)
-                if node is None:
-                    add_err("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
-                    continue
-                node.deprecated = True
-                node.deprecated_reason = payload["reason"]
-                node.last_event_id = ev_id
-                node.updated_at = ts
-                seed_dirty_nodes.add(subject)
-                fts_dirty_nodes.add(subject)
-
-            elif ev_type == "evidence.added":
-                node = get_node(subject)
-                if node is None:
-                    add_err("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
-                    continue
-                evidence_id = payload["evidence_id"]
-                if evidence_id in evidence_by_id or conn.execute(
-                    "SELECT 1 FROM evidence WHERE evidence_id = ?", (evidence_id,)
-                ).fetchone():
-                    add_err("EVIDENCE_EXISTS", "err.evidence_exists", evidence_id=evidence_id)
-                    continue
-                ev_scope = dict(payload.get("scope") or {})
-                ev_obj = EvidenceState(
-                    evidence_id=evidence_id,
-                    node_id=subject,
-                    kind=payload["kind"],
-                    method=payload["method"],
-                    result=payload["result"],
-                    scope=ev_scope,
-                    observed_at=payload["observed_at"],
-                    reproducible=payload["reproducible"],
-                    excerpt=payload.get("excerpt"),
-                    path=payload.get("path"),
-                    uri=payload.get("uri"),
-                    note=payload.get("note"),
-                    file_sha256=payload.get("file_sha256"),
-                    scope_conflict=scopes_conflict(node.scope, ev_scope),
-                    event_id=ev_id,
-                )
-                get_node_evidence(subject).append(ev_obj)
-                evidence_by_id[evidence_id] = ev_obj
-                node.last_event_id = ev_id
-                node.updated_at = ts
-                seed_dirty_nodes.add(subject)
-                fts_dirty_nodes.add(subject)
-
-            elif ev_type == "evidence.retracted":
-                node = get_node(subject)
-                if node is None:
-                    add_err("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
-                    continue
-                evidence_id = payload["evidence_id"]
-                get_node_evidence(subject)
-                ev_obj = evidence_by_id.get(evidence_id)
-                if ev_obj is None or ev_obj.node_id != subject:
-                    add_err(
-                        "EVIDENCE_NOT_FOUND",
-                        "err.evidence_not_found",
-                        evidence_id=evidence_id,
-                        node_id=subject,
-                    )
-                    continue
-                if ev_obj.retracted:
-                    add_err(
-                        "EVIDENCE_ALREADY_RETRACTED",
-                        "err.evidence_already_retracted",
-                        evidence_id=evidence_id,
-                    )
-                    continue
-                ev_obj.retracted = True
-                ev_obj.retract_reason = payload["reason"]
-                node.last_event_id = ev_id
-                node.updated_at = ts
-                seed_dirty_nodes.add(subject)
-                fts_dirty_nodes.add(subject)
-
-            elif ev_type == "defeater.raised":
-                node = get_node(subject)
-                if node is None:
-                    add_err("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
-                    continue
-                defeater_id = payload["defeater_id"]
-                if defeater_id in defeater_by_id or conn.execute(
-                    "SELECT 1 FROM defeaters WHERE defeater_id = ?", (defeater_id,)
-                ).fetchone():
-                    add_err("DEFEATER_EXISTS", "err.defeater_exists", defeater_id=defeater_id)
-                    continue
-                d_obj = DefeaterState(
-                    defeater_id=defeater_id,
-                    node_id=subject,
-                    statement=payload["statement"],
-                    status="open",
-                    raised_event_id=ev_id,
-                )
-                get_node_defeaters(subject).append(d_obj)
-                defeater_by_id[defeater_id] = d_obj
-                node.last_event_id = ev_id
-                node.updated_at = ts
-                seed_dirty_nodes.add(subject)
-                fts_dirty_nodes.add(subject)
-
-            elif ev_type == "defeater.resolved":
-                node = get_node(subject)
-                if node is None:
-                    add_err("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
-                    continue
-                defeater_id = payload["defeater_id"]
-                get_node_defeaters(subject)
-                d_obj = defeater_by_id.get(defeater_id)
-                if d_obj is None or d_obj.node_id != subject:
-                    add_err(
-                        "DEFEATER_NOT_FOUND",
-                        "err.defeater_not_found",
-                        defeater_id=defeater_id,
-                        node_id=subject,
-                    )
-                    continue
-                if d_obj.resolution == "accepted":
-                    add_err(
-                        "DEFEATER_ALREADY_ACCEPTED",
-                        "err.defeater_already_accepted",
-                        defeater_id=defeater_id,
-                    )
-                    continue
-                d_obj.status = "resolved"
-                d_obj.resolution = payload["resolution"]
-                d_obj.resolution_note = payload["note"]
-                d_obj.resolved_event_id = ev_id
-                if d_obj.resolution == "accepted":
-                    node.has_accepted_defeater = True
-                node.last_event_id = ev_id
-                node.updated_at = ts
-                seed_dirty_nodes.add(subject)
-                fts_dirty_nodes.add(subject)
-
-            elif ev_type == "search.recorded":
-                node = get_node(subject)
-                if node is None:
-                    add_err("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
-                    continue
-                rec = SearchRecord(
-                    event_id=ev_id,
-                    node_id=subject,
-                    search_kind=payload["search_kind"],
-                    outcome=payload["outcome"],
-                    note=payload["note"],
-                )
-                get_node_searches(subject).append(rec)
-                new_searches_rows.append((rec.event_id, rec.node_id, rec.search_kind, rec.outcome, rec.note))
-                node.last_event_id = ev_id
-                node.updated_at = ts
-                seed_dirty_nodes.add(subject)
-                fts_dirty_nodes.add(subject)
-
+                dirty_closure.add(event["subject"])
+            elif ev_type == "node.revised" and "scope" in payload:
+                for eid in overlay.node_evidence.get(event["subject"], ()):
+                    dirty_evidence_ids.add(eid)
+            elif ev_type in ("evidence.added", "evidence.retracted"):
+                eid = payload["evidence_id"]
+                if eid in overlay.evidence:
+                    dirty_evidence_ids.add(eid)
+            elif ev_type in ("defeater.raised", "defeater.resolved"):
+                did = payload["defeater_id"]
+                if did in overlay.defeaters:
+                    dirty_defeater_ids.add(did)
+            elif ev_type in ("option.defined", "option.state_set"):
+                ok_key = (event["subject"], payload["key"])
+                if ok_key[1] in overlay.options.get(ok_key[0], {}):
+                    dirty_option_keys.add(ok_key)
             elif ev_type in ("edge.proposed", "edge.resolved"):
                 e_ref = payload["edge"]
-                src, etype, dst = e_ref["src"], e_ref["type"], e_ref["dst"]
-                n_src = get_node(src)
-                n_dst = get_node(dst)
-                if n_src is None:
-                    add_err("NODE_NOT_FOUND", "err.node_not_found", node_id=src)
-                    continue
-                if n_dst is None:
-                    add_err("NODE_NOT_FOUND", "err.node_not_found", node_id=dst)
-                    continue
-                key = (src, etype, dst)
-                existing = get_edge(key)
-                if ev_type == "edge.proposed":
-                    reopen_reason = payload.get("reopen_reason")
-                    was_rejected = existing.state == "rejected" if existing else False
-                    reopened_without_reason = (
-                        existing.reopened_without_reason if existing else False
-                    ) or (was_rejected and not reopen_reason)
-                    edges_cache[key] = EdgeState(
-                        src=src,
-                        type=etype,
-                        dst=dst,
-                        state="proposed",
-                        rationale=payload["rationale"],
-                        reopen_reason=reopen_reason,
-                        note=existing.note if existing else None,
-                        was_rejected=was_rejected or (existing.was_rejected if existing else False),
-                        reopened_without_reason=reopened_without_reason,
-                        last_event_id=ev_id,
-                    )
-                else:
-                    new_state = payload["state"]
-                    if etype == "depends" and new_state == "confirmed":
-                        if db_has_confirmed_depends_path(dst, src):
-                            add_err("CYCLE_DETECTED", "err.cycle_detected", src=src, dst=dst)
-                            return None  # Fallback to full rebuild if cycle introduced
-                    edges_cache[key] = EdgeState(
-                        src=src,
-                        type=etype,
-                        dst=dst,
-                        state=new_state,
-                        rationale=existing.rationale if existing else None,
-                        reopen_reason=existing.reopen_reason if existing else None,
-                        note=payload["note"],
-                        was_rejected=(existing.was_rejected if existing else False) or (new_state == "rejected"),
-                        reopened_without_reason=False,
-                        last_event_id=ev_id,
-                    )
-                n_src.last_event_id = ev_id
-                n_src.updated_at = ts
-                seed_dirty_nodes.add(src)
-                if etype == "contradicts":
-                    n_dst.last_event_id = ev_id
-                    n_dst.updated_at = ts
-                    seed_dirty_nodes.add(dst)
+                ekey = (
+                    e_ref["src"],
+                    e_ref["type"],
+                    e_ref["dst"],
+                    e_ref.get("option", "") if e_ref["type"] == "under" else "",
+                )
+                if ekey in overlay.edges:
+                    dirty_edge_keys.add(ekey)
 
-        # Persist raw edge/evidence/defeater/search mutations in batches inside the transaction
-        if edges_cache:
+        for nid, lst in overlay.node_searches.items():
+            prev_len = before_search_counts.get(nid, 0)
+            if len(lst) > prev_len:
+                new_search_records.extend(lst[prev_len:])
+        dirty_evidence_ids.update(set(overlay.evidence.keys()) - before_ev_ids)
+        dirty_defeater_ids.update(set(overlay.defeaters.keys()) - before_def_ids)
+
+        # Restrict final updates to nodes actually in dirty_closure (and newly created ones)
+        active_dirty = {nid for nid in dirty_closure if nid in overlay.nodes}
+
+        # Recompute needs_review, conflict flags, and topological status_digests on active_dirty
+        for nid in active_dirty:
+            node = overlay.nodes[nid]
+            node.needs_review = compute_node_needs_review(overlay, node)
+            node.conflict = False
+            node.conflicts_with = []
+
+        for e in overlay.edges.values():
+            if e.type == "contradicts" and e.state == "confirmed":
+                n_src = overlay.nodes.get(e.src)
+                n_dst = overlay.nodes.get(e.dst)
+                if (
+                    n_src is not None
+                    and n_dst is not None
+                    and n_src.validity == "in"
+                    and n_dst.validity == "in"
+                    and not n_src.deprecated
+                    and not n_dst.deprecated
+                ):
+                    if e.src in active_dirty:
+                        n_src.conflict = True
+                        if e.dst not in n_src.conflicts_with:
+                            n_src.conflicts_with.append(e.dst)
+                    if e.dst in active_dirty:
+                        n_dst.conflict = True
+                        if e.src not in n_dst.conflicts_with:
+                            n_dst.conflicts_with.append(e.src)
+
+        for nid in active_dirty:
+            overlay.nodes[nid].conflicts_with.sort()
+
+        fwd_parents: dict[str, list[str]] = {}
+        rev_children: dict[str, list[str]] = {}
+        for nid in active_dirty:
+            parents: list[str] = []
+            for dst in overlay.confirmed_depends_adj.get(nid, ()):
+                if dst in overlay.nodes and dst in active_dirty:
+                    parents.append(dst)
+            under_ref = overlay.confirmed_under_by_src.get(nid)
+            if under_ref is not None and under_ref[0] in active_dirty and under_ref[0] not in parents:
+                parents.append(under_ref[0])
+            if parents:
+                fwd_parents[nid] = parents
+                for p in parents:
+                    rev_children.setdefault(p, []).append(nid)
+
+        indegree: dict[str, int] = {nid: len(fwd_parents.get(nid, ())) for nid in active_dirty}
+        topo_q: deque[str] = deque(sorted(nid for nid, deg in indegree.items() if deg == 0))
+        processed: set[str] = set()
+
+        def _compute_dirty_digest(nid: str, *, cycle_fallback: bool = False) -> None:
+            node = overlay.nodes[nid]
+            upstream: list[tuple[str, str]] = []
+            for dst in overlay.confirmed_depends_adj.get(nid, ()):
+                if dst in overlay.nodes:
+                    dig = (
+                        overlay.nodes[dst].status_digest
+                        if dst in active_dirty
+                        else outside_digests.get(dst, "")
+                    )
+                    if cycle_fallback and not dig:
+                        dig = "CYCLE"
+                    upstream.append((dst, dig))
+            under_ref = overlay.confirmed_under_by_src.get(nid)
+            if under_ref is not None and under_ref[0] in overlay.nodes:
+                p_id = under_ref[0]
+                if p_id not in overlay.confirmed_depends_adj.get(nid, ()):
+                    dig = (
+                        overlay.nodes[p_id].status_digest
+                        if p_id in active_dirty
+                        else outside_digests.get(p_id, "")
+                    )
+                    if cycle_fallback and not dig:
+                        dig = "CYCLE"
+                    upstream.append((p_id, dig))
+            opts_map = overlay.options.get(nid)
+            opts_summary = [(o.key, o.state) for o in opts_map.values()] if opts_map else None
+            node.status_digest = compute_card_digest(
+                node.validity,
+                node.confidence,
+                node.last_event_id,
+                upstream,
+                needs_review=node.needs_review,
+                options_summary=opts_summary,
+                under_ref=under_ref,
+            )
+
+        while topo_q:
+            nid = topo_q.popleft()
+            processed.add(nid)
+            _compute_dirty_digest(nid)
+            for dep_src in rev_children.get(nid, ()):
+                indegree[dep_src] -= 1
+                if indegree[dep_src] == 0:
+                    topo_q.append(dep_src)
+
+        for nid in sorted(active_dirty - processed):
+            _compute_dirty_digest(nid, cycle_fallback=True)
+
+        # Persist changes in SQLite transaction
+        if dirty_edge_keys:
             conn.executemany(
                 """INSERT INTO edges (
-                    src, type, dst, state, rationale, reopen_reason, note,
+                    src, type, dst, option_key, state, rationale, reopen_reason, note,
                     was_rejected, reopened_without_reason, last_event_id
-                ) VALUES (?,?,?,?,?,?,?,?,?,?)
-                ON CONFLICT(src, type, dst) DO UPDATE SET
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(src, type, dst, option_key) DO UPDATE SET
                     state=excluded.state,
                     rationale=excluded.rationale,
                     reopen_reason=excluded.reopen_reason,
@@ -1280,6 +1261,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         e.src,
                         e.type,
                         e.dst,
+                        e.option,
                         e.state,
                         e.rationale,
                         e.reopen_reason,
@@ -1288,11 +1270,43 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         1 if e.reopened_without_reason else 0,
                         e.last_event_id,
                     )
-                    for e in edges_cache.values()
+                    for e in (overlay.edges[k] for k in dirty_edge_keys)
                 ],
             )
 
-        if evidence_by_id:
+        if dirty_option_keys:
+            conn.executemany(
+                """INSERT INTO options (
+                    node_id, opt_key, summary, state, reason_rejected, note,
+                    last_reason, reopen_reason, was_rejected, last_event_id
+                ) VALUES (?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(node_id, opt_key) DO UPDATE SET
+                    summary=excluded.summary,
+                    state=excluded.state,
+                    reason_rejected=excluded.reason_rejected,
+                    note=excluded.note,
+                    last_reason=excluded.last_reason,
+                    reopen_reason=excluded.reopen_reason,
+                    was_rejected=excluded.was_rejected,
+                    last_event_id=excluded.last_event_id""",
+                [
+                    (
+                        o.node_id,
+                        o.key,
+                        o.summary,
+                        o.state,
+                        o.reason_rejected,
+                        o.note,
+                        o.last_reason,
+                        o.reopen_reason,
+                        1 if o.was_rejected else 0,
+                        o.last_event_id,
+                    )
+                    for o in (overlay.options[nid][k] for nid, k in dirty_option_keys)
+                ],
+            )
+
+        if dirty_evidence_ids:
             conn.executemany(
                 """INSERT INTO evidence (
                     evidence_id, node_id, kind, method, result, scope_json, observed_at,
@@ -1323,11 +1337,11 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         1 if ev.scope_conflict else 0,
                         ev.event_id,
                     )
-                    for ev in evidence_by_id.values()
+                    for ev in (overlay.evidence[eid] for eid in dirty_evidence_ids)
                 ],
             )
 
-        if defeater_by_id:
+        if dirty_defeater_ids:
             conn.executemany(
                 """INSERT INTO defeaters (
                     defeater_id, node_id, statement, status, resolution,
@@ -1349,192 +1363,21 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         d.raised_event_id,
                         d.resolved_event_id,
                     )
-                    for d in defeater_by_id.values()
+                    for d in (overlay.defeaters[did] for did in dirty_defeater_ids)
                 ],
             )
 
-        if new_searches_rows:
+        if new_search_records:
             conn.executemany(
                 "INSERT INTO searches (event_id, node_id, search_kind, outcome, note) VALUES (?,?,?,?,?)",
-                new_searches_rows,
+                [(s.event_id, s.node_id, s.search_kind, s.outcome, s.note) for s in new_search_records],
             )
 
-        # Compute downstream transitive closure of seed_dirty_nodes along confirmed depends
-        dirty_closure: set[str] = set(seed_dirty_nodes)
-        if seed_dirty_nodes:
-            seed_list = list(seed_dirty_nodes)
-            for start in range(0, len(seed_list), 500):
-                chunk = seed_list[start : start + 500]
-                placeholders = ",".join("?" for _ in chunk)
-                cte_sql = f"""
-                    WITH RECURSIVE closure(id) AS (
-                        SELECT id FROM nodes WHERE id IN ({placeholders})
-                        UNION
-                        SELECT e.src
-                        FROM edges e
-                        JOIN closure c ON e.dst = c.id
-                        WHERE e.type = 'depends' AND e.state = 'confirmed'
-                    )
-                    SELECT id FROM closure
-                """
-                for row in conn.execute(cte_sql, tuple(chunk)).fetchall():
-                    dirty_closure.add(row["id"])
-
-            dirty_list = list(dirty_closure)
-            for start in range(0, len(dirty_list), 450):
-                chunk = dirty_list[start : start + 450]
-                c_placeholders = ",".join("?" for _ in chunk)
-                for row in conn.execute(
-                    f"""SELECT src, dst FROM edges
-                        WHERE type = 'contradicts' AND state = 'confirmed'
-                          AND (src IN ({c_placeholders}) OR dst IN ({c_placeholders}))""",
-                    tuple(chunk) + tuple(chunk),
-                ).fetchall():
-                    dirty_closure.add(row["src"])
-                    dirty_closure.add(row["dst"])
-
-        # Batch prefetch all nodes and details in dirty_closure
-        _batch_prefetch_nodes(dirty_closure)
-        _batch_prefetch_node_details(dirty_closure)
-
-        for nid in dirty_closure:
-            node = nodes_cache.get(nid)
-            if node is not None:
-                node.confidence = compute_node_confidence(
-                    node,
-                    ev_by_node.get(nid, []),
-                    def_by_node.get(nid, []),
-                    searches_by_node.get(nid, []),
-                )
-
-        # Load confirmed depends edges touching dirty_closure in chunks
-        fwd_deps: dict[str, list[str]] = {}
-        rev_deps: dict[str, list[str]] = {}
-        upstream_validities: dict[str, str] = {}
-        upstream_digests: dict[str, str] = {}
-
-        if dirty_closure:
-            dirty_list = list(dirty_closure)
-            outside_upstreams: set[str] = set()
-            for start in range(0, len(dirty_list), 500):
-                chunk = dirty_list[start : start + 500]
-                d_placeholders = ",".join("?" for _ in chunk)
-                for r in conn.execute(
-                    f"""SELECT src, dst FROM edges
-                        WHERE type = 'depends' AND state = 'confirmed'
-                          AND src IN ({d_placeholders})""",
-                    tuple(chunk),
-                ).fetchall():
-                    s, d = r["src"], r["dst"]
-                    fwd_deps.setdefault(s, []).append(d)
-                    if d in dirty_closure:
-                        rev_deps.setdefault(d, []).append(s)
-                    else:
-                        outside_upstreams.add(d)
-
-            if outside_upstreams:
-                out_list = list(outside_upstreams)
-                for start in range(0, len(out_list), 500):
-                    chunk = out_list[start : start + 500]
-                    o_placeholders = ",".join("?" for _ in chunk)
-                    for r in conn.execute(
-                        f"SELECT node_id, validity, status_digest FROM cards WHERE node_id IN ({o_placeholders})",
-                        tuple(chunk),
-                    ).fetchall():
-                        upstream_validities[r["node_id"]] = r["validity"]
-                        upstream_digests[r["node_id"]] = r["status_digest"]
-
-            # Recompute validity in dirty_closure
-            val_q: deque[str] = deque()
-            for nid in dirty_closure:
-                node = nodes_cache[nid]
-                is_out = node.deprecated or node.confidence == "refuted"
-                if not is_out:
-                    for dst in fwd_deps.get(nid, []):
-                        if dst not in dirty_closure and upstream_validities.get(dst) == "out":
-                            is_out = True
-                            break
-                node.validity = "out" if is_out else "in"
-                if is_out:
-                    val_q.append(nid)
-
-            while val_q:
-                u = val_q.popleft()
-                for dep_src in rev_deps.get(u, []):
-                    dep_node = nodes_cache[dep_src]
-                    if dep_node.validity != "out":
-                        dep_node.validity = "out"
-                        val_q.append(dep_src)
-
-            # Recompute conflict flags in dirty_closure
-            for nid in dirty_closure:
-                nodes_cache[nid].conflict = False
-                nodes_cache[nid].conflicts_with = []
-
-            contra_pairs: list[tuple[str, str]] = []
-            for start in range(0, len(dirty_list), 450):
-                chunk = dirty_list[start : start + 450]
-                d_placeholders = ",".join("?" for _ in chunk)
-                for r in conn.execute(
-                    f"""SELECT src, dst FROM edges
-                        WHERE type = 'contradicts' AND state = 'confirmed'
-                          AND (src IN ({d_placeholders}) OR dst IN ({d_placeholders}))""",
-                    tuple(chunk) + tuple(chunk),
-                ).fetchall():
-                    contra_pairs.append((r["src"], r["dst"]))
-
-            if contra_pairs:
-                def _is_active_in(nid: str) -> bool:
-                    if nid in nodes_cache:
-                        n = nodes_cache[nid]
-                        return n.validity == "in" and not n.deprecated
-                    row = conn.execute(
-                        "SELECT validity, deprecated FROM nodes WHERE id = ?", (nid,)
-                    ).fetchone()
-                    return row is not None and row["validity"] == "in" and not bool(row["deprecated"])
-
-                for s, d in contra_pairs:
-                    if _is_active_in(s) and _is_active_in(d):
-                        if s in nodes_cache:
-                            nodes_cache[s].conflict = True
-                            if d not in nodes_cache[s].conflicts_with:
-                                nodes_cache[s].conflicts_with.append(d)
-                        if d in nodes_cache:
-                            nodes_cache[d].conflict = True
-                            if s not in nodes_cache[d].conflicts_with:
-                                nodes_cache[d].conflicts_with.append(s)
-
-            # Topological digest computation within dirty_closure
-            indegree: dict[str, int] = {
-                nid: sum(1 for d in fwd_deps.get(nid, []) if d in dirty_closure)
-                for nid in dirty_closure
-            }
-            topo_q: deque[str] = deque(sorted(nid for nid, deg in indegree.items() if deg == 0))
-            while topo_q:
-                nid = topo_q.popleft()
-                node = nodes_cache[nid]
-                up_digs: list[tuple[str, str]] = []
-                for dst in fwd_deps.get(nid, []):
-                    dig = (
-                        nodes_cache[dst].status_digest
-                        if dst in dirty_closure
-                        else upstream_digests.get(dst, "")
-                    )
-                    up_digs.append((dst, dig))
-                node.status_digest = compute_card_digest(
-                    node.validity, node.confidence, node.last_event_id, up_digs
-                )
-                for dep_src in rev_deps.get(nid, []):
-                    indegree[dep_src] -= 1
-                    if indegree[dep_src] == 0:
-                        topo_q.append(dep_src)
-
-            # Batch upsert nodes and cards
+        if active_dirty:
             node_upserts = []
             card_upserts = []
-            for nid in dirty_closure:
-                n = nodes_cache[nid]
-                n.conflicts_with.sort()
+            for nid in active_dirty:
+                n = overlay.nodes[nid]
                 node_upserts.append(
                     (
                         n.id,
@@ -1545,6 +1388,8 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         n.falsifier,
                         _json_canon(n.tags),
                         n.note,
+                        n.selection,
+                        n.revisit_if,
                         1 if n.deprecated else 0,
                         n.deprecated_reason,
                         n.confidence,
@@ -1552,6 +1397,9 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         1 if n.conflict else 0,
                         _json_canon(n.conflicts_with),
                         1 if n.has_accepted_defeater else 0,
+                        n.state_ts,
+                        n.ack_ts,
+                        1 if n.needs_review else 0,
                         n.last_event_id,
                         n.created_at,
                         n.updated_at,
@@ -1560,15 +1408,17 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                 deps_card = [
                     {
                         "id": dst,
-                        "validity": (
-                            nodes_cache[dst].validity
-                            if dst in dirty_closure
-                            else upstream_validities.get(dst, "in")
-                        ),
+                        "validity": overlay.nodes[dst].validity if dst in overlay.nodes else "in",
                     }
-                    for dst in sorted(fwd_deps.get(nid, []))
+                    for dst in sorted(overlay.confirmed_depends_adj.get(nid, ()))
                 ]
-                counts = _compute_evidence_counts(ev_by_node.get(nid, []))
+                ev_list = [
+                    overlay.evidence[eid]
+                    for eid in overlay.node_evidence.get(nid, [])
+                    if eid in overlay.evidence
+                ]
+                counts = _compute_evidence_counts(ev_list)
+                opts_list, under_info = _build_card_options_and_under(overlay, nid)
                 card_upserts.append(
                     (
                         n.id,
@@ -1577,6 +1427,9 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         _json_canon(n.scope),
                         n.confidence,
                         n.validity,
+                        1 if n.needs_review else 0,
+                        _json_canon(opts_list),
+                        _json_canon(under_info) if under_info is not None else None,
                         _json_canon(deps_card),
                         _json_canon(counts),
                         n.last_event_id,
@@ -1587,9 +1440,10 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             conn.executemany(
                 """INSERT INTO nodes (
                     id, kind, statement, scope_json, review_after, falsifier, tags_json, note,
-                    deprecated, deprecated_reason, confidence, validity, conflict, conflicts_with_json,
-                    has_accepted_defeater, last_event_id, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    selection, revisit_if, deprecated, deprecated_reason, confidence, validity,
+                    conflict, conflicts_with_json, has_accepted_defeater, state_ts, ack_ts,
+                    needs_review, last_event_id, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET
                     kind=excluded.kind,
                     statement=excluded.statement,
@@ -1598,6 +1452,8 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                     falsifier=excluded.falsifier,
                     tags_json=excluded.tags_json,
                     note=excluded.note,
+                    selection=excluded.selection,
+                    revisit_if=excluded.revisit_if,
                     deprecated=excluded.deprecated,
                     deprecated_reason=excluded.deprecated_reason,
                     confidence=excluded.confidence,
@@ -1605,6 +1461,9 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                     conflict=excluded.conflict,
                     conflicts_with_json=excluded.conflicts_with_json,
                     has_accepted_defeater=excluded.has_accepted_defeater,
+                    state_ts=excluded.state_ts,
+                    ack_ts=excluded.ack_ts,
+                    needs_review=excluded.needs_review,
                     last_event_id=excluded.last_event_id,
                     updated_at=excluded.updated_at""",
                 node_upserts,
@@ -1613,14 +1472,18 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             conn.executemany(
                 """INSERT INTO cards (
                     node_id, kind, statement, scope_json, confidence, validity,
-                    depends_json, evidence_counts_json, last_event_id, status_digest
-                ) VALUES (?,?,?,?,?,?,?,?,?,?)
+                    needs_review, options_json, under_json, depends_json,
+                    evidence_counts_json, last_event_id, status_digest
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(node_id) DO UPDATE SET
                     kind=excluded.kind,
                     statement=excluded.statement,
                     scope_json=excluded.scope_json,
                     confidence=excluded.confidence,
                     validity=excluded.validity,
+                    needs_review=excluded.needs_review,
+                    options_json=excluded.options_json,
+                    under_json=excluded.under_json,
                     depends_json=excluded.depends_json,
                     evidence_counts_json=excluded.evidence_counts_json,
                     last_event_id=excluded.last_event_id,
@@ -1629,7 +1492,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             )
 
             if fts5_ok and fts_dirty_nodes:
-                fts_list = [nid for nid in fts_dirty_nodes if nid in nodes_cache]
+                fts_list = [nid for nid in fts_dirty_nodes if nid in overlay.nodes]
                 for start in range(0, len(fts_list), 500):
                     chunk = fts_list[start : start + 500]
                     f_ph = ",".join("?" for _ in chunk)
@@ -1638,10 +1501,10 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                     "INSERT INTO nodes_fts (node_id, statement, note, tags) VALUES (?,?,?,?)",
                     [
                         (
-                            nodes_cache[nid].id,
-                            nodes_cache[nid].statement,
-                            nodes_cache[nid].note or "",
-                            " ".join(nodes_cache[nid].tags),
+                            overlay.nodes[nid].id,
+                            overlay.nodes[nid].statement,
+                            overlay.nodes[nid].note or "",
+                            " ".join(overlay.nodes[nid].tags),
                         )
                         for nid in fts_list
                     ],
@@ -1686,7 +1549,12 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             """UPDATE replay_cursor
                SET last_event_id = ?, last_event_ts = ?, applied_count = ?, updated_at = ?
                WHERE id = 1""",
-            (last_id, last_ts, applied_count, format_utc_iso_ms(utc_now_ms())),
+            (
+                overlay.last_event_id,
+                overlay.last_event_ts,
+                overlay.applied_count,
+                format_utc_iso_ms(utc_now_ms()),
+            ),
         )
         conn.commit()
 
@@ -1697,7 +1565,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             "events": len(valid_events),
             "nodes": total_nodes,
             "edges": total_edges,
-            "last_event_id": last_id,
+            "last_event_id": overlay.last_event_id,
             "fts5_available": fts5_ok,
             "issues": new_issues,
         }

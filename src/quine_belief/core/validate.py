@@ -20,6 +20,7 @@ from quine_belief.core.models import (
     ACTOR_ALLOWED,
     ACTOR_REQUIRED,
     ACTOR_TYPES,
+    DECISION_SELECTIONS,
     DEFEATER_RESOLUTIONS,
     EDGE_REF_FIELDS,
     EDGE_STATES,
@@ -29,13 +30,16 @@ from quine_belief.core.models import (
     EVIDENCE_KINDS,
     EVIDENCE_RESULTS,
     EVENT_TYPES,
+    HUMAN_GATED_ALWAYS,
     NODE_KINDS,
+    OPTION_STATES,
     PAYLOAD_ALLOWED,
     SEARCH_KINDS,
     SEARCH_OUTCOMES,
     SOURCE_ALLOWED,
     SOURCE_KINDS,
     SOURCE_REQUIRED,
+    UNDER_EDGE_REF_FIELDS,
     GraphState,
 )
 from quine_belief.core.sandbox import verify_evidence_for_append
@@ -73,7 +77,7 @@ def _validate_scope_dict(scope: object, event_type: str, field: str = "scope") -
             )
 
 
-def _validate_edge_ref(edge: object, event_type: str) -> tuple[str, str, str]:
+def _validate_edge_ref(edge: object, event_type: str) -> tuple[str, str, str, str]:
     if not isinstance(edge, dict):
         raise BusinessError(
             "VALIDATION_ERROR",
@@ -82,26 +86,7 @@ def _validate_edge_ref(edge: object, event_type: str) -> tuple[str, str, str]:
             field="edge",
             detail="must be an object",
         )
-    keys = set(edge.keys())
-    if keys != EDGE_REF_FIELDS:
-        raise BusinessError(
-            "VALIDATION_ERROR",
-            "err.payload_field",
-            event_type=event_type,
-            field="edge",
-            detail="must have exact keys src, dst, type",
-        )
-    src = edge["src"]
-    dst = edge["dst"]
-    etype = edge["type"]
-    if not _is_non_empty_str(src) or not _is_non_empty_str(dst):
-        raise BusinessError(
-            "VALIDATION_ERROR",
-            "err.payload_field",
-            event_type=event_type,
-            field="edge",
-            detail="src and dst must be non-empty strings",
-        )
+    etype = edge.get("type")
     if not isinstance(etype, str) or etype not in EDGE_TYPES:
         raise BusinessError(
             "VALIDATION_ERROR",
@@ -110,7 +95,48 @@ def _validate_edge_ref(edge: object, event_type: str) -> tuple[str, str, str]:
             field="edge.type",
             detail=f"unsupported edge type {etype!r}",
         )
-    return (src, etype, dst)
+    keys = set(edge.keys())
+    if etype == "under":
+        if keys != UNDER_EDGE_REF_FIELDS:
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=event_type,
+                field="edge",
+                detail="under edge must have exact keys src, dst, type, option",
+            )
+    else:
+        if keys != EDGE_REF_FIELDS:
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=event_type,
+                field="edge",
+                detail="must have exact keys src, dst, type",
+            )
+    src = edge["src"]
+    dst = edge["dst"]
+    if not _is_non_empty_str(src) or not _is_non_empty_str(dst):
+        raise BusinessError(
+            "VALIDATION_ERROR",
+            "err.payload_field",
+            event_type=event_type,
+            field="edge",
+            detail="src and dst must be non-empty strings",
+        )
+    option = ""
+    if etype == "under":
+        raw_opt = edge["option"]
+        if type(raw_opt) is not str or raw_opt.strip() == "":
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=event_type,
+                field="edge.option",
+                detail="must be a non-empty string",
+            )
+        option = raw_opt
+    return (src, etype, dst, option)
 
 
 def validate_envelope_structure(event: dict[str, Any], *, require_id_ts: bool = True) -> None:
@@ -332,6 +358,41 @@ def validate_payload_structure(event: dict[str, Any]) -> None:
                 field="note",
                 detail="must be a string",
             )
+        if "selection" in payload and payload["selection"] is not None:
+            if kind != "decision":
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="selection",
+                    detail="only allowed when kind is 'decision'",
+                )
+            sel = payload["selection"]
+            if not isinstance(sel, str) or sel not in DECISION_SELECTIONS:
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="selection",
+                    detail=f"unsupported selection {sel!r} (expected single or multi)",
+                )
+        if "revisit_if" in payload and payload["revisit_if"] is not None:
+            if kind != "decision":
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="revisit_if",
+                    detail="only allowed when kind is 'decision'",
+                )
+            if not isinstance(payload["revisit_if"], str):
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="revisit_if",
+                    detail="must be a string",
+                )
 
     elif ev_type == "node.revised":
         require(("reason",))
@@ -398,6 +459,14 @@ def validate_payload_structure(event: dict[str, Any]) -> None:
                 field="note",
                 detail="must be a string",
             )
+        if "revisit_if" in payload and payload["revisit_if"] is not None and not isinstance(payload["revisit_if"], str):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="revisit_if",
+                detail="must be a string",
+            )
 
     elif ev_type == "node.deprecated":
         require(("reason",))
@@ -409,6 +478,108 @@ def validate_payload_structure(event: dict[str, Any]) -> None:
                 field="reason",
                 detail="must be a non-empty string",
             )
+
+    elif ev_type == "node.reaffirmed":
+        require(("note",))
+        if not _is_non_empty_str(payload["note"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="note",
+                detail="must be a non-empty string",
+            )
+
+    elif ev_type == "option.defined":
+        require(("key", "summary", "state"))
+        opt_key = payload["key"]
+        if type(opt_key) is not str or opt_key.strip() == "":
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="key",
+                detail="must be a non-empty string (booleans/numbers rejected)",
+            )
+        if not _is_non_empty_str(payload["summary"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="summary",
+                detail="must be a non-empty string",
+            )
+        opt_state = payload["state"]
+        if not isinstance(opt_state, str) or opt_state not in OPTION_STATES:
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="state",
+                detail=f"unsupported option state {opt_state!r}",
+            )
+        if "reason_rejected" in payload and payload["reason_rejected"] is not None:
+            if not isinstance(payload["reason_rejected"], str):
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="reason_rejected",
+                    detail="must be a string",
+                )
+        if opt_state == "rejected" and not _is_non_empty_str(payload.get("reason_rejected")):
+            raise BusinessError(
+                "REASON_REJECTED_REQUIRED",
+                "err.reason_rejected_required",
+                node_id=subject,
+                key=opt_key,
+            )
+        if "note" in payload and payload["note"] is not None and not isinstance(payload["note"], str):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="note",
+                detail="must be a string",
+            )
+
+    elif ev_type == "option.state_set":
+        require(("key", "state", "reason"))
+        opt_key = payload["key"]
+        if type(opt_key) is not str or opt_key.strip() == "":
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="key",
+                detail="must be a non-empty string (booleans/numbers rejected)",
+            )
+        opt_state = payload["state"]
+        if not isinstance(opt_state, str) or opt_state not in OPTION_STATES:
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="state",
+                detail=f"unsupported option state {opt_state!r}",
+            )
+        if not _is_non_empty_str(payload["reason"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="reason",
+                detail="must be a non-empty string",
+            )
+        if "reopen_reason" in payload and payload["reopen_reason"] is not None:
+            if not _is_non_empty_str(payload["reopen_reason"]):
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="reopen_reason",
+                    detail="must be a non-empty string",
+                )
 
     elif ev_type == "evidence.added":
         require(("evidence_id", "kind", "method", "result", "observed_at", "reproducible"))
@@ -618,6 +789,43 @@ def validate_payload_structure(event: dict[str, Any]) -> None:
             )
 
 
+def is_human_gated_event(event: dict[str, Any]) -> bool:
+    """Return True if event requires human approval / quote verification when actor.type == 'ai'."""
+    ev_type = event.get("type")
+    if ev_type in HUMAN_GATED_ALWAYS:
+        return True
+    payload = event.get("payload")
+    if not isinstance(payload, dict):
+        return False
+    if ev_type == "node.revised" and "kind" in payload:
+        return True
+    if ev_type == "evidence.added" and payload.get("kind") == "testimony":
+        return True
+    return False
+
+
+def validate_human_gate(event: dict[str, Any]) -> None:
+    """Enforce that AI-authored human-gated events carry a verbatim quote or conversation_summary."""
+    if not is_human_gated_event(event):
+        return
+    actor = event.get("actor", {})
+    if actor.get("type") != "ai":
+        return
+    source = event.get("source", {})
+    skind = source.get("kind")
+    quote = source.get("quote")
+    if skind == "conversation_summary":
+        return
+    if skind == "human_utterance" and _is_non_empty_str(quote):
+        return
+    raise BusinessError(
+        "HUMAN_GATE_VIOLATION",
+        "err.human_gate_violation",
+        event_type=str(event.get("type")),
+        subject=str(event.get("subject")),
+    )
+
+
 def prepare_and_validate_append_batch(
     raw_events: list[dict[str, Any]],
     state: GraphState,
@@ -649,6 +857,7 @@ def prepare_and_validate_append_batch(
 
         validate_envelope_structure(ev, require_id_ts=True)
         validate_payload_structure(ev)
+        validate_human_gate(ev)
 
         if ev["id"] in state.seen_event_ids:
             raise BusinessError("DUPLICATE_EVENT_ID", "err.duplicate_event_id", event_id=ev["id"])

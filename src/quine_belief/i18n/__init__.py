@@ -50,10 +50,10 @@ def resolve_lang(explicit_lang: str | None = None) -> str:
     return "en"
 
 
-def t(key: str, lang: str = "en", **kwargs: object) -> str:
+def t(_msg_key: str, _lang: str = "en", /, **kwargs: object) -> str:
     """Format a localized message by key, falling back to English if missing."""
-    catalog = _CATALOGS.get(lang, en.MESSAGES)
-    template = catalog.get(key) or en.MESSAGES.get(key) or key
+    catalog = _CATALOGS.get(_lang, en.MESSAGES)
+    template = catalog.get(_msg_key) or en.MESSAGES.get(_msg_key) or _msg_key
     if kwargs:
         try:
             return template.format(**kwargs)

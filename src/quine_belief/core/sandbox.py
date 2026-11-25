@@ -182,3 +182,28 @@ def check_evidence_file_state(
     if matches != 1:
         return ("excerpt_mismatch", actual_sha, matches)
     return ("ok", actual_sha, matches)
+
+
+def is_repo_relative_ref(project_root: Path, ref: str) -> bool:
+    """Return True if source.ref represents a repository-relative file reference rather than an opaque ID/URI."""
+    if not isinstance(ref, str) or not ref.strip() or "://" in ref:
+        return False
+    if "/" in ref or "\\" in ref or "." in ref:
+        return True
+    try:
+        return (project_root / ref).exists()
+    except OSError:
+        return False
+
+
+def check_quote_in_repo_file(project_root: Path, rel_path: str, quote: str | None) -> tuple[bool, int]:
+    """Verify quote matches uniquely (whitespace-normalized) inside rel_path under project_root."""
+    if not isinstance(quote, str) or not normalize_whitespace(quote):
+        return False, 0
+    try:
+        target_real = validate_relative_sandbox_path(project_root, rel_path)
+        content = target_real.read_text(encoding="utf-8")
+    except (BusinessError, OSError, UnicodeDecodeError):
+        return False, 0
+    matches = count_normalized_matches(content, quote)
+    return matches == 1, matches

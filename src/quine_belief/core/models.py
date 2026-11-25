@@ -8,14 +8,22 @@ ACTOR_TYPES = frozenset({"human", "ai", "system"})
 SOURCE_KINDS = frozenset({"human_utterance", "conversation_summary", "evidence", "derivation"})
 NODE_KINDS = frozenset({"conjecture", "fact", "goal", "decision"})
 EPISTEMIC_KINDS = frozenset({"conjecture", "fact"})
+DECISION_SELECTIONS = frozenset({"single", "multi"})
+OPTION_STATES = frozenset({"chosen", "reserved", "rejected"})
 CONFIDENCE_LEVELS = ("refuted", "verified", "supported", "conjecture")
+CONFIDENCE_RANK: dict[str, int] = {
+    "refuted": 0,
+    "conjecture": 1,
+    "supported": 2,
+    "verified": 3,
+}
 EVIDENCE_KINDS = frozenset({"testimony", "experiment", "observation", "document", "derivation"})
 VERIFIABLE_EVIDENCE_KINDS = frozenset({"experiment", "observation", "document"})
 EVIDENCE_RESULTS = frozenset({"supports", "refutes", "inconclusive"})
 DEFEATER_RESOLUTIONS = frozenset({"refuted", "accepted", "mitigated"})
 SEARCH_KINDS = frozenset({"defeater_search"})
 SEARCH_OUTCOMES = frozenset({"none_found", "found"})
-EDGE_TYPES = frozenset({"depends", "supports", "contradicts"})
+EDGE_TYPES = frozenset({"depends", "supports", "contradicts", "under"})
 EDGE_STATES = frozenset({"proposed", "confirmed", "rejected", "investigating"})
 
 EVENT_TYPES = frozenset(
@@ -23,6 +31,9 @@ EVENT_TYPES = frozenset(
         "node.created",
         "node.revised",
         "node.deprecated",
+        "node.reaffirmed",
+        "option.defined",
+        "option.state_set",
         "evidence.added",
         "evidence.retracted",
         "defeater.raised",
@@ -31,6 +42,10 @@ EVENT_TYPES = frozenset(
         "edge.proposed",
         "edge.resolved",
     }
+)
+
+HUMAN_GATED_ALWAYS = frozenset(
+    {"edge.resolved", "option.defined", "option.state_set", "node.deprecated", "node.reaffirmed"}
 )
 
 ENVELOPE_REQUIRED = frozenset(
@@ -42,11 +57,19 @@ ACTOR_ALLOWED = frozenset({"type", "id", "model"})
 SOURCE_REQUIRED = frozenset({"kind"})
 SOURCE_ALLOWED = frozenset({"kind", "quote", "ref"})
 EDGE_REF_FIELDS = frozenset({"src", "dst", "type"})
+UNDER_EDGE_REF_FIELDS = frozenset({"src", "dst", "type", "option"})
 
 PAYLOAD_ALLOWED: dict[str, frozenset[str]] = {
-    "node.created": frozenset({"kind", "statement", "scope", "review_after", "falsifier", "tags", "note"}),
-    "node.revised": frozenset({"statement", "scope", "review_after", "falsifier", "kind", "reason", "note"}),
+    "node.created": frozenset(
+        {"kind", "statement", "scope", "review_after", "falsifier", "tags", "note", "selection", "revisit_if"}
+    ),
+    "node.revised": frozenset(
+        {"statement", "scope", "review_after", "falsifier", "kind", "reason", "note", "revisit_if"}
+    ),
     "node.deprecated": frozenset({"reason"}),
+    "node.reaffirmed": frozenset({"note"}),
+    "option.defined": frozenset({"key", "summary", "state", "reason_rejected", "note"}),
+    "option.state_set": frozenset({"key", "state", "reason", "reopen_reason"}),
     "evidence.added": frozenset(
         {
             "evidence_id",
@@ -73,6 +96,20 @@ PAYLOAD_ALLOWED: dict[str, frozenset[str]] = {
 
 
 @dataclass(slots=True)
+class OptionState:
+    node_id: str
+    key: str
+    summary: str
+    state: str  # chosen | reserved | rejected
+    reason_rejected: str | None = None
+    note: str | None = None
+    last_reason: str | None = None
+    reopen_reason: str | None = None
+    was_rejected: bool = False
+    last_event_id: str = ""
+
+
+@dataclass(slots=True)
 class NodeState:
     id: str
     kind: str
@@ -82,6 +119,8 @@ class NodeState:
     falsifier: str | None = None
     tags: list[str] = field(default_factory=list)
     note: str | None = None
+    selection: str | None = None
+    revisit_if: str | None = None
     deprecated: bool = False
     deprecated_reason: str | None = None
     confidence: str | None = None
@@ -89,6 +128,9 @@ class NodeState:
     conflict: bool = False
     conflicts_with: list[str] = field(default_factory=list)
     has_accepted_defeater: bool = False
+    state_ts: str | None = None
+    ack_ts: str = ""
+    needs_review: bool = False
     last_event_id: str = ""
     created_at: str = ""
     updated_at: str = ""
@@ -143,6 +185,7 @@ class EdgeState:
     type: str
     dst: str
     state: str
+    option: str = ""
     rationale: str | None = None
     reopen_reason: str | None = None
     note: str | None = None
@@ -151,11 +194,13 @@ class EdgeState:
     last_event_id: str = ""
 
     @property
-    def key(self) -> tuple[str, str, str]:
-        return (self.src, self.type, self.dst)
+    def key(self) -> tuple[str, str, str, str]:
+        return (self.src, self.type, self.dst, self.option)
 
     @property
     def canonical_id(self) -> str:
+        if self.type == "under":
+            return f"{self.src}->under->{self.dst}[{self.option}]"
         return f"{self.src}->{self.type}->{self.dst}"
 
 
@@ -174,7 +219,8 @@ class ReplayIssue:
 @dataclass(slots=True)
 class GraphState:
     nodes: dict[str, NodeState] = field(default_factory=dict)
-    edges: dict[tuple[str, str, str], EdgeState] = field(default_factory=dict)
+    options: dict[str, dict[str, OptionState]] = field(default_factory=dict)
+    edges: dict[tuple[str, str, str, str], EdgeState] = field(default_factory=dict)
     evidence: dict[str, EvidenceState] = field(default_factory=dict)
     node_evidence: dict[str, list[str]] = field(default_factory=dict)
     defeaters: dict[str, DefeaterState] = field(default_factory=dict)
@@ -182,8 +228,15 @@ class GraphState:
     node_searches: dict[str, list[SearchRecord]] = field(default_factory=dict)
     seen_event_ids: set[str] = field(default_factory=set)
     conversation_summary_events: list[str] = field(default_factory=list)
+    quote_source_events: list[tuple[str, str | None, str | None, str | None, str]] = field(
+        default_factory=list
+    )
     issues: list[ReplayIssue] = field(default_factory=list)
     last_event_id: str | None = None
     last_event_ts: str | None = None
     applied_count: int = 0
     confirmed_depends_adj: dict[str, set[str]] = field(default_factory=dict)
+    confirmed_depends_rev: dict[str, set[str]] = field(default_factory=dict)
+    confirmed_under_by_src: dict[str, tuple[str, str]] = field(default_factory=dict)
+    confirmed_under_by_dst: dict[str, set[str]] = field(default_factory=dict)
+    confirmed_under_children: dict[tuple[str, str], set[str]] = field(default_factory=dict)
