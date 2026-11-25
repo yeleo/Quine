@@ -1,0 +1,30 @@
+# Note: Distribution name "dtree-governance" is a placeholder; PyPI availability is UNVERIFIED.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dtree-governance"
+version = "2.0.0a1"
+description = "Fact-grounded collaborative decision tree governance engine (stdlib-only core)"
+readme = "README.md"
+license = {text = "Apache-2.0"}
+requires-python = ">=3.12"
+dependencies = []
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+
+[project.scripts]
+dtree = "dtree.cli.main:entrypoint"
+
+[tool.setuptools.packages.find]
+where = ["src"]

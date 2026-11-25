@@ -1,0 +1,430 @@
+"""CLI entrypoint and command handlers for dtree."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import platform
+import sys
+from pathlib import Path
+from typing import Any, Sequence
+
+from dtree import CLI_SCHEMA_VERSION
+from dtree.cli.output import (
+    configure_utf8_stdio,
+    emit_error,
+    emit_human_result,
+    emit_json,
+    format_issue,
+)
+from dtree.core.check import run_check
+from dtree.core.doctor import run_doctor
+from dtree.core.errors import BusinessError, DtreeError, UsageError
+from dtree.core.events import parse_event_input
+from dtree.core.graph import analyze_impact, get_card, show_node
+from dtree.core.projection import rebuild_projection
+from dtree.core.render import render_views
+from dtree.core.store import (
+    append_prepared_events,
+    init_data_dir,
+    load_graph_state_from_log,
+    require_initialized_data_dir,
+)
+from dtree.core.validate import prepare_and_validate_append_batch
+from dtree.i18n import resolve_lang, t
+
+
+class _DtreeArgumentParser(argparse.ArgumentParser):
+    """ArgumentParser raising UsageError (single-line, exit 2) instead of multi-line stderr usage."""
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        raise UsageError("INVALID_ARGS", "err.invalid_args", detail=message)
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    common = _DtreeArgumentParser(add_help=False)
+    common.add_argument("--root", default=argparse.SUPPRESS, help="Project root directory")
+    common.add_argument(
+        "--lang",
+        choices=("en", "zh"),
+        default=argparse.SUPPRESS,
+        help="Output language (en or zh)",
+    )
+    common.add_argument(
+        "--json",
+        dest="json_mode",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Emit structured JSON output",
+    )
+
+    parser = _DtreeArgumentParser(
+        prog="dtree",
+        description="Fact-grounded collaborative decision tree governance CLI (v2)",
+    )
+    parser.add_argument("--root", default=".", help="Project root directory (default: .)")
+    parser.add_argument("--lang", choices=("en", "zh"), default=None, help="Output language")
+    parser.add_argument("--json", dest="json_mode", action="store_true", help="Emit JSON output")
+
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    sub.add_parser("init", parents=[common], help="Initialize dtree-data directory")
+
+    p_append = sub.add_parser("append", parents=[common], help="Validate and append events")
+    p_append.add_argument("--file", dest="file_path", default=None, help="Event JSON/JSONL file")
+
+    p_rebuild = sub.add_parser("rebuild", parents=[common], help="Rebuild SQLite projection")
+    p_rebuild.add_argument("--full", action="store_true", help="Force full rebuild from logs")
+
+    p_show = sub.add_parser("show", parents=[common], help="Show full derived state of a node")
+    p_show.add_argument("node_id", help="Node ID")
+    p_show.add_argument("--now", default=None, help="Override current UTC ISO/date for review_due")
+
+    p_card = sub.add_parser("card", parents=[common], help="Show or verify node conclusion card")
+    p_card.add_argument("--verify", action="store_true", help="Verify expected digest against card")
+    p_card.add_argument("target", nargs="+", help="<ID> or <ID> <digest> with --verify")
+
+    p_impact = sub.add_parser("impact", parents=[common], help="Analyze downstream impact")
+    p_impact.add_argument("node_id", help="Target node ID")
+    p_impact.add_argument(
+        "--simulate",
+        choices=("refute", "deprecate"),
+        default=None,
+        help="Read-only counterfactual simulation",
+    )
+
+    p_check = sub.add_parser("check", parents=[common], help="Verify event log and invariants")
+    p_check.add_argument("--now", default=None, help="Override current UTC ISO/date for review_due")
+
+    sub.add_parser("render", parents=[common], help="Render Markdown views under dtree-data/views/")
+    sub.add_parser("doctor", parents=[common], help="Inspect Python, SQLite, FTS5, and data dir")
+
+    return parser
+
+
+def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
+    """Extract --json, --lang, and subcommand name before full parsing for error formatting."""
+    json_mode = "--json" in argv
+    explicit_lang: str | None = None
+    command: str | None = None
+    known_cmds = {"init", "append", "rebuild", "show", "card", "impact", "check", "render", "doctor"}
+
+    i = 0
+    while i < len(argv):
+        tok = argv[i]
+        if tok == "--lang" and i + 1 < len(argv):
+            explicit_lang = argv[i + 1]
+            i += 2
+            continue
+        if tok.startswith("--lang="):
+            explicit_lang = tok.split("=", 1)[1]
+        elif command is None and tok in known_cmds:
+            command = tok
+        i += 1
+    return json_mode, explicit_lang, command
+
+
+def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]:
+    cmd: str = args.command
+    root = Path(args.root).resolve()
+
+    if cmd == "init":
+        info = init_data_dir(root)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "init",
+            "code": "OK",
+            "message": t("init.done", lang, data_dir=info["data_dir"]),
+            **info,
+        }
+
+    if cmd == "doctor":
+        if args.root != "." and not root.exists():
+            raise UsageError("ROOT_MISSING", "err.root_missing", root=str(root))
+        doc = run_doctor(root)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "doctor",
+            "code": "OK",
+            "message": t(
+                "doctor.done",
+                lang,
+                python_version=doc["python_version"],
+                sqlite_version=doc["sqlite_version"],
+                fts5=doc["fts5_available"],
+            ),
+            **doc,
+        }
+
+    data_dir = require_initialized_data_dir(root)
+
+    if cmd == "append":
+        if args.file_path is not None:
+            in_path = Path(args.file_path)
+            if not in_path.is_file():
+                raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(in_path))
+            try:
+                raw_text = in_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
+        else:
+            raw_text = sys.stdin.read()
+
+        raw_events = parse_event_input(raw_text)
+        state, _ = load_graph_state_from_log(data_dir)
+        prepared = prepare_and_validate_append_batch(raw_events, state, root)
+        written_files = append_prepared_events(data_dir, prepared)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "append",
+            "code": "OK",
+            "message": t("append.done", lang, count=len(prepared)),
+            "appended_count": len(prepared),
+            "event_ids": [e["id"] for e in prepared],
+            "files": written_files,
+        }
+
+    if cmd == "rebuild":
+        res = rebuild_projection(root, full=bool(args.full))
+        formatted_errors = [format_issue(iss, lang) for iss in res["issues"]]
+        if formatted_errors and not args.json_mode:
+            for ferr in formatted_errors:
+                sys.stderr.write(f"ERROR [{ferr['code']}]: {ferr['message']}\n")
+            sys.stderr.write(
+                f"ERROR [REPLAY_SKIPPED]: {t('rebuild.skipped_errors', lang, count=len(formatted_errors))}\n"
+            )
+            sys.stderr.flush()
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "rebuild",
+            "code": "OK",
+            "message": t(
+                "rebuild.done",
+                lang,
+                mode=res["mode"],
+                events=res["events"],
+                nodes=res["nodes"],
+            ),
+            "mode": res["mode"],
+            "events": res["events"],
+            "nodes": res["nodes"],
+            "edges": res["edges"],
+            "last_event_id": res["last_event_id"],
+            "fts5_available": res["fts5_available"],
+            "errors": formatted_errors,
+        }
+
+    if cmd == "show":
+        if args.now is not None:
+            # Validate --now early
+            from dtree.core.events import parse_date_or_iso_utc
+
+            try:
+                parse_date_or_iso_utc(args.now)
+            except ValueError as exc:
+                raise UsageError("INVALID_ARGS", "err.invalid_ts", value=args.now) from exc
+        data = show_node(root, args.node_id, now_iso=args.now)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "show",
+            "code": "OK",
+            "message": t(
+                "show.done",
+                lang,
+                node_id=data["id"],
+                kind=data["kind"],
+                confidence=data["confidence"],
+                validity=data["validity"],
+            ),
+            **data,
+        }
+
+    if cmd == "card":
+        if args.verify:
+            if len(args.target) != 2:
+                raise UsageError(
+                    "INVALID_ARGS",
+                    "err.invalid_args",
+                    detail="card --verify requires exactly <ID> <digest>",
+                )
+            node_id, expected_digest = args.target
+            card_data = get_card(root, node_id)
+            actual_digest = card_data["status_digest"]
+            matched = actual_digest == expected_digest
+            if matched:
+                return 0, {
+                    "schema_version": CLI_SCHEMA_VERSION,
+                    "ok": True,
+                    "command": "card",
+                    "code": "OK",
+                    "message": t("card.verify_match", lang, node_id=node_id),
+                    "verified": True,
+                    "id": node_id,
+                    "expected_digest": expected_digest,
+                    "actual_digest": actual_digest,
+                }
+            return 1, {
+                "schema_version": CLI_SCHEMA_VERSION,
+                "ok": False,
+                "command": "card",
+                "code": "DIGEST_MISMATCH",
+                "message": t(
+                    "card.verify_mismatch",
+                    lang,
+                    node_id=node_id,
+                    expected=expected_digest,
+                    actual=actual_digest,
+                ),
+                "verified": False,
+                "id": node_id,
+                "expected_digest": expected_digest,
+                "actual_digest": actual_digest,
+            }
+
+        if len(args.target) != 1:
+            raise UsageError(
+                "INVALID_ARGS",
+                "err.invalid_args",
+                detail="card requires exactly one <ID> argument",
+            )
+        card_data = get_card(root, args.target[0])
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "card",
+            "code": "OK",
+            "message": t("card.done", lang, node_id=card_data["id"]),
+            **card_data,
+        }
+
+    if cmd == "impact":
+        imp = analyze_impact(root, args.node_id, simulate=args.simulate)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "impact",
+            "code": "OK",
+            "message": t(
+                "impact.done",
+                lang,
+                node_id=imp["id"],
+                will_be_out_count=len(imp["will_be_out"]),
+                possible_count=len(imp["possible"]),
+            ),
+            **imp,
+        }
+
+    if cmd == "check":
+        if args.now is not None:
+            from dtree.core.events import parse_date_or_iso_utc
+
+            try:
+                parse_date_or_iso_utc(args.now)
+            except ValueError as exc:
+                raise UsageError("INVALID_ARGS", "err.invalid_ts", value=args.now) from exc
+        res = run_check(root, now_iso=args.now)
+        err_list = [format_issue(iss, lang) for iss in res["errors"]]
+        warn_list = [format_issue(iss, lang) for iss in res["warnings"]]
+        ok = len(err_list) == 0
+        exit_code = 0 if ok else 1
+        code = "OK" if ok else "CHECK_FAILED"
+        msg = (
+            t("check.passed", lang, warnings=len(warn_list))
+            if ok
+            else t("check.failed", lang, errors=len(err_list), warnings=len(warn_list))
+        )
+        return exit_code, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": ok,
+            "command": "check",
+            "code": code,
+            "message": msg,
+            "now": res["now"],
+            "nodes": res["nodes"],
+            "edges": res["edges"],
+            "events": res["events"],
+            "error_count": len(err_list),
+            "warning_count": len(warn_list),
+            "errors": err_list,
+            "warnings": warn_list,
+        }
+
+    if cmd == "render":
+        res = render_views(root, lang=lang)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "render",
+            "code": "OK",
+            "message": t("render.done", lang, views_dir=res["views_dir"]),
+            **res,
+        }
+
+    raise UsageError("INVALID_ARGS", "err.invalid_args", detail=f"unknown command {cmd!r}")
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """Execute dtree CLI with clean exit codes and zero uncaught tracebacks."""
+    configure_utf8_stdio()
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    json_mode, explicit_lang, pre_cmd = _preparse_flags(raw_argv)
+
+    try:
+        lang = resolve_lang(explicit_lang if explicit_lang in ("en", "zh") else None)
+    except DtreeError:
+        lang = "en"
+
+    if sys.version_info < (3, 12):
+        emit_error(
+            code="PYTHON_VERSION_UNSUPPORTED",
+            message=t("err.python_version", lang, version=platform.python_version()),
+            command=pre_cmd,
+            json_mode=json_mode,
+        )
+        return 2
+
+    parser = _build_parser()
+    try:
+        args = parser.parse_args(raw_argv)
+        lang = resolve_lang(getattr(args, "lang", None))
+        json_mode = bool(getattr(args, "json_mode", False))
+        pre_cmd = getattr(args, "command", pre_cmd)
+        exit_code, result = _dispatch(args, lang)
+        if json_mode:
+            emit_json(result)
+        else:
+            if exit_code == 0:
+                emit_human_result(args.command, result, lang)
+            elif args.command == "check":
+                emit_human_result(args.command, result, lang)
+                sys.stderr.write(f"ERROR [{result['code']}]: {result['message']}\n")
+                sys.stderr.flush()
+            else:
+                emit_error(
+                    code=str(result["code"]),
+                    message=str(result["message"]),
+                    command=args.command,
+                    json_mode=False,
+                )
+        return exit_code
+    except DtreeError as exc:
+        msg = t(exc.msg_key, lang, **exc.params)
+        emit_error(code=exc.code, message=msg, command=pre_cmd, json_mode=json_mode)
+        return exc.exit_code
+    except SystemExit as exc:
+        # Handle --help clean exit 0
+        code_val = exc.code if isinstance(exc.code, int) else 0
+        return code_val
+    except Exception as exc:
+        msg = t("err.internal", lang, detail=f"{type(exc).__name__}: {exc}")
+        emit_error(code="INTERNAL_ERROR", message=msg, command=pre_cmd, json_mode=json_mode)
+        return 2
+
+
+def entrypoint() -> int:
+    return main()

@@ -1,0 +1,189 @@
+"""Domain schemas, constants, and in-memory state dataclasses for dtree."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+ACTOR_TYPES = frozenset({"human", "ai", "system"})
+SOURCE_KINDS = frozenset({"human_utterance", "conversation_summary", "evidence", "derivation"})
+NODE_KINDS = frozenset({"conjecture", "fact", "goal", "decision"})
+EPISTEMIC_KINDS = frozenset({"conjecture", "fact"})
+CONFIDENCE_LEVELS = ("refuted", "verified", "supported", "conjecture")
+EVIDENCE_KINDS = frozenset({"testimony", "experiment", "observation", "document", "derivation"})
+VERIFIABLE_EVIDENCE_KINDS = frozenset({"experiment", "observation", "document"})
+EVIDENCE_RESULTS = frozenset({"supports", "refutes", "inconclusive"})
+DEFEATER_RESOLUTIONS = frozenset({"refuted", "accepted", "mitigated"})
+SEARCH_KINDS = frozenset({"defeater_search"})
+SEARCH_OUTCOMES = frozenset({"none_found", "found"})
+EDGE_TYPES = frozenset({"depends", "supports", "contradicts"})
+EDGE_STATES = frozenset({"proposed", "confirmed", "rejected", "investigating"})
+
+EVENT_TYPES = frozenset(
+    {
+        "node.created",
+        "node.revised",
+        "node.deprecated",
+        "evidence.added",
+        "evidence.retracted",
+        "defeater.raised",
+        "defeater.resolved",
+        "search.recorded",
+        "edge.proposed",
+        "edge.resolved",
+    }
+)
+
+ENVELOPE_REQUIRED = frozenset(
+    {"id", "ts", "actor", "type", "subject", "payload", "source", "causes", "schema_v"}
+)
+ENVELOPE_ALLOWED = ENVELOPE_REQUIRED
+ACTOR_REQUIRED = frozenset({"type", "id"})
+ACTOR_ALLOWED = frozenset({"type", "id", "model"})
+SOURCE_REQUIRED = frozenset({"kind"})
+SOURCE_ALLOWED = frozenset({"kind", "quote", "ref"})
+EDGE_REF_FIELDS = frozenset({"src", "dst", "type"})
+
+PAYLOAD_ALLOWED: dict[str, frozenset[str]] = {
+    "node.created": frozenset({"kind", "statement", "scope", "review_after", "falsifier", "tags", "note"}),
+    "node.revised": frozenset({"statement", "scope", "review_after", "falsifier", "kind", "reason", "note"}),
+    "node.deprecated": frozenset({"reason"}),
+    "evidence.added": frozenset(
+        {
+            "evidence_id",
+            "kind",
+            "method",
+            "result",
+            "scope",
+            "observed_at",
+            "reproducible",
+            "excerpt",
+            "path",
+            "uri",
+            "note",
+            "file_sha256",
+        }
+    ),
+    "evidence.retracted": frozenset({"evidence_id", "reason"}),
+    "defeater.raised": frozenset({"defeater_id", "statement"}),
+    "defeater.resolved": frozenset({"defeater_id", "resolution", "note"}),
+    "search.recorded": frozenset({"search_kind", "outcome", "note"}),
+    "edge.proposed": frozenset({"edge", "rationale", "reopen_reason"}),
+    "edge.resolved": frozenset({"edge", "state", "note"}),
+}
+
+
+@dataclass(slots=True)
+class NodeState:
+    id: str
+    kind: str
+    statement: str
+    scope: dict[str, object] = field(default_factory=dict)
+    review_after: str | None = None
+    falsifier: str | None = None
+    tags: list[str] = field(default_factory=list)
+    note: str | None = None
+    deprecated: bool = False
+    deprecated_reason: str | None = None
+    confidence: str | None = None
+    validity: str = "in"
+    conflict: bool = False
+    conflicts_with: list[str] = field(default_factory=list)
+    has_accepted_defeater: bool = False
+    last_event_id: str = ""
+    created_at: str = ""
+    updated_at: str = ""
+    status_digest: str = ""
+
+
+@dataclass(slots=True)
+class EvidenceState:
+    evidence_id: str
+    node_id: str
+    kind: str
+    method: str
+    result: str
+    scope: dict[str, object]
+    observed_at: str
+    reproducible: bool
+    excerpt: str | None
+    path: str | None
+    uri: str | None
+    note: str | None
+    file_sha256: str | None
+    retracted: bool = False
+    retract_reason: str | None = None
+    scope_conflict: bool = False
+    event_id: str = ""
+
+
+@dataclass(slots=True)
+class DefeaterState:
+    defeater_id: str
+    node_id: str
+    statement: str
+    status: str = "open"
+    resolution: str | None = None
+    resolution_note: str | None = None
+    raised_event_id: str = ""
+    resolved_event_id: str | None = None
+
+
+@dataclass(slots=True)
+class SearchRecord:
+    event_id: str
+    node_id: str
+    search_kind: str
+    outcome: str
+    note: str
+
+
+@dataclass(slots=True)
+class EdgeState:
+    src: str
+    type: str
+    dst: str
+    state: str
+    rationale: str | None = None
+    reopen_reason: str | None = None
+    note: str | None = None
+    was_rejected: bool = False
+    reopened_without_reason: bool = False
+    last_event_id: str = ""
+
+    @property
+    def key(self) -> tuple[str, str, str]:
+        return (self.src, self.type, self.dst)
+
+    @property
+    def canonical_id(self) -> str:
+        return f"{self.src}->{self.type}->{self.dst}"
+
+
+@dataclass(slots=True)
+class ReplayIssue:
+    severity: str  # "ERROR" | "WARN"
+    code: str
+    msg_key: str
+    params: dict[str, object] = field(default_factory=dict)
+    event_id: str | None = None
+    subject: str | None = None
+    file: str | None = None
+    line_no: int | None = None
+
+
+@dataclass(slots=True)
+class GraphState:
+    nodes: dict[str, NodeState] = field(default_factory=dict)
+    edges: dict[tuple[str, str, str], EdgeState] = field(default_factory=dict)
+    evidence: dict[str, EvidenceState] = field(default_factory=dict)
+    node_evidence: dict[str, list[str]] = field(default_factory=dict)
+    defeaters: dict[str, DefeaterState] = field(default_factory=dict)
+    node_defeaters: dict[str, list[str]] = field(default_factory=dict)
+    node_searches: dict[str, list[SearchRecord]] = field(default_factory=dict)
+    seen_event_ids: set[str] = field(default_factory=set)
+    conversation_summary_events: list[str] = field(default_factory=list)
+    issues: list[ReplayIssue] = field(default_factory=list)
+    last_event_id: str | None = None
+    last_event_ts: str | None = None
+    applied_count: int = 0
+    confirmed_depends_adj: dict[str, set[str]] = field(default_factory=dict)
