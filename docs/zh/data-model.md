@@ -1,4 +1,4 @@
-<!-- source-sha256: 5236288c018eae4bc8eaeb692ede98fce000f86424f7bd5a16bc717f1d59fe74 -->
+<!-- source-sha256: 18dd9b8c502a65ee3d15e6e9eb36d9b280ec51ee01a73238a12bec2f5f2bb59c -->
 # Quine 数据模型与派生规则
 
 ## 工具仓库与数据目录分离
@@ -68,6 +68,7 @@
 ## 信任模型与已知局限（Trust model and known limitations）
 
 - 事件日志中的 `actor` 字段是自述的，AI 进程可以在形式上声称自己是 `human` 或伪造引用文本。
+- 来源诚实原则：节点的 `source` 必须指向真实存在的对话记录或仓库内文件，AI 不得声称某内容来自作者未曾给出的对话。
 - 这些客户端校验只用于防止无意越界并提高伪造成本，不能防止有意伪造。
 - 真正的强制力需要人类代码评审以及对修改 `quine-data/events/` 的分支保护规则。
 

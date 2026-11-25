@@ -14,7 +14,7 @@ Quine is a shared notebook for you and your AI that remembers *why*.
 
 - **Facts, goals, hunches and decisions are kept apart — and linked.** What is true, what you want, what you only suspect, what you chose.
 - **Confidence comes from evidence, not from sounding sure.** A fact counts as verified only after reproducible evidence and an honest search for counter-arguments. Someone's say-so — a human's or an AI's — counts, but only so far.
-- **When something changes, you are told what it touches.** Refute a fact and Quine lists every decision that rested on it. Hold two beliefs that contradict each other and Quine flags it as an error.
+- **When something changes, you are told what it touches.** Refute a fact and Quine lists every decision that rested on it. Beliefs registered as contradicting each other are flagged as an error.
 - **You talk; the AI does the bookkeeping.** You supply the facts and make the calls only you can make. The AI re-derives, cross-checks, and brings back only what needs your judgment, in small steps. *(Under construction — see Status.)*
 - **Nothing is sacred.** There are no iron laws. Every conjecture states what would disprove it.
 
@@ -32,7 +32,7 @@ Not a chat-log archive. Not a replacement for tests. Not an oracle: it won't dec
 
 ## Status
 
-Early and experimental. The core works: an append-only event log, evidence-driven confidence, impact analysis and conflict detection. Still to come: the conversational workflow, branching decisions with options, and integrations with AI IDEs. Technical details live in [`docs/`](docs/).
+Early and experimental. Available now — an append-only event log, evidence-driven confidence, impact analysis, conflict detection, branching decisions with options, needs-review tracking, the dialogue protocol, and Antigravity adapter files; still to come — integrations for more AI IDEs, and long-term validation in real projects. Technical details live in [`docs/`](docs/).
 
 ## Why "Quine"?
 
@@ -53,7 +53,7 @@ Quine stands on a lot of earlier thinking.
 
 **Related projects we have studied and will keep learning from**
 
-[foghorn](https://github.com/sandeep-alluru/foghorn), [Crux](https://github.com/ardey26/crux), [Hypotree](https://github.com/tygryso/hypotree), [MnemeBrain Lite](https://github.com/mnemebrain/mnemebrain-lite), [aelfrice](https://github.com/robotrocketscience/aelfrice), [ftl-beliefs](https://pypi.org/project/ftl-beliefs/), [dent8](https://docs.rs/dent8-core/latest/source/README.md), and [Doorstop](https://doorstop-dev.github.io/doorstop/REQ.html) (whose suspect links inspired an early iteration of this project). See [`docs/related-work.md`](docs/related-work.md) for how Quine differs. When we adopt a design from any of them, we will credit it here.
+[foghorn](https://pypi.org/project/foghorn-ai/), [Crux](https://github.com/ardey26/crux), [Hypotree](https://github.com/tygryso/hypotree), [MnemeBrain Lite](https://github.com/mnemebrain/mnemebrain-lite), [aelfrice](https://github.com/robotrocketscience/aelfrice), [ftl-beliefs](https://pypi.org/project/ftl-beliefs/), [dent8](https://github.com/xyzzylabs/dent8), and [Doorstop](https://doorstop-dev.github.io/doorstop/REQ.html) (whose suspect links inspired an early iteration of this project). See [`docs/en/related-work.md`](docs/en/related-work.md) for how Quine differs. When we adopt a design from any of them, we will credit it here.
 
 If your work shaped ours and we missed it, please open an issue.
 

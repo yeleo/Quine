@@ -234,6 +234,81 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
                 f"    - {item['id']} ({item['kind']}, current={item['current_validity']}, evidence={item['evidence_count']}, via={via or 'downstream'})"
             )
 
+    elif command == "why":
+        def _format_why_node(node: dict[str, Any], indent: str, is_root: bool = False) -> None:
+            conf_s = node["confidence"] if node["confidence"] is not None else "null"
+            badges = list(node.get("badges", []))
+            if node.get("deprecated"):
+                badges.append("deprecated")
+            badge_s = f" [{', '.join(badges)}]" if badges else ""
+            out_s = f" [{node['out_marker']}]" if node.get("out_marker") else ""
+            via = node.get("via")
+            via_s = ""
+            if not is_root and isinstance(via, dict):
+                if via.get("type") == "under":
+                    via_s = f"under[{via.get('option')}:{via.get('option_state')}] -> "
+                else:
+                    via_s = f"{via.get('type')} -> "
+            dup_s = " (see above)" if node.get("see_above") else ""
+            lines.append(
+                f"{indent}{via_s}[{node['id']}] {node['kind']} {conf_s}/{node['validity']}{badge_s}{out_s} {node['statement_preview']}{dup_s}"
+            )
+            for p in node.get("premises", []):
+                _format_why_node(p, indent + "  ", is_root=False)
+
+        _format_why_node(data["root"], "  ", is_root=True)
+        conclusion_lbl = "结论" if lang == "zh" else "Conclusion"
+        lines.append(f"  {conclusion_lbl}: {data['conclusion']}")
+
+    elif command == "tree" and data.get("view") == "layers":
+        for layer in data.get("layers", []):
+            nodes_in_layer = layer.get("nodes", [])
+            if not nodes_in_layer:
+                continue
+            lines.append(f"  [{layer['kind']}] ({layer['count']})")
+            for item in nodes_in_layer:
+                conf_s = item["confidence"] if item["confidence"] is not None else "null"
+                badges = list(item.get("badges", []))
+                if item.get("deprecated"):
+                    badges.append("deprecated")
+                badge_s = f" [{', '.join(badges)}]" if badges else ""
+                dep_parts: list[str] = []
+                if item.get("under"):
+                    u = item["under"]
+                    dep_parts.append(f"{u['decision_id']}[{u['option']}]")
+                dep_parts.extend(item.get("depends", []))
+                deps_s = ", ".join(dep_parts) if dep_parts else "-"
+                lines.append(
+                    f"    [{item['id']}] {conf_s}/{item['validity']}{badge_s} {item['statement_preview']} | deps: {deps_s}"
+                )
+
+    elif command == "tree" and data.get("view") == "directed":
+        direction = data.get("direction", "up")
+
+        def _render_directed_node(node: dict[str, Any], indent: str, is_root: bool = False) -> None:
+            conf_s = node["confidence"] if node["confidence"] is not None else "null"
+            badges = list(node.get("badges", []))
+            if node.get("deprecated"):
+                badges.append("deprecated")
+            badge_s = f" [{', '.join(badges)}]" if badges else ""
+            edge = node.get("edge")
+            edge_s = ""
+            if not is_root and isinstance(edge, dict):
+                if edge.get("type") == "under":
+                    label = f"under[{edge.get('option')}:{edge.get('option_state')}]"
+                else:
+                    label = str(edge.get("type"))
+                edge_s = f"{label} -> " if direction == "up" else f"<- {label} "
+            dup_s = " (see above)" if node.get("see_above") else ""
+            lines.append(
+                f"{indent}{edge_s}[{node['id']}] {node['kind']} {conf_s}/{node['validity']}{badge_s} {node['statement_preview']}{dup_s}"
+            )
+            for ch in node.get("children", []):
+                _render_directed_node(ch, indent + "  ", is_root=False)
+
+        if data.get("root"):
+            _render_directed_node(data["root"], "  ", is_root=True)
+
     elif command == "tree":
         def _render_tree_node(node: dict[str, Any], indent: str) -> None:
             conf_s = node["confidence"] if node["confidence"] is not None else "null"

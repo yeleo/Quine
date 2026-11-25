@@ -1,4 +1,4 @@
-<!-- source-sha256: 937f69af3f077aa2d2e556b07ffc428592418c1ea9c53099f3d1c3a1e0e501c9 -->
+<!-- source-sha256: 48f7be223cccfc32f39bb8343302a834963afe235ebfaebd6aa7e1e82767f83f -->
 # Quine(蒯因)
 
 > **没有任何信念可以免于修正。**
@@ -15,7 +15,7 @@ Quine 是你和 AI 共用的一本笔记,它记得"为什么"。
 
 - **事实、目标、猜想、决策分开存放,并彼此关联。** 什么是真的、你想要什么、你只是怀疑什么、你选了什么。
 - **置信度来自证据,而不是语气。** 一条事实,要有可复现的证据,并认真找过反驳,才算"已验证"。某个人(或某个 AI)的一句话算数,但只能算到一定程度。
-- **有变化时,会告诉你它牵动了什么。** 推翻一条事实,Quine 会列出所有建立在它之上的决策;如果你同时持有两条互相矛盾的信念,Quine 会把它报成错误。
+- **有变化时,会告诉你它牵动了什么。** 推翻一条事实,Quine 会列出所有建立在它之上的决策;被登记为矛盾的信念会被标为错误。
 - **你负责说话,AI 负责记账。** 你提供事实,做只有你能做的判断;AI 负责重新推演、交叉核对,只把需要你判断的部分,以小步、易懂的方式带回来。*(开发中,见"状态"。)*
 - **没有任何东西神圣不可改。** 没有铁律。每条猜想都写明了:什么观察能推翻它。
 
@@ -33,7 +33,7 @@ Quine 是你和 AI 共用的一本笔记,它记得"为什么"。
 
 ## 状态
 
-早期、实验阶段。核心已经可用:追加式事件日志、由证据推导的置信度、影响面分析和矛盾检测。待完成:对话式工作流、带选项的分支决策,以及与 AI IDE 的集成。技术细节见 [`docs/`](docs/)。
+早期、实验阶段。已可用 — 追加式事件日志、证据推导的置信度、影响面分析、矛盾检测、带选项的分支决策、需复核标记、对话协议与 Antigravity 适配文件;尚未完成 — 更多 AI IDE 的适配、在真实项目中的长期使用验证。技术细节见 [`docs/`](docs/)。
 
 ## 为什么叫 Quine
 
@@ -54,7 +54,7 @@ Quine 站在许多前人的思考之上。
 
 **我们研读过、并将继续学习的相关项目**
 
-[foghorn](https://github.com/sandeep-alluru/foghorn)、[Crux](https://github.com/ardey26/crux)、[Hypotree](https://github.com/tygryso/hypotree)、[MnemeBrain Lite](https://github.com/mnemebrain/mnemebrain-lite)、[aelfrice](https://github.com/robotrocketscience/aelfrice)、[ftl-beliefs](https://pypi.org/project/ftl-beliefs/)、[dent8](https://docs.rs/dent8-core/latest/source/README.md),以及 [Doorstop](https://doorstop-dev.github.io/doorstop/REQ.html)(它的"可疑链接"启发过本项目的早期版本)。Quine 与它们的区别见 [`docs/related-work.zh.md`](docs/related-work.zh.md)。当我们采纳其中某个项目的设计时,会在这里明确致谢。
+[foghorn](https://pypi.org/project/foghorn-ai/)、[Crux](https://github.com/ardey26/crux)、[Hypotree](https://github.com/tygryso/hypotree)、[MnemeBrain Lite](https://github.com/mnemebrain/mnemebrain-lite)、[aelfrice](https://github.com/robotrocketscience/aelfrice)、[ftl-beliefs](https://pypi.org/project/ftl-beliefs/)、[dent8](https://github.com/xyzzylabs/dent8),以及 [Doorstop](https://doorstop-dev.github.io/doorstop/REQ.html)(它的"可疑链接"启发过本项目的早期版本)。Quine 与它们的区别见 [`docs/zh/related-work.md`](docs/zh/related-work.md)。当我们采纳其中某个项目的设计时,会在这里明确致谢。
 
 如果你的工作影响过我们而我们遗漏了,请开一个 issue。
 

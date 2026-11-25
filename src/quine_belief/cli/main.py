@@ -21,7 +21,15 @@ from quine_belief.core.check import run_check
 from quine_belief.core.doctor import run_doctor
 from quine_belief.core.errors import BusinessError, QuineError, UsageError
 from quine_belief.core.events import parse_event_input
-from quine_belief.core.graph import analyze_impact, get_card, get_tree, show_node
+from quine_belief.core.graph import (
+    analyze_impact,
+    get_card,
+    get_tree,
+    get_tree_directed,
+    get_tree_layers,
+    show_node,
+    why_node,
+)
 from quine_belief.core.projection import rebuild_projection
 from quine_belief.core.render import render_views
 from quine_belief.core.store import (
@@ -42,15 +50,14 @@ class _QuineArgumentParser(argparse.ArgumentParser):
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    common = _QuineArgumentParser(add_help=False)
-    common.add_argument("--root", default=argparse.SUPPRESS, help="Project root directory")
-    common.add_argument(
+    common_no_root = _QuineArgumentParser(add_help=False)
+    common_no_root.add_argument(
         "--lang",
         choices=("en", "zh"),
         default=argparse.SUPPRESS,
         help="Output language (en or zh)",
     )
-    common.add_argument(
+    common_no_root.add_argument(
         "--json",
         dest="json_mode",
         action="store_true",
@@ -58,11 +65,14 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Emit structured JSON output",
     )
 
+    common = _QuineArgumentParser(add_help=False, parents=[common_no_root])
+    common.add_argument("--root", dest="sub_root", default=argparse.SUPPRESS, help="Project root directory")
+
     parser = _QuineArgumentParser(
         prog="quine",
         description="Fact-grounded collaborative belief revision and decision governance CLI",
     )
-    parser.add_argument("--root", default=".", help="Project root directory (default: .)")
+    parser.add_argument("--root", dest="global_root", default=None, help="Project root directory (default: .)")
     parser.add_argument("--lang", choices=("en", "zh"), default=None, help="Output language")
     parser.add_argument("--json", dest="json_mode", action="store_true", help="Emit JSON output")
 
@@ -79,6 +89,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_show = sub.add_parser("show", parents=[common], help="Show full derived state of a node")
     p_show.add_argument("node_id", help="Node ID")
     p_show.add_argument("--now", default=None, help="Override current UTC ISO/date for review_due")
+
+    p_why = sub.add_parser("why", parents=[common], help="Explain upward justification chain for a node")
+    p_why.add_argument("node_id", help="Target node ID")
+    p_why.add_argument("--now", default=None, help="Override current UTC ISO/date for review_due")
 
     p_card = sub.add_parser("card", parents=[common], help="Show or verify node conclusion card")
     p_card.add_argument("--verify", action="store_true", help="Verify expected digest against card")
@@ -100,7 +114,26 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Read-only counterfactual option flip simulation",
     )
 
-    p_tree = sub.add_parser("tree", parents=[common], help="Display decision and belief forest")
+    p_tree = sub.add_parser("tree", parents=[common_no_root], help="Display decision and belief forest")
+    p_tree.add_argument(
+        "--root",
+        dest="tree_roots",
+        action="append",
+        default=[],
+        help="Target root node ID (with --direction) or project root directory",
+    )
+    p_tree.add_argument(
+        "--direction",
+        choices=("up", "down"),
+        default=None,
+        help="Traversal direction when --root <ID> is specified",
+    )
+    p_tree.add_argument(
+        "--view",
+        choices=("forest", "layers"),
+        default="forest",
+        help="Tree view mode: forest (default) or layers (goal -> decision -> conjecture -> fact)",
+    )
     p_tree.add_argument("--depth", type=int, default=None, help="Maximum depth to display (0 = roots only)")
     p_tree.add_argument("--only-issues", action="store_true", help="Show only nodes with issue badges and their ancestors")
     p_tree.add_argument(
@@ -135,6 +168,7 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
         "append",
         "rebuild",
         "show",
+        "why",
         "card",
         "impact",
         "tree",
@@ -158,9 +192,42 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
     return json_mode, explicit_lang, command
 
 
+def _resolve_tree_roots(args: argparse.Namespace) -> tuple[str, str | None]:
+    """Disambiguate global project --root <DIR> from subcommand tree --root <ID>."""
+    global_root: str | None = getattr(args, "global_root", None)
+    tree_roots: list[str] = list(getattr(args, "tree_roots", []))
+
+    if global_root is not None:
+        if len(tree_roots) > 1:
+            raise UsageError("INVALID_ARGS", "err.invalid_args", detail="multiple --root node IDs provided")
+        return global_root, (tree_roots[0] if tree_roots else None)
+
+    if args.direction is not None:
+        if len(tree_roots) == 0:
+            raise UsageError("INVALID_ARGS", "err.invalid_args", detail="--direction requires --root <ID>")
+        if len(tree_roots) == 1:
+            return ".", tree_roots[0]
+        if len(tree_roots) == 2:
+            return tree_roots[0], tree_roots[1]
+        raise UsageError("INVALID_ARGS", "err.invalid_args", detail="too many --root arguments")
+
+    if len(tree_roots) > 1:
+        raise UsageError("INVALID_ARGS", "err.invalid_args", detail="too many --root arguments")
+    if len(tree_roots) == 1:
+        # Without --direction, preserve backwards-compatible `quine tree --root <DIR>`
+        return tree_roots[0], None
+    return ".", None
+
+
 def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]:
     cmd: str = args.command
-    root = Path(args.root).resolve()
+    if cmd == "tree":
+        raw_root, tree_root_id = _resolve_tree_roots(args)
+        root = Path(raw_root).resolve()
+    else:
+        raw_root = getattr(args, "sub_root", None) or getattr(args, "global_root", None) or "."
+        tree_root_id = None
+        root = Path(raw_root).resolve()
 
     if cmd == "init":
         info = init_data_dir(root)
@@ -174,7 +241,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
         }
 
     if cmd == "doctor":
-        if args.root != "." and not root.exists():
+        if raw_root != "." and not root.exists():
             raise UsageError("ROOT_MISSING", "err.root_missing", root=str(root))
         doc = run_doctor(root)
         return 0, {
@@ -276,6 +343,31 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
                 validity=data["validity"],
             ),
             **data,
+        }
+
+    if cmd == "why":
+        if args.now is not None:
+            from quine_belief.core.events import parse_date_or_iso_utc
+
+            try:
+                parse_date_or_iso_utc(args.now)
+            except ValueError as exc:
+                raise UsageError("INVALID_ARGS", "err.invalid_ts", value=args.now) from exc
+        why_data = why_node(root, args.node_id, now_iso=args.now, lang=lang)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "why",
+            "code": "OK",
+            "message": t(
+                "why.done",
+                lang,
+                node_id=why_data["id"],
+                kind=why_data["kind"],
+                confidence=why_data["confidence"],
+                validity=why_data["validity"],
+            ),
+            **why_data,
         }
 
     if cmd == "card":
@@ -387,6 +479,61 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
                 parse_date_or_iso_utc(args.now)
             except ValueError as exc:
                 raise UsageError("INVALID_ARGS", "err.invalid_ts", value=args.now) from exc
+        if args.view == "layers":
+            if tree_root_id is not None or args.direction is not None:
+                raise UsageError(
+                    "INVALID_ARGS",
+                    "err.invalid_args",
+                    detail="cannot combine --view layers with --root <ID> or --direction",
+                )
+            layers_data = get_tree_layers(
+                root,
+                only_issues=bool(args.only_issues),
+                kind=args.kind,
+                now_iso=args.now,
+            )
+            return 0, {
+                "schema_version": CLI_SCHEMA_VERSION,
+                "ok": True,
+                "command": "tree",
+                "code": "OK",
+                "message": t("tree.layers_done", lang, node_count=layers_data["node_count"]),
+                **layers_data,
+            }
+        if args.direction is not None and tree_root_id is None:
+            raise UsageError(
+                "INVALID_ARGS",
+                "err.invalid_args",
+                detail="--direction requires --root <ID>",
+            )
+        if tree_root_id is not None:
+            if args.direction is None:
+                raise UsageError(
+                    "INVALID_ARGS",
+                    "err.invalid_args",
+                    detail="--root <ID> requires --direction up|down",
+                )
+            dir_data = get_tree_directed(
+                root,
+                tree_root_id,
+                direction=args.direction,
+                depth=args.depth,
+                now_iso=args.now,
+            )
+            return 0, {
+                "schema_version": CLI_SCHEMA_VERSION,
+                "ok": True,
+                "command": "tree",
+                "code": "OK",
+                "message": t(
+                    "tree.directed_done",
+                    lang,
+                    root_id=tree_root_id,
+                    direction=args.direction,
+                    node_count=dir_data["node_count"],
+                ),
+                **dir_data,
+            }
         tree_data = get_tree(
             root,
             depth=args.depth,
@@ -399,6 +546,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
             "ok": True,
             "command": "tree",
             "code": "OK",
+            "view": "forest",
             "message": t(
                 "tree.done",
                 lang,

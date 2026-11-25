@@ -9,6 +9,8 @@ import json
 import shutil
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +18,18 @@ EPOCH_BASE_MS = 1795564800000  # 2026-11-25T00:00:00.000Z
 
 ACTOR: dict[str, Any] = {"type": "ai", "id": "seed-builder"}
 SOURCE: dict[str, Any] = {"kind": "conversation_summary", "ref": "quine-bootstrap-2026-11-25"}
+SOURCE_T2_DERIV: dict[str, Any] = {
+    "kind": "derivation",
+    "ref": "T2 task book approved by author (2026-11-25)",
+}
+SOURCE_D5_D15_HUMAN: dict[str, Any] = {
+    "kind": "human_utterance",
+    "quote": (
+        'D5 的选项 "3.10"(rejected,理由:已 EOL)、"3.11"(rejected,理由:2027-10 EOL,窗口过短)、'
+        '"3.12"(chosen);子决策"CI 矩阵覆盖 3.12 至 3.15"挂在 D5 的 "3.12" 下。'
+    ),
+    "ref": "T2 task book and T3 prompt (2026-11-25)",
+}
 
 
 def _det_id(ts_ms: int, label: str) -> str:
@@ -313,13 +327,55 @@ def build_seed_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = 
     return events
 
 
-def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None = None) -> list[dict[str, Any]]:
-    """Build extended Quine dogfood events on top of honest T1 baseline events."""
+def _probe_pypi_json(package: str) -> dict[str, Any]:
+    """Perform a real HTTP GET against PyPI JSON endpoint and capture status/metadata."""
+    url = f"https://pypi.org/pypi/{package}/json"
+    req = urllib.request.Request(url, headers={"User-Agent": "quine-seed-builder/0.2"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+            info = data.get("info", {})
+            return {
+                "ok": True,
+                "status": int(resp.status),
+                "url": url,
+                "name": info.get("name"),
+                "version": info.get("version"),
+                "summary": info.get("summary"),
+            }
+    except urllib.error.HTTPError as exc:
+        return {
+            "ok": True,
+            "status": int(exc.code),
+            "url": url,
+            "reason": str(exc.reason),
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "url": url,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
+
+
+def build_dogfood_events(
+    *,
+    allow_pyyaml: bool = True,
+    pyyaml_python: str | None = None,
+    allow_pypi: bool = True,
+) -> list[dict[str, Any]]:
+    """Build extended Quine dogfood events with honest provenance on top of T1 baseline."""
     events = build_seed_events(allow_pyyaml=allow_pyyaml, pyyaml_python=pyyaml_python)
     seq = len(events)
     created: dict[str, str] = {ev["subject"]: ev["id"] for ev in events if ev["type"] == "node.created"}
 
-    def add(ev_type: str, subject: str, payload: dict[str, Any], causes: list[str] | None = None) -> str:
+    def add(
+        ev_type: str,
+        subject: str,
+        payload: dict[str, Any],
+        causes: list[str] | None = None,
+        source: dict[str, Any] | None = None,
+    ) -> str:
         nonlocal seq
         ts_ms = EPOCH_BASE_MS + seq
         seq += 1
@@ -332,7 +388,7 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
                 "type": ev_type,
                 "subject": subject,
                 "payload": payload,
-                "source": SOURCE,
+                "source": source if source is not None else SOURCE,
                 "causes": causes or [],
                 "schema_v": 2,
             }
@@ -341,72 +397,264 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             created[subject] = ev_id
         return ev_id
 
-    # F6 & F7: Quine rename / PyPI availability and Python matrix environment observations
+    # === 1.1 Restored author-confirmed content (conversation_summary: quine-bootstrap-2026-11-25) ===
+    d10_ev = add(
+        "node.created",
+        "D10",
+        {
+            "kind": "decision",
+            "statement": "conflict(两个有效节点之间存在 confirmed contradicts 边)一律报 ERROR。理由:减少对矛盾前提的无效投入。",
+        },
+        source=SOURCE,
+    )
+    _ = d10_ev
+    d11_ev = add(
+        "node.created",
+        "D11",
+        {
+            "kind": "decision",
+            "statement": "testimony 类证据最高只能使节点达到 supported。理由:人也会出错。",
+        },
+        source=SOURCE,
+    )
+    _ = d11_ev
+    d12_ev = add(
+        "node.created",
+        "D12",
+        {
+            "kind": "decision",
+            "statement": "项目名为 Quine(蒯因)。",
+        },
+        source=SOURCE,
+    )
+    _ = d12_ev
+    d13_ev = add(
+        "node.created",
+        "D13",
+        {
+            "kind": "decision",
+            "statement": "发行包名 quine-belief,导入名 quine_belief,命令 quine。",
+        },
+        source=SOURCE,
+    )
+    d14_ev = add(
+        "node.created",
+        "D14",
+        {
+            "kind": "decision",
+            "statement": "README 从读者面临的困难出发,技术细节放在 docs。",
+        },
+        source=SOURCE,
+    )
+    _ = d14_ev
+
+    # F6: Related open-source projects (document evidence only, NO search.recorded)
     f6_ev = add(
         "node.created",
         "F6",
         {
             "kind": "fact",
-            "statement": "项目改名为 Quine（中文：蒯因），发行包名为 quine-belief、导入包名为 quine_belief、命令为 quine；PyPI 上 quine 已被占用（HTTP 200，0.0.2 'Quine meta package'），quine-belief 与 quine-web 均未占用（HTTP 404）。",
+            "statement": "AI 记忆与信念修订领域已有多个相邻开源项目(foghorn、Crux、Hypotree、MnemeBrain Lite、ftl-beliefs、aelfrice、dent8 等),它们主要面向智能体运行时记忆。",
         },
+        source=SOURCE,
     )
-    add(
-        "evidence.added",
-        "F6",
-        {
-            "evidence_id": "ev-F6-1",
-            "kind": "observation",
-            "method": "urllib.request GET https://pypi.org/pypi/{quine,quine-belief,quine-web}/json",
-            "result": "supports",
-            "scope": {"registry": "PyPI"},
-            "observed_at": "2026-11-25",
-            "reproducible": True,
-            "excerpt": "quine -> HTTP 200 (version='0.0.2', summary='Quine meta package'); quine-belief -> HTTP 404; quine-web -> HTTP 404",
-        },
-        causes=[f6_ev],
+    f6_projects = (
+        ("foghorn", "https://pypi.org/project/foghorn-ai/", "PyPI project page for foghorn-ai"),
+        ("Crux", "https://github.com/ardey26/crux", "GitHub repository page for Crux"),
+        ("Hypotree", "https://github.com/tygryso/hypotree", "GitHub repository page for Hypotree"),
+        ("MnemeBrain Lite", "https://github.com/mnemebrain/mnemebrain-lite", "GitHub repository page for MnemeBrain Lite"),
+        ("ftl-beliefs", "https://pypi.org/project/ftl-beliefs/", "PyPI project page for ftl-beliefs"),
+        ("aelfrice", "https://github.com/robotrocketscience/aelfrice", "GitHub repository page for aelfrice"),
+        ("dent8", "https://github.com/xyzzylabs/dent8", "GitHub repository page for dent8"),
     )
-    add(
-        "evidence.added",
-        "F6",
-        {
-            "evidence_id": "ev-F6-2",
-            "kind": "document",
-            "method": "PyPI JSON metadata for quine-belief and package pyproject metadata",
-            "result": "supports",
-            "scope": {"package": "quine-belief", "cli": "quine"},
-            "observed_at": "2026-11-25",
-            "reproducible": True,
-            "uri": "https://pypi.org/pypi/quine-belief/json",
-            "excerpt": "name='quine-belief', script='quine', module='quine_belief'",
-        },
-        causes=[f6_ev],
-    )
+    for idx, (proj_name, proj_uri, proj_method) in enumerate(f6_projects, start=1):
+        add(
+            "evidence.added",
+            "F6",
+            {
+                "evidence_id": f"ev-F6-{idx}",
+                "kind": "document",
+                "method": proj_method,
+                "result": "supports",
+                "scope": {"project": proj_name},
+                "observed_at": "2026-11-25",
+                "reproducible": True,
+                "uri": proj_uri,
+            },
+            causes=[f6_ev],
+            source=SOURCE,
+        )
 
+    # F7: PyPI 'quine' is already taken (document + real HTTP experiment)
     f7_ev = add(
         "node.created",
         "F7",
         {
             "kind": "fact",
-            "statement": "Windows 默认 PATH 中的 python 为 3.10.22（不满足 >=3.12 约束）；本机已安装 Python 3.14.9（miniconda3）、conda 3.13.18（py313）与 3.15.2（py315），WSL 已安装 3.12.14 与 3.14.4。",
+            "statement": "PyPI 上 quine 这个名字已被占用。",
         },
+        source=SOURCE,
     )
     add(
         "evidence.added",
         "F7",
         {
             "evidence_id": "ev-F7-1",
+            "kind": "document",
+            "method": "PyPI project page for quine",
+            "result": "supports",
+            "observed_at": "2026-11-25",
+            "reproducible": True,
+            "uri": "https://pypi.org/project/quine/",
+        },
+        causes=[f7_ev],
+        source=SOURCE,
+    )
+    if allow_pypi:
+        q_probe = _probe_pypi_json("quine")
+        if q_probe.get("ok"):
+            q_status = q_probe["status"]
+            q_result = "supports" if q_status == 200 else "inconclusive"
+            q_excerpt = (
+                f"GET https://pypi.org/pypi/quine/json -> HTTP {q_status} "
+                f"(name={q_probe.get('name')!r}, version={q_probe.get('version')!r}, summary={q_probe.get('summary')!r})"
+            )
+            add(
+                "evidence.added",
+                "F7",
+                {
+                    "evidence_id": "ev-F7-2",
+                    "kind": "experiment",
+                    "method": "urllib.request GET https://pypi.org/pypi/quine/json",
+                    "result": q_result,
+                    "scope": {"registry": "PyPI"},
+                    "observed_at": "2026-11-25",
+                    "reproducible": True,
+                    "uri": "https://pypi.org/pypi/quine/json",
+                    "excerpt": q_excerpt,
+                },
+                causes=[f7_ev],
+                source={"kind": "evidence", "ref": "https://pypi.org/pypi/quine/json"},
+            )
+
+    # C6: PyPI 'quine-belief' availability conjecture + real HTTP experiment (and quine-web note)
+    c6_ev = add(
+        "node.created",
+        "C6",
+        {
+            "kind": "conjecture",
+            "statement": "猜想:PyPI 上 quine-belief 尚未被占用。",
+            "falsifier": "GET https://pypi.org/pypi/quine-belief/json 返回 200。",
+        },
+        source=SOURCE,
+    )
+    if allow_pypi:
+        qb_probe = _probe_pypi_json("quine-belief")
+        qw_probe = _probe_pypi_json("quine-web")
+        if qb_probe.get("ok"):
+            qb_status = qb_probe["status"]
+            qb_reason = qb_probe.get("reason", "")
+            qb_result = "refutes" if qb_status == 200 else ("supports" if qb_status == 404 else "inconclusive")
+            if qw_probe.get("ok"):
+                qw_note = (
+                    f"同时检查 GET https://pypi.org/pypi/quine-web/json -> "
+                    f"HTTP {qw_probe['status']} ({qw_probe.get('reason', '')})"
+                )
+            else:
+                qw_note = f"同时检查 quine-web 失败: {qw_probe.get('error', 'unknown')}"
+            add(
+                "evidence.added",
+                "C6",
+                {
+                    "evidence_id": "ev-C6-1",
+                    "kind": "experiment",
+                    "method": "urllib.request GET https://pypi.org/pypi/quine-belief/json (and quine-web/json)",
+                    "result": qb_result,
+                    "scope": {"registry": "PyPI"},
+                    "observed_at": "2026-11-25",
+                    "reproducible": True,
+                    "uri": "https://pypi.org/pypi/quine-belief/json",
+                    "excerpt": f"GET https://pypi.org/pypi/quine-belief/json -> HTTP {qb_status} ({qb_reason})",
+                    "note": qw_note,
+                },
+                causes=[c6_ev],
+                source={"kind": "evidence", "ref": "https://pypi.org/pypi/quine-belief/json"},
+            )
+
+    # D13 depends F7 and depends C6 (author-confirmed in 1.1)
+    add(
+        "edge.resolved",
+        "D13->depends->F7",
+        {"edge": {"src": "D13", "dst": "F7", "type": "depends"}, "state": "confirmed", "note": "bootstrap dependency"},
+        causes=[d13_ev, f7_ev],
+        source=SOURCE,
+    )
+    add(
+        "edge.resolved",
+        "D13->depends->C6",
+        {"edge": {"src": "D13", "dst": "C6", "type": "depends"}, "state": "confirmed", "note": "bootstrap dependency"},
+        causes=[d13_ev, c6_ev],
+        source=SOURCE,
+    )
+
+    # === 1.2 Honest renumbering & provenance for T2 implementation items (NEVER conversation_summary) ===
+    # F8 (renumbered from T2 F6): rename implementation fact
+    f8_source = {"kind": "derivation", "ref": "T2 P0 commit b831a87 and repository verification (2026-11-25)"}
+    f8_ev = add(
+        "node.created",
+        "F8",
+        {
+            "kind": "fact",
+            "statement": "T2 已完成向 Quine 的全仓改名（发行包名 quine-belief、导入包名 quine_belief、命令 quine），源码与文档旧名残留为零。",
+        },
+        source=f8_source,
+    )
+    add(
+        "evidence.added",
+        "F8",
+        {
+            "evidence_id": "ev-F8-1",
             "kind": "observation",
-            "method": "python --version & conda env Python version checks",
+            "method": "pyproject.toml metadata check and test_rename_zero_residual_and_package_entrypoint",
+            "result": "supports",
+            "scope": {"package": "quine-belief", "cli": "quine"},
+            "observed_at": "2026-11-25",
+            "reproducible": True,
+            "excerpt": "name = 'quine-belief', quine = 'quine_belief.cli.main:entrypoint'",
+        },
+        causes=[f8_ev],
+        source={"kind": "evidence", "ref": "T2 P0 commit b831a87 and unit test verification (2026-11-25)"},
+    )
+
+    # F9 (renumbered from T2 F7): Windows PATH Python & installed matrix observation
+    f9_source = {"kind": "evidence", "ref": "Local Windows and WSL python version probes (2026-11-25)"}
+    f9_ev = add(
+        "node.created",
+        "F9",
+        {
+            "kind": "fact",
+            "statement": "Windows 默认 PATH 中的 python 为 3.10.22（不满足 >=3.12 约束）；本机已安装 Python 3.14.9（miniconda3）、conda 3.13.18（py313）与 3.15.2（py315），WSL 已安装 3.12.14 与 3.14.4。",
+        },
+        source=f9_source,
+    )
+    add(
+        "evidence.added",
+        "F9",
+        {
+            "evidence_id": "ev-F9-1",
+            "kind": "observation",
+            "method": "where.exe python & python --version across Windows conda envs and WSL",
             "result": "supports",
             "scope": {"os": "windows"},
             "observed_at": "2026-11-25",
             "reproducible": True,
-            "excerpt": "PATH python -> Python 3.10.22; C:\\ProgramData\\miniconda3\\python.exe -> 3.14.9; py313 -> Python 3.13.18; py315 -> Python 3.15.2",
+            "excerpt": "PATH python -> face Python 3.10.22; miniconda3 -> Python 3.14.9; py313 -> Python 3.13.18; py315 -> Python 3.15.2; WSL python3 -> Python 3.14.4; WSL comfyui -> Python 3.12.14",
         },
-        causes=[f7_ev],
+        causes=[f9_ev],
+        source=f9_source,
     )
 
-    # C3 & C4: Real environment probe & 100k benchmark evidence
+    # C3, C4 real observations + C5 1M benchmark refutation (honest evidence/derivation sources)
     add(
         "evidence.added",
         "C3",
@@ -421,6 +669,7 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             "excerpt": "platform=Windows-11-10.0.26300-SP0, py=3.14.9, sqlite=3.53.4, fts5=True",
         },
         causes=[created["C3"]],
+        source={"kind": "evidence", "ref": "Windows sqlite3 FTS5 probe (2026-11-25)"},
     )
     add(
         "evidence.added",
@@ -436,9 +685,8 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             "excerpt": "log=34.396 MiB; Win T1 23.3509s / 109.214 MiB; Win P1 31.8761s / 117.939 MiB (both <60s & <500MB)",
         },
         causes=[created["C4"]],
+        source={"kind": "evidence", "ref": "T2 100k benchmark run on Windows and WSL (2026-11-25)"},
     )
-
-    # C5: 1M event replay hypothesis -> refuted by real benchmark observation
     c5_ev = add(
         "node.created",
         "C5",
@@ -447,6 +695,7 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             "statement": "100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。",
             "falsifier": "任意规模为 100 万事件的合成日志重放在默认环境中超过 60 秒或 tracemalloc 峰值内存超过 500 MB。",
         },
+        source=SOURCE_T2_DERIV,
     )
     add(
         "evidence.added",
@@ -462,12 +711,13 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             "excerpt": "T1 Win 1M: full_rebuild_sec=214.1712 (>60s), peak_memory_tracemalloc_mib=1106.949 (>500MB); P1 Win 1M: full_rebuild_sec=310.7279, peak=1193.844 MiB",
         },
         causes=[c5_ev],
+        source={"kind": "evidence", "ref": "T2 1M benchmark observation on Windows-11 (2026-11-25)"},
     )
 
-    # C6: Thin dialogue protocol + thin adapter cross-model conjecture
+    # C7 (renumbered from T2 C6): Thin dialogue protocol + thin adapter cross-model conjecture
     add(
         "node.created",
-        "C6",
+        "C7",
         {
             "kind": "conjecture",
             "statement": "只维护完整对话协议（docs/{en,zh}/dialogue-protocol.md）与薄适配层（AGENTS.md + SKILL.md）已足以跨模型稳定遵守 13 条对话规则。",
@@ -475,9 +725,10 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             "note": "状态:待检验",
             "tags": ["investigating"],
         },
+        source=SOURCE_T2_DERIV,
     )
 
-    # Upgrade D5 with formal revisit_if & options before defining D15 child under D5[3.12]
+    # Restore D5 options & D15 to task book definitions
     add(
         "node.revised",
         "D5",
@@ -486,6 +737,7 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             "reason": "补充结构化 revisit_if 条件以配合 T2 决策分支模型",
         },
         causes=[created["D5"]],
+        source=SOURCE_T2_DERIV,
     )
     opt_310_ev = add(
         "option.defined",
@@ -494,9 +746,10 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             "key": "3.10",
             "summary": "以 Python 3.10 作为最低支持版本",
             "state": "rejected",
-            "reason_rejected": "Python 3.10 已达 EOL（最终版本 3.10.22），见 F5 与 F7。",
+            "reason_rejected": "已 EOL",
         },
-        causes=[created["D5"], created["F5"], f7_ev],
+        causes=[created["D5"], created["F5"]],
+        source=SOURCE_D5_D15_HUMAN,
     )
     opt_311_ev = add(
         "option.defined",
@@ -505,9 +758,10 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             "key": "3.11",
             "summary": "以 Python 3.11 作为最低支持版本",
             "state": "rejected",
-            "reason_rejected": "Python 3.11 将于 2027-10 EOL，维护窗口过短，见 F5。",
+            "reason_rejected": "2027-10 EOL,窗口过短",
         },
         causes=[created["D5"], created["F5"]],
+        source=SOURCE_D5_D15_HUMAN,
     )
     opt_312_ev = add(
         "option.defined",
@@ -519,77 +773,79 @@ def build_dogfood_events(*, allow_pyyaml: bool = True, pyyaml_python: str | None
             "note": "2028-10 EOL，兼顾标准库现代语法与维护周期。",
         },
         causes=[created["D5"], created["F5"]],
+        source=SOURCE_D5_D15_HUMAN,
     )
 
-    # D10-D14: Core T2 architectural decisions
-    d10_ev = add(
-        "node.created",
-        "D10",
-        {"kind": "decision", "statement": "T2 全项目改名为 Quine（发行包 quine-belief / 导入包 quine_belief / 命令 quine）。"},
-        causes=[f6_ev],
-    )
-    d11_ev = add(
-        "node.created",
-        "D11",
-        {"kind": "decision", "statement": "决策分支模型采用 selection=single|multi 与唯一 confirmed under 边构成无环子树，选项翻案时整棵子树失效。"},
-        causes=[created["G1"], created["D6"]],
-    )
-    d12_ev = add(
-        "node.created",
-        "D12",
-        {"kind": "decision", "statement": "需复核（needs_review）基于直接上游 state_ts(u) > ack_ts(n) 判定；触发条件涵盖语义/选项/有效性变更及置信度降级，不因置信度升级触发。"},
-        causes=[created["F1"], created["D1"]],
-    )
-    d13_ev = add(
-        "node.created",
-        "D13",
-        {"kind": "decision", "statement": "人工闸门事件通过 actor/source 与 quote 唯一性校验防止无意越界；真正的防伪强制性依赖代码评审与分支保护。"},
-        causes=[created["G1"], created["D8"]],
-    )
-    d14_ev = add(
-        "node.created",
-        "D14",
-        {"kind": "decision", "statement": "采用双语完整对话协议（docs/{en,zh}/dialogue-protocol.md）作为唯一真相源，仅提供薄适配层（AGENTS.md + SKILL.md）。"},
-        causes=[created["G2"], created["G4"]],
-    )
     d15_ev = add(
         "node.created",
         "D15",
-        {"kind": "decision", "statement": "CI 验证矩阵涵盖 Python 3.12+ 与 PyYAML 依赖探测。"},
-        causes=[created["D5"], opt_312_ev, created["F3"], f7_ev],
+        {"kind": "decision", "statement": "CI 矩阵覆盖 3.12 至 3.15。"},
+        causes=[created["D5"], opt_312_ev],
+        source=SOURCE_T2_DERIV,
     )
-
-    # Confirmed depends & under edges for D10-D15 (no node depends on refuted C5)
-    for src, dst, c_ev in (
-        ("D10", "F6", f6_ev),
-        ("D11", "G1", created["G1"]),
-        ("D11", "D6", created["D6"]),
-        ("D12", "F1", created["F1"]),
-        ("D12", "D1", created["D1"]),
-        ("D13", "G1", created["G1"]),
-        ("D13", "D8", created["D8"]),
-        ("D14", "G2", created["G2"]),
-        ("D14", "G4", created["G4"]),
-        ("D15", "F3", created["F3"]),
-        ("D15", "F7", f7_ev),
-    ):
-        add(
-            "edge.resolved",
-            f"{src}->depends->{dst}",
-            {"edge": {"src": src, "dst": dst, "type": "depends"}, "state": "confirmed", "note": "dogfood dependency"},
-            causes=[created[src], c_ev],
-        )
-
     add(
         "edge.resolved",
         "D15->under->D5[3.12]",
         {
             "edge": {"src": "D15", "dst": "D5", "type": "under", "option": "3.12"},
             "state": "confirmed",
-            "note": "CI Python matrix follows selected minimum Python 3.12 option",
+            "note": "子决策 CI 矩阵覆盖 3.12 至 3.15 挂在 D5 的 3.12 选项下",
         },
         causes=[d15_ev, opt_310_ev, opt_311_ev, opt_312_ev],
+        source=SOURCE_D5_D15_HUMAN,
     )
+
+    # D16-D19 (renumbered from T2 D11-D14): T2 design records with source.kind=derivation
+    d16_ev = add(
+        "node.created",
+        "D16",
+        {"kind": "decision", "statement": "决策分支模型采用 selection=single|multi 与唯一 confirmed under 边构成无环子树，选项翻案时整棵子树失效。"},
+        causes=[created["G1"], created["D6"]],
+        source=SOURCE_T2_DERIV,
+    )
+    d17_ev = add(
+        "node.created",
+        "D17",
+        {"kind": "decision", "statement": "需复核（needs_review）基于直接上游 state_ts(u) > ack_ts(n) 判定；触发条件涵盖语义/选项/有效性变更及置信度降级，不因置信度升级触发。"},
+        causes=[created["F1"], created["D1"]],
+        source=SOURCE_T2_DERIV,
+    )
+    d18_ev = add(
+        "node.created",
+        "D18",
+        {"kind": "decision", "statement": "人工闸门事件通过 actor/source 与 quote 唯一性校验防止无意越界；真正的防伪强制性依赖代码评审与分支保护。"},
+        causes=[created["G1"], created["D8"]],
+        source=SOURCE_T2_DERIV,
+    )
+    d19_ev = add(
+        "node.created",
+        "D19",
+        {"kind": "decision", "statement": "采用双语完整对话协议（docs/{en,zh}/dialogue-protocol.md）作为唯一真相源，仅提供薄适配层（AGENTS.md + SKILL.md）。"},
+        causes=[created["G2"], created["G4"]],
+        source=SOURCE_T2_DERIV,
+    )
+    _ = (d16_ev, d17_ev, d18_ev, d19_ev)
+
+    for src, dst, c_ev in (
+        ("D16", "G1", created["G1"]),
+        ("D16", "D6", created["D6"]),
+        ("D17", "F1", created["F1"]),
+        ("D17", "D1", created["D1"]),
+        ("D18", "G1", created["G1"]),
+        ("D18", "D8", created["D8"]),
+        ("D19", "G2", created["G2"]),
+        ("D19", "G4", created["G4"]),
+    ):
+        add(
+            "edge.proposed",
+            f"{src}->depends->{dst}",
+            {
+                "edge": {"src": src, "dst": dst, "type": "depends"},
+                "rationale": "derived dependency from T2 task book awaiting human confirmation",
+            },
+            causes=[created[src], c_ev],
+            source=SOURCE_T2_DERIV,
+        )
 
     return events
 
@@ -612,6 +868,7 @@ def build_dogfood_store(
     *,
     allow_pyyaml: bool = True,
     pyyaml_python: str | None = None,
+    allow_pypi: bool = True,
 ) -> int:
     """Create or refresh a real quine-data store under dogfood_root with rendered views."""
     repo_root = Path(__file__).resolve().parent.parent
@@ -623,7 +880,11 @@ def build_dogfood_store(
     data_dir = dogfood_root / "quine-data"
     if data_dir.exists():
         shutil.rmtree(data_dir)
-    events = build_dogfood_events(allow_pyyaml=allow_pyyaml, pyyaml_python=pyyaml_python)
+    events = build_dogfood_events(
+        allow_pyyaml=allow_pyyaml,
+        pyyaml_python=pyyaml_python,
+        allow_pypi=allow_pypi,
+    )
     tmp_jsonl = dogfood_root / "_dogfood_events.tmp.jsonl"
     try:
         write_events_jsonl(tmp_jsonl, events)
@@ -631,6 +892,8 @@ def build_dogfood_store(
             raise RuntimeError("quine init failed for dogfood store")
         if quine_main(["--root", str(dogfood_root), "append", "--file", str(tmp_jsonl)]) != 0:
             raise RuntimeError("quine append failed for dogfood store")
+        if quine_main(["--root", str(dogfood_root), "rebuild"]) != 0:
+            raise RuntimeError("quine rebuild failed for dogfood store")
         if quine_main(["--root", str(dogfood_root), "--lang", "zh", "render"]) != 0:
             raise RuntimeError("quine render failed for dogfood store")
         if quine_main(["--root", str(dogfood_root), "check"]) != 0:
@@ -660,6 +923,7 @@ def main() -> int:
         help="Project root containing quine-data/ when --dogfood is enabled",
     )
     parser.add_argument("--no-pyyaml", action="store_true", help="Build without PyYAML experiment evidence")
+    parser.add_argument("--no-pypi", action="store_true", help="Build without live PyPI HTTP probes")
     parser.add_argument(
         "--pyyaml-python",
         default=None,
@@ -671,6 +935,7 @@ def main() -> int:
             Path(args.dogfood_root),
             allow_pyyaml=not args.no_pyyaml,
             pyyaml_python=args.pyyaml_python,
+            allow_pypi=not args.no_pypi,
         )
         print(f"Built dogfood store ({count} events) under {Path(args.dogfood_root) / 'quine-data'}")
         return 0

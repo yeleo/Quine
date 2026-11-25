@@ -851,6 +851,481 @@ def _badges_for_node(node: Any, now_iso: str | None) -> list[str]:
     return badges
 
 
+def _load_readonly_graph_state(project_root: Path) -> GraphState:
+    """Load GraphState read-only from fresh SQLite projection or fallback log replay."""
+    data_dir = get_data_dir(project_root)
+    if is_projection_fresh(project_root):
+        state, _ = _load_graph_skeleton_from_sqlite_ro(get_db_path(data_dir))
+        return state
+    state, _ = load_graph_state_from_log(data_dir)
+    return state
+
+
+def _statement_preview(statement: str, limit: int = 60) -> str:
+    return statement[:limit] + ("..." if len(statement) > limit else "")
+
+
+def _collect_all_out_causes(state: GraphState, start_id: str) -> list[dict[str, str]]:
+    """Collect deterministic upstream invalidation causes and chains for an out node."""
+    start_node = state.nodes.get(start_id)
+    if start_node is None or start_node.validity != "out":
+        return []
+    if start_node.deprecated:
+        return [{"node_id": start_id, "reason": "deprecated", "chain": f"{start_id}(deprecated)"}]
+    if start_node.confidence == "refuted":
+        return [{"node_id": start_id, "reason": "refuted", "chain": f"{start_id}(refuted)"}]
+
+    causes: list[dict[str, str]] = []
+    seen_causes: set[tuple[str, str, str]] = set()
+    parent_map: dict[str, tuple[str | None, str]] = {start_id: (None, start_id)}
+    queue: deque[str] = deque([start_id])
+
+    def _trace(leaf_id: str, leaf_label: str | None = None) -> str:
+        parts: list[str] = [leaf_label] if leaf_label is not None else []
+        cur: str | None = leaf_id if leaf_label is None else parent_map[leaf_id][0]
+        while cur is not None:
+            parts.append(parent_map[cur][1])
+            cur = parent_map[cur][0]
+        parts.reverse()
+        return " ← ".join(parts)
+
+    while queue:
+        cur_id = queue.popleft()
+        cur_node = state.nodes.get(cur_id)
+        if cur_node is None:
+            continue
+        if cur_id != start_id:
+            if cur_node.deprecated:
+                ch = _trace(cur_id, f"{cur_id}(deprecated)")
+                key = (cur_id, "deprecated", ch)
+                if key not in seen_causes:
+                    seen_causes.add(key)
+                    causes.append({"node_id": cur_id, "reason": "deprecated", "chain": ch})
+                continue
+            if cur_node.confidence == "refuted":
+                ch = _trace(cur_id, f"{cur_id}(refuted)")
+                key = (cur_id, "refuted", ch)
+                if key not in seen_causes:
+                    seen_causes.add(key)
+                    causes.append({"node_id": cur_id, "reason": "refuted", "chain": ch})
+                continue
+
+        under_ref = state.confirmed_under_by_src.get(cur_id)
+        if under_ref is not None:
+            p_id, opt_key = under_ref
+            p_node = state.nodes.get(p_id)
+            opt = state.options.get(p_id, {}).get(opt_key)
+            if p_node is None:
+                ch = f"{_trace(cur_id)} ← missing:{p_id}"
+                key = (p_id, "missing", ch)
+                if key not in seen_causes:
+                    seen_causes.add(key)
+                    causes.append({"node_id": p_id, "reason": "missing", "chain": ch})
+            elif opt is None or opt.state != "chosen":
+                opt_st = opt.state if opt is not None else "missing"
+                parts = [f"{p_id}[{opt_key}:{opt_st}]", parent_map[cur_id][1]]
+                anc = parent_map[cur_id][0]
+                while anc is not None:
+                    parts.append(parent_map[anc][1])
+                    anc = parent_map[anc][0]
+                parts.reverse()
+                ch = " ← ".join(parts)
+                reason = f"{p_id}[{opt_key}:{opt_st}]"
+                key = (p_id, reason, ch)
+                if key not in seen_causes:
+                    seen_causes.add(key)
+                    causes.append(
+                        {
+                            "node_id": p_id,
+                            "option": opt_key,
+                            "option_state": opt_st,
+                            "reason": reason,
+                            "chain": ch,
+                        }
+                    )
+            elif p_node.validity == "out" and p_id not in parent_map:
+                parent_map[p_id] = (cur_id, f"{p_id}[{opt_key}]")
+                queue.append(p_id)
+
+        for nxt in sorted(state.confirmed_depends_adj.get(cur_id, ())):
+            nxt_node = state.nodes.get(nxt)
+            if nxt_node is not None and nxt_node.validity == "out" and nxt not in parent_map:
+                parent_map[nxt] = (cur_id, nxt)
+                queue.append(nxt)
+
+    return causes
+
+
+def _format_why_conclusion(
+    node_id: str,
+    validity: str,
+    has_premises: bool,
+    out_causes: list[dict[str, str]],
+    lang: str,
+) -> str:
+    if validity != "out":
+        if lang == "zh":
+            return (
+                f"{node_id} 现为 in（所有已确认前提均有效）"
+                if has_premises
+                else f"{node_id} 现为 in（无已确认上游前提）"
+            )
+        return (
+            f"{node_id} is currently in (all confirmed premises are valid)"
+            if has_premises
+            else f"{node_id} is currently in (no confirmed upstream premises)"
+        )
+
+    if not out_causes:
+        return f"{node_id} 现为 out" if lang == "zh" else f"{node_id} is currently out"
+
+    primary = out_causes[0]
+    reason = primary["reason"]
+    target_id = primary["node_id"]
+    chain = primary["chain"]
+    is_direct_or_self = target_id == node_id or chain.count("←") <= 1
+
+    if reason in ("refuted", "deprecated"):
+        if lang == "zh":
+            base = f"{node_id} 现为 out，因为 {target_id} {reason}"
+            if not is_direct_or_self:
+                base += f"（经 {chain}）"
+        else:
+            base = f"{node_id} is currently out because {target_id} is {reason}"
+            if not is_direct_or_self:
+                base += f" (via {chain})"
+    else:
+        if lang == "zh":
+            base = f"{node_id} 现为 out，因为 {reason}"
+            if chain.count("←") > 1:
+                base += f"（经 {chain}）"
+        else:
+            opt_state = primary.get("option_state", reason)
+            opt_name = primary.get("option", "")
+            base = (
+                f"{node_id} is currently out because {target_id}[{opt_name}] is {opt_state}"
+                if opt_name
+                else f"{node_id} is currently out because {reason}"
+            )
+            if chain.count("←") > 1:
+                base += f" (via {chain})"
+
+    extra = len(out_causes) - 1
+    if extra > 0:
+        base += f"；另有 {extra} 条失效原因" if lang == "zh" else f"; +{extra} more cause(s)"
+    return base
+
+
+def _upstream_edges_for_node(state: GraphState, nid: str) -> list[dict[str, str]]:
+    edges: list[dict[str, str]] = []
+    under_ref = state.confirmed_under_by_src.get(nid)
+    if under_ref is not None and under_ref[0] in state.nodes:
+        p_id, opt_key = under_ref
+        opt = state.options.get(p_id, {}).get(opt_key)
+        edges.append(
+            {
+                "type": "under",
+                "target": p_id,
+                "option": opt_key,
+                "option_state": opt.state if opt is not None else "missing",
+            }
+        )
+    for dst in sorted(state.confirmed_depends_adj.get(nid, ())):
+        if dst in state.nodes:
+            edges.append({"type": "depends", "target": dst})
+    return edges
+
+
+def _downstream_edges_for_node(state: GraphState, nid: str) -> list[dict[str, str]]:
+    edges: list[dict[str, str]] = []
+    under_pairs: list[tuple[str, str, str]] = []
+    for cid in state.confirmed_under_by_dst.get(nid, ()):
+        if cid in state.nodes and cid in state.confirmed_under_by_src:
+            _p_id, opt_key = state.confirmed_under_by_src[cid]
+            opt = state.options.get(nid, {}).get(opt_key)
+            under_pairs.append((opt_key, cid, opt.state if opt is not None else "missing"))
+    for opt_key, cid, opt_st in sorted(under_pairs):
+        edges.append(
+            {
+                "type": "under",
+                "target": cid,
+                "option": opt_key,
+                "option_state": opt_st,
+            }
+        )
+    for src in sorted(state.confirmed_depends_rev.get(nid, ())):
+        if src in state.nodes:
+            edges.append({"type": "depends", "target": src})
+    return edges
+
+
+def why_node(
+    project_root: Path,
+    node_id: str,
+    *,
+    now_iso: str | None = None,
+    lang: str = "en",
+) -> dict[str, Any]:
+    """Trace upward confirmed depends/under justification tree and explain out causes (read-only)."""
+    state = _load_readonly_graph_state(project_root)
+    target = state.nodes.get(node_id)
+    if target is None:
+        raise BusinessError("NODE_NOT_FOUND", "err.node_not_found", node_id=node_id)
+
+    effective_now = now_iso if now_iso is not None else format_utc_iso_ms(utc_now_ms())
+    badges_map: dict[str, list[str]] = {
+        nid: _badges_for_node(node, effective_now) for nid, node in state.nodes.items()
+    }
+
+    shown_nodes: set[str] = set()
+    expanded_nodes: set[str] = set()
+    max_depth = 0
+
+    def _out_marker(nid: str, via_edge: dict[str, str] | None) -> str | None:
+        n = state.nodes[nid]
+        if via_edge and via_edge["type"] == "under" and via_edge.get("option_state") != "chosen":
+            return f"OUT (option {via_edge.get('option')}:{via_edge.get('option_state')})"
+        if n.validity != "out":
+            return None
+        if n.deprecated:
+            return "OUT (deprecated)"
+        if n.confidence == "refuted":
+            return "OUT (refuted)"
+        return "OUT"
+
+    def _build(
+        nid: str,
+        cur_depth: int,
+        via_edge: dict[str, str] | None,
+        path_seen: set[str],
+        is_cycle: bool = False,
+    ) -> dict[str, Any]:
+        nonlocal max_depth
+        if cur_depth > max_depth:
+            max_depth = cur_depth
+        shown_nodes.add(nid)
+        node = state.nodes[nid]
+        already_expanded = nid in expanded_nodes
+        see_above = is_cycle or already_expanded
+
+        premises: list[dict[str, Any]] = []
+        if not see_above:
+            expanded_nodes.add(nid)
+            for edge_info in _upstream_edges_for_node(state, nid):
+                nxt = edge_info["target"]
+                via: dict[str, str] = {"type": edge_info["type"]}
+                if edge_info["type"] == "under":
+                    via["option"] = edge_info["option"]
+                    via["option_state"] = edge_info["option_state"]
+                premises.append(
+                    _build(
+                        nxt,
+                        cur_depth + 1,
+                        via,
+                        path_seen | {nxt},
+                        is_cycle=(nxt in path_seen),
+                    )
+                )
+
+        return {
+            "id": node.id,
+            "kind": node.kind,
+            "confidence": node.confidence,
+            "validity": node.validity,
+            "deprecated": node.deprecated,
+            "badges": list(badges_map[nid]),
+            "is_out": node.validity == "out",
+            "out_marker": _out_marker(nid, via_edge),
+            "statement": node.statement,
+            "statement_preview": _statement_preview(node.statement),
+            "via": via_edge,
+            "see_above": see_above,
+            "cycle": is_cycle,
+            "premises": premises,
+        }
+
+    root_entry = _build(node_id, 0, None, {node_id})
+    out_causes = _collect_all_out_causes(state, node_id)
+    has_premises = len(root_entry["premises"]) > 0
+    conclusion = _format_why_conclusion(node_id, target.validity, has_premises, out_causes, lang)
+
+    return {
+        "now": effective_now,
+        "read_only": True,
+        "id": target.id,
+        "kind": target.kind,
+        "confidence": target.confidence,
+        "validity": target.validity,
+        "deprecated": target.deprecated,
+        "badges": list(badges_map[target.id]),
+        "node_count": len(shown_nodes),
+        "max_depth": max_depth,
+        "root": root_entry,
+        "out_causes": out_causes,
+        "conclusion": conclusion,
+    }
+
+
+def get_tree_directed(
+    project_root: Path,
+    root_id: str,
+    *,
+    direction: str,
+    depth: int | None = None,
+    now_iso: str | None = None,
+) -> dict[str, Any]:
+    """Build directed dependency tree rooted at root_id (up or down), collapsing repeated nodes."""
+    if direction not in ("up", "down"):
+        raise ValueError(f"Unsupported tree direction: {direction!r}")
+
+    state = _load_readonly_graph_state(project_root)
+    target = state.nodes.get(root_id)
+    if target is None:
+        raise BusinessError("NODE_NOT_FOUND", "err.node_not_found", node_id=root_id)
+
+    effective_now = now_iso if now_iso is not None else format_utc_iso_ms(utc_now_ms())
+    badges_map: dict[str, list[str]] = {
+        nid: _badges_for_node(node, effective_now) for nid, node in state.nodes.items()
+    }
+
+    shown_nodes: set[str] = set()
+    expanded_nodes: set[str] = set()
+
+    def _build(
+        nid: str,
+        cur_depth: int,
+        via_edge: dict[str, str] | None,
+        path_seen: set[str],
+        is_cycle: bool = False,
+    ) -> dict[str, Any]:
+        shown_nodes.add(nid)
+        node = state.nodes[nid]
+        already_expanded = nid in expanded_nodes
+        see_above = is_cycle or already_expanded
+
+        children: list[dict[str, Any]] = []
+        if not see_above:
+            expanded_nodes.add(nid)
+            if depth is None or cur_depth < depth:
+                neighbors = (
+                    _upstream_edges_for_node(state, nid)
+                    if direction == "up"
+                    else _downstream_edges_for_node(state, nid)
+                )
+                for edge_info in neighbors:
+                    nxt = edge_info["target"]
+                    via: dict[str, str] = {"type": edge_info["type"]}
+                    if edge_info["type"] == "under":
+                        via["option"] = edge_info["option"]
+                        via["option_state"] = edge_info["option_state"]
+                    children.append(
+                        _build(
+                            nxt,
+                            cur_depth + 1,
+                            via,
+                            path_seen | {nxt},
+                            is_cycle=(nxt in path_seen),
+                        )
+                    )
+
+        return {
+            "id": node.id,
+            "kind": node.kind,
+            "statement": node.statement,
+            "statement_preview": _statement_preview(node.statement),
+            "confidence": node.confidence,
+            "validity": node.validity,
+            "deprecated": node.deprecated,
+            "badges": list(badges_map[nid]),
+            "edge": via_edge,
+            "see_above": see_above,
+            "cycle": is_cycle,
+            "children": children,
+        }
+
+    root_entry = _build(root_id, 0, None, {root_id})
+    return {
+        "view": "directed",
+        "read_only": True,
+        "now": effective_now,
+        "root_id": root_id,
+        "direction": direction,
+        "node_count": len(shown_nodes),
+        "root_count": 1,
+        "root": root_entry,
+    }
+
+
+def get_tree_layers(
+    project_root: Path,
+    *,
+    only_issues: bool = False,
+    kind: str | None = None,
+    now_iso: str | None = None,
+) -> dict[str, Any]:
+    """Build layered overview grouped by goal -> decision -> conjecture -> fact (read-only)."""
+    state = _load_readonly_graph_state(project_root)
+    effective_now = now_iso if now_iso is not None else format_utc_iso_ms(utc_now_ms())
+    badges_map: dict[str, list[str]] = {
+        nid: _badges_for_node(node, effective_now) for nid, node in state.nodes.items()
+    }
+
+    layer_order = ("goal", "decision", "conjecture", "fact")
+    layers: list[dict[str, Any]] = []
+    total_nodes = 0
+
+    for layer_kind in layer_order:
+        nodes_list: list[dict[str, Any]] = []
+        if kind is None or kind == layer_kind:
+            for nid in sorted(state.nodes):
+                node = state.nodes[nid]
+                if node.kind != layer_kind:
+                    continue
+                badges = badges_map[nid]
+                if only_issues and not badges:
+                    continue
+                deps = sorted(
+                    dst for dst in state.confirmed_depends_adj.get(nid, ()) if dst in state.nodes
+                )
+                _, under_info = _build_card_options_and_under(state, nid)
+                dep_ids = set(deps)
+                if under_info is not None:
+                    dep_ids.add(str(under_info["decision_id"]))
+                nodes_list.append(
+                    {
+                        "id": node.id,
+                        "kind": node.kind,
+                        "confidence": node.confidence,
+                        "validity": node.validity,
+                        "deprecated": node.deprecated,
+                        "badges": list(badges),
+                        "statement": node.statement,
+                        "statement_preview": _statement_preview(node.statement),
+                        "depends": deps,
+                        "under": under_info,
+                        "dependencies": sorted(dep_ids),
+                    }
+                )
+        total_nodes += len(nodes_list)
+        layers.append(
+            {
+                "kind": layer_kind,
+                "count": len(nodes_list),
+                "nodes": nodes_list,
+            }
+        )
+
+    return {
+        "view": "layers",
+        "read_only": True,
+        "now": effective_now,
+        "node_count": total_nodes,
+        "root_count": total_nodes,
+        "layer_order": list(layer_order),
+        "layers": layers,
+    }
+
+
 def get_tree(
     project_root: Path,
     *,
@@ -860,11 +1335,7 @@ def get_tree(
     now_iso: str | None = None,
 ) -> dict[str, Any]:
     """Build decision/belief forest view purely read-only."""
-    data_dir = get_data_dir(project_root)
-    if is_projection_fresh(project_root):
-        state, _ = _load_graph_skeleton_from_sqlite_ro(get_db_path(data_dir))
-    else:
-        state, _ = load_graph_state_from_log(data_dir)
+    state = _load_readonly_graph_state(project_root)
 
     effective_now = now_iso if now_iso is not None else format_utc_iso_ms(utc_now_ms())
     badges_map: dict[str, list[str]] = {

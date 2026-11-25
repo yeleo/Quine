@@ -67,6 +67,7 @@ Human-gated event types are: `edge.resolved`, `option.defined`, `option.state_se
 ## Trust model and known limitations
 
 - The `actor` field in JSONL events is self-reported: an AI process can claim `actor.type = "human"` or fabricate a quote.
+- Provenance honesty: every node's `source` must point to a real existing dialogue record or repository file (or genuine derivation/evidence); an AI must never claim that content came from a conversation the author never had.
 - These client-side validations only guard against accidental AI overreach and raise the cost of spoofing; they cannot prevent deliberate forgery by an untrusted writer.
 - Real enforcement requires human code review and repository branch protection over commits touching `quine-data/events/`.
 

@@ -40,7 +40,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `a64beebdd8b2f9dd4f828952e146b587138c1d346f98f9a597cde346cd83e677`
+- 状态摘要: `0e52c7350d137f3a2e732bd4d81bcdced0e452697baafe1e6b27b1a93d0884f5`
 
 ## C4
 
@@ -54,7 +54,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `719c0ceac0ebb4cd126a38c22b083947a32b18866f8497d7d2d88f61a8a30eae`
+- 状态摘要: `8660f0b748e00ca1f7609fd91d00a5b6e7891e637da7eeb82f038b03cce218ba`
 
 ## C5
 
@@ -68,9 +68,23 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 1, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `4238f762510374897894b6a7e5c484de47c9a78454da48e1add5a445d4298377`
+- 状态摘要: `5d75a36145fd46ac1800421ded7cab10cb06e769bb3d0654d75b2d55a7b8c60f`
 
 ## C6
+
+- 类型: `conjecture`
+- Statement: 猜想:PyPI 上 quine-belief 尚未被占用。
+- 置信度: `supported`
+- 有效性: `in`
+- 需复核: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
+- 状态摘要: `0aa625a5ec99a09c38258a495e9e7bde786ff135bcb9bd9264e77a297ed3fa5a`
+
+## C7
 
 - 类型: `conjecture`
 - Statement: 只维护完整对话协议（docs/{en,zh}/dialogue-protocol.md）与薄适配层（AGENTS.md + SKILL.md）已足以跨模型稳定遵守 13 条对话规则。
@@ -82,7 +96,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `a469e76cd285c3eafdf6e055d8b54991024cd8c2f4cac0ed6728ff1d2df5762b`
+- 状态摘要: `22249332924a37c38e942b62f404a0208785bf325c61b4aef7e906a95ca51989`
 
 ## D1
 
@@ -101,18 +115,88 @@
 ## D10
 
 - 类型: `decision`
-- Statement: T2 全项目改名为 Quine（发行包 quine-belief / 导入包 quine_belief / 命令 quine）。
+- Statement: conflict(两个有效节点之间存在 confirmed contradicts 边)一律报 ERROR。理由:减少对矛盾前提的无效投入。
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: F6(in)
+- 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `49ee729d7b6000f005a43c70d8b73e482139323a175461cd1867fcf84ac51cb3`
+- 状态摘要: `6ab2582c0b1e2d6c9624ee4363a97b375b2c43baa5b59679ed063d7394ff23de`
 
 ## D11
+
+- 类型: `decision`
+- Statement: testimony 类证据最高只能使节点达到 supported。理由:人也会出错。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `d278e02bd6f70a2d04014296ed76c3782937ebc215efdad091ca3aee62cb0784`
+
+## D12
+
+- 类型: `decision`
+- Statement: 项目名为 Quine(蒯因)。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `379171ec117094af7805043b79d7fdc93667546429642ebe7a4e1a35dfa236e1`
+
+## D13
+
+- 类型: `decision`
+- Statement: 发行包名 quine-belief,导入名 quine_belief,命令 quine。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: C6(in), F7(in)
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `859b2b9c122a6437df8d00ecb55f207c8cad75974f2e65b35da1796d8bf1959a`
+
+## D14
+
+- 类型: `decision`
+- Statement: README 从读者面临的困难出发,技术细节放在 docs。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `aba69154f3f807b4c95d96ce56450625ae97f20a90113d6b9eeb720379a3d0c1`
+
+## D15
+
+- 类型: `decision`
+- Statement: CI 矩阵覆盖 3.12 至 3.15。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: D5[3.12:chosen]
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `a4e4347d27fbc9a0f501438238e066e953b68ef115abee1c5bfeb055622d5ac9`
+
+## D16
 
 - 类型: `decision`
 - Statement: 决策分支模型采用 selection=single|multi 与唯一 confirmed under 边构成无环子树，选项翻案时整棵子树失效。
@@ -122,11 +206,11 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: D6(in), G1(in)
+- 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `f63fad754241cc616e13647012f9b095f1d50e0afd360c9f6b1e87d2c1fdb9b7`
+- 状态摘要: `80402cd9dfcf9f861150a3d7f37a9abffb6ee3d323f4ed3c763f2819045da863`
 
-## D12
+## D17
 
 - 类型: `decision`
 - Statement: 需复核（needs_review）基于直接上游 state_ts(u) > ack_ts(n) 判定；触发条件涵盖语义/选项/有效性变更及置信度降级，不因置信度升级触发。
@@ -136,11 +220,11 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: D1(in), F1(in)
+- 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `1a7f38c42e556e4cccd47611fba9e0ff9f6616a54e2d3c9d6dbb3a1950e13c1f`
+- 状态摘要: `5b2db28173ee77044a10131598a8f393f585dbad67787d372984e634d147d248`
 
-## D13
+## D18
 
 - 类型: `decision`
 - Statement: 人工闸门事件通过 actor/source 与 quote 唯一性校验防止无意越界；真正的防伪强制性依赖代码评审与分支保护。
@@ -150,11 +234,11 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: D8(in), G1(in)
+- 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `3b30a13822a288d3213de66fbee6b66fcaf2e9090db947b2100831903710c4c3`
+- 状态摘要: `81d6ebcb2aa76a7b47b8d767cbc17bd62d9e6414976ffb3ee844dd6c6817c225`
 
-## D14
+## D19
 
 - 类型: `decision`
 - Statement: 采用双语完整对话协议（docs/{en,zh}/dialogue-protocol.md）作为唯一真相源，仅提供薄适配层（AGENTS.md + SKILL.md）。
@@ -164,23 +248,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: G2(in), G4(in)
+- 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `fcace6daf96d9538a9218ea412467f49e8c3ae2a2c6ba3c439b5100eeb9ea2bc`
-
-## D15
-
-- 类型: `decision`
-- Statement: CI 验证矩阵涵盖 Python 3.12+ 与 PyYAML 依赖探测。
-- 置信度: `null`
-- 有效性: `in`
-- 需复核: `False`
-- 适用范围: `{}`
-- 选项: （无）
-- 所属选项: D5[3.12:chosen]
-- 依赖项: F3(in), F7(in)
-- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `e8aceb4bc3d9c5d55085fd5df242b19af4e5df98167a77c861de6fb833ce9c3f`
+- 状态摘要: `ba01962104a30bd7abca2a3621cc1993eb802a5cb6c8e02c8ac09acf632e8b40`
 
 ## D2
 
@@ -236,7 +306,7 @@
 - 所属选项: （无）
 - 依赖项: D9(in), F5(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `c86256fa8c4c3a4bd9c6b37df79f9b41589c88fca6432a3239b6130a3d7e9716`
+- 状态摘要: `d98f1a662612e11a16176127c40b690021edabefafa85d0eae260790fbff10d2`
 
 ## D6
 
@@ -367,7 +437,21 @@
 ## F6
 
 - 类型: `fact`
-- Statement: 项目改名为 Quine（中文：蒯因），发行包名为 quine-belief、导入包名为 quine_belief、命令为 quine；PyPI 上 quine 已被占用（HTTP 200，0.0.2 'Quine meta package'），quine-belief 与 quine-web 均未占用（HTTP 404）。
+- Statement: AI 记忆与信念修订领域已有多个相邻开源项目(foghorn、Crux、Hypotree、MnemeBrain Lite、ftl-beliefs、aelfrice、dent8 等),它们主要面向智能体运行时记忆。
+- 置信度: `supported`
+- 有效性: `in`
+- 需复核: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 7, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 7}`
+- 状态摘要: `932b53aca4a4c0c81df9a172b5bca491ce25ea7037b2929b8fc472474d42cf41`
+
+## F7
+
+- 类型: `fact`
+- Statement: PyPI 上 quine 这个名字已被占用。
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
@@ -376,9 +460,23 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 2, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 2}`
-- 状态摘要: `9efba6136850f9fe98d095b8c4023c07dd9c9b54386f895ff2a904e8e196e0b3`
+- 状态摘要: `ef04544ba3f47e3b068b8323540a872dd4d580218376f32ac7f7265e840fce6b`
 
-## F7
+## F8
+
+- 类型: `fact`
+- Statement: T2 已完成向 Quine 的全仓改名（发行包名 quine-belief、导入包名 quine_belief、命令 quine），源码与文档旧名残留为零。
+- 置信度: `supported`
+- 有效性: `in`
+- 需复核: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
+- 状态摘要: `a26e2cd0512fdd6a2fcf7f9d6701dc41b7ba556b4ec534c9092419381b23e2d0`
+
+## F9
 
 - 类型: `fact`
 - Statement: Windows 默认 PATH 中的 python 为 3.10.22（不满足 >=3.12 约束）；本机已安装 Python 3.14.9（miniconda3）、conda 3.13.18（py313）与 3.15.2（py315），WSL 已安装 3.12.14 与 3.14.4。
@@ -390,7 +488,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `eb055a2e5f4e9362e3b6868cdbd661ef0f2bd15f6fc150e8893665bc20744f2f`
+- 状态摘要: `0946a116a0783289abab14782125e44892efceb8ab7bdf57d8b942c53753a1b8`
 
 ## G1
 
