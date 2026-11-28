@@ -41,6 +41,13 @@ AUTHOR_CONFIRMED_CONVERSATION_NODES = frozenset(
         "D12",
         "D13",
         "D14",
+        # T5 task book author-approved nodes (2026-11-28)
+        "D25",
+        "D26",
+        "D27",
+        "D28",
+        "F11",
+        "Q1",
     }
 )
 

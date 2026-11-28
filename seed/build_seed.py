@@ -897,7 +897,7 @@ def build_dogfood_store(
     finally:
         if tmp_jsonl.exists():
             tmp_jsonl.unlink()
-    (data_dir / ".gitignore").write_text(".cache/\n", encoding="utf-8", newline="\n")
+    (data_dir / ".gitignore").write_text(".cache/\ntelemetry/\n", encoding="utf-8", newline="\n")
     return len(events)
 
 

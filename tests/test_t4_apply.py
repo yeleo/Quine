@@ -638,4 +638,4 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
 
         c_dn, out_dn, _ = run_cli(["--root", str(REPO_ROOT / "dogfood"), "--json", "next-id", "decision"])
         self.assertEqual(c_dn, 0)
-        self.assertEqual(json.loads(out_dn)["next_id"], "D25")
+        self.assertEqual(json.loads(out_dn)["next_id"], "D29")

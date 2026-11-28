@@ -2,10 +2,10 @@
 
 ## 概览统计
 
-- 节点数: 47
-- 边数: 20
+- 节点数: 53
+- 边数: 24
 - 活跃冲突: 0
-- 待定/调查中边: 12
+- 待定/调查中边: 16
 
 ## 节点列表（按类型）
 
@@ -36,6 +36,10 @@
 - **D22** (`in`, conf=`null`): 写入前的敏感信息检查默认开启，可配置为 on|warn|off。
 - **D23** (`in`, conf=`null`): 路线：先完成自举，再为 Antigravity、Claude Code、dsh、Codex 等平台做适配，最后在实际项目中结合不同 AI 模型与 IDE 环境测试。
 - **D24** (`in`, conf=`null`): T4 中先实现高层命令，再做适配器。
+- **D25** (`in`, conf=`null`): 所有从 T5 起经 AI human_utterance 写入的事件必须提供 source.confirmation，事实性证言必须带框架字段（basis/certainty，涉及范围带 scope 或明确 scope_universal=true）。
+- **D26** (`in`, conf=`null`): 不确定语气的陈述禁止直接记为 fact，必须落为 conjecture 并发起核实；不知道的问题记录为 question 节点并用 confirmed depends 链接受阻塞决策（不导致决策变为 out）。
+- **D27** (`in`, conf=`null`): 通过只记录操作类型、错误码与 first_reaction 的本地 telemetry/apply.jsonl 与 quine stats 收集复述误解率等统计指标，作为 C1 与 C8 的代理度量（不落盘原话/明文）。
+- **D28** (`in`, conf=`null`): 所有提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，并将仓库主分支配置关联至 GitHub yeleo/Quine。
 - **D3** (`in`, conf=`null`): 核心仅用 Python 标准库,可选扩展隔离。
 - **D4** (`in`, conf=`null`): 许可证 Apache-2.0,贡献流程用 DCO。
 - **D5** (`in`, conf=`null`): 最低 Python 版本为 3.12。
@@ -44,18 +48,9 @@
 - **D8** (`in`, conf=`null`): 验证分级:只读验证 AI 自主运行,有副作用的需人批准。
 - **D9** (`in`, conf=`null`): Python 版本是外部 requirement,运行环境由 conda 等工具提供,不进入 Quine 设计。
 
-### fact
+### question
 
-- **F1** (`in`, conf=`supported`): AI 的算力和耐心近似不受限,但单次推理上下文有限,需要索引分片保证全量检查不遗漏。
-- **F10** (`in`, conf=`supported`): 作者所说的 dsh 指 DeepSeek 公司开发的 Agent 桌面程序（其正式名称与官方文档在 T4 立项时尚未核实）。
-- **F2** (`in`, conf=`supported`): 某台目标环境的 Python 版本输出为 3.10.22
-- **F3** (`in`, conf=`supported`): PyYAML(YAML 1.1)会把未加引号的 yes/no 解析为布尔值。
-- **F4** (`in`, conf=`supported`): Windows 下 python3 可能解析到 .bat 垫片。
-- **F5** (`in`, conf=`supported`): Python 3.10 已 EOL(最后版本 3.10.22);3.11 EOL 2027-10,3.12 EOL 2028-10,3.13 EOL 2029-10,3.14 EOL 2030-10;3.15.0 于 2026-10-09 发布。
-- **F6** (`in`, conf=`supported`): AI 记忆与信念修订领域已有多个相邻开源项目(foghorn、Crux、Hypotree、MnemeBrain Lite、ftl-beliefs、aelfrice、dent8 等),它们主要面向智能体运行时记忆。
-- **F7** (`in`, conf=`supported`): PyPI 上 quine 这个名字已被占用。
-- **F8** (`in`, conf=`supported`): T2 已完成向 Quine 的全仓改名（发行包名 quine-belief、导入包名 quine_belief、命令 quine），源码与文档旧名残留为零。
-- **F9** (`in`, conf=`supported`): Windows 默认 PATH 中的 python 为 3.10.22（不满足 >=3.12 约束）；本机已安装 Python 3.14.9（miniconda3）、conda 3.13.18（py313）与 3.15.2（py315），WSL 已安装 3.12.14 与 3.14.4。
+- **Q1** (`in`, conf=`null`) [status=open]: 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?
 
 ### conjecture
 
@@ -67,6 +62,20 @@
 - **C6** (`in`, conf=`supported`): 猜想:PyPI 上 quine-belief 尚未被占用。
 - **C7** (`in`, conf=`conjecture`): 只维护完整对话协议（docs/{en,zh}/dialogue-protocol.md）与薄适配层（AGENTS.md + SKILL.md）已足以跨模型稳定遵守 13 条对话规则。
 - **C8** (`in`, conf=`conjecture`): 在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。
+
+### fact
+
+- **F1** (`in`, conf=`supported`): AI 的算力和耐心近似不受限,但单次推理上下文有限,需要索引分片保证全量检查不遗漏。
+- **F10** (`in`, conf=`supported`): dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。
+- **F11** (`in`, conf=`supported`): GitHub 仓库 yeleo/Quine 存在但当前仍为空仓库（default_branch=main，commits 接口返回 409 Git Repository is empty）。
+- **F2** (`in`, conf=`supported`): 某台目标环境的 Python 版本输出为 3.10.22
+- **F3** (`in`, conf=`supported`): PyYAML(YAML 1.1)会把未加引号的 yes/no 解析为布尔值。
+- **F4** (`in`, conf=`supported`): Windows 下 python3 可能解析到 .bat 垫片。
+- **F5** (`in`, conf=`supported`): Python 3.10 已 EOL(最后版本 3.10.22);3.11 EOL 2027-10,3.12 EOL 2028-10,3.13 EOL 2029-10,3.14 EOL 2030-10;3.15.0 于 2026-10-09 发布。
+- **F6** (`in`, conf=`supported`): AI 记忆与信念修订领域已有多个相邻开源项目(foghorn、Crux、Hypotree、MnemeBrain Lite、ftl-beliefs、aelfrice、dent8 等),它们主要面向智能体运行时记忆。
+- **F7** (`in`, conf=`supported`): PyPI 上 quine 这个名字已被占用。
+- **F8** (`in`, conf=`supported`): T2 已完成向 Quine 的全仓改名（发行包名 quine-belief、导入包名 quine_belief、命令 quine），源码与文档旧名残留为零。
+- **F9** (`in`, conf=`supported`): Windows 默认 PATH 中的 python 为 3.10.22（不满足 >=3.12 约束）；本机已安装 Python 3.14.9（miniconda3）、conda 3.13.18（py313）与 3.15.2（py315），WSL 已安装 3.12.14 与 3.14.4。
 
 ## 已确认依赖关系
 
@@ -96,6 +105,10 @@
 - `D20` -[depends, `proposed`]-> `G1`
 - `D21` -[depends, `proposed`]-> `G1`
 - `D24` -[depends, `proposed`]-> `D23`
+- `D25` -[depends, `proposed`]-> `G1`
+- `D26` -[depends, `proposed`]-> `G1`
+- `D27` -[depends, `proposed`]-> `G1`
+- `D28` -[depends, `proposed`]-> `Q1`
 - `D3` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `F5`

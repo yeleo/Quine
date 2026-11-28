@@ -41,6 +41,6 @@ jobs:
 
       - name: Verify dogfood rebuild via quine apply and check
         run: |
-          python tools/rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi
+          python tools/rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github
           python -m pip install --no-deps .
           quine --root dogfood check

@@ -1,0 +1,122 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_evidence",
+      "node": "F10",
+      "kind": "document",
+      "method": "HTTP GET on official portal https://www.deepseek.com/harness/ (direct inspection)",
+      "result": "supports",
+      "uri": "https://www.deepseek.com/harness/",
+      "observed_at": "2026-11-28",
+      "reproducible": true,
+      "note": "官方页面 https://www.deepseek.com/harness/ 返回 HTTP 200，页面明确标示 DeepSeek Harness 为“预览版”、“开源 · MIT”，以基于 Cordis（arXiv:2608.25512）的可自由组合插件拓展 Agent 能力，并提供 GitHub（deepseek-ai/deepseek-harness）、开发者文档（deepseek-harness.github.io）与社区插件（topics/dsh-plugin）入口。",
+      "source": {
+        "kind": "evidence"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "所有从 T5 起经 AI human_utterance 写入的事件必须提供 source.confirmation，事实性证言必须带框架字段（basis/certainty，涉及范围带 scope 或明确 scope_universal=true）。",
+      "selection": "single",
+      "source": {
+        "kind": "conversation_summary",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "不确定语气的陈述禁止直接记为 fact，必须落为 conjecture 并发起核实；不知道的问题记录为 question 节点并用 confirmed depends 链接受阻塞决策（不导致决策变为 out）。",
+      "selection": "single",
+      "source": {
+        "kind": "conversation_summary",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "通过只记录操作类型、错误码与 first_reaction 的本地 telemetry/apply.jsonl 与 quine stats 收集复述误解率等统计指标，作为 C1 与 C8 的代理度量（不落盘原话/明文）。",
+      "selection": "single",
+      "source": {
+        "kind": "conversation_summary",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "所有提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，并将仓库主分支配置关联至 GitHub yeleo/Quine。",
+      "selection": "single",
+      "source": {
+        "kind": "conversation_summary",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "fact",
+      "statement": "GitHub 仓库 yeleo/Quine 存在但当前仍为空仓库（default_branch=main，commits 接口返回 409 Git Repository is empty）。",
+      "scope_universal": true,
+      "source": {
+        "kind": "conversation_summary",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    },
+    {
+      "op": "add_question",
+      "statement": "首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?",
+      "why_it_matters": "仓库尚未公开推送前仍可通过最后检查与清理历史备份规避永久泄露；一旦推送至 GitHub，残留路径或旧邮箱将难以彻底撤回。",
+      "source": {
+        "kind": "conversation_summary",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D25",
+      "dst": "G1",
+      "type": "depends",
+      "rationale": "事实落地门禁 D25 直接落实核心人机协同目标 G1（proposed，待人确认）",
+      "source": {
+        "kind": "derivation",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D26",
+      "dst": "G1",
+      "type": "depends",
+      "rationale": "不确定降猜想与未决问题节点设计 D26 支撑目标 G1（proposed，待人确认）",
+      "source": {
+        "kind": "derivation",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D27",
+      "dst": "G1",
+      "type": "depends",
+      "rationale": "隐私安全遥测与 C1/C8 评估口径 D27 支撑目标 G1（proposed，待人确认）",
+      "source": {
+        "kind": "derivation",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D28",
+      "dst": "Q1",
+      "type": "depends",
+      "rationale": "推送仓库关联与隐私核查 Q1 相关联（proposed，待人确认）",
+      "source": {
+        "kind": "derivation",
+        "ref": "T5 task book approved by author (2026-11-28)"
+      }
+    }
+  ]
+}

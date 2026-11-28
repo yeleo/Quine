@@ -17,7 +17,7 @@ class TestT4DocsAndExamples(unittest.TestCase):
     def test_dialogue_examples_replay_preview_matches_en_and_zh_docs(self) -> None:
         examples_dir = REPO_ROOT / "docs" / "examples"
         ex_files = sorted(examples_dir.glob("*.json"))
-        self.assertEqual(len(ex_files), 5, msg=f"unexpected examples: {ex_files}")
+        self.assertEqual(len(ex_files), 9, msg=f"unexpected examples: {ex_files}")
 
         en_doc = (REPO_ROOT / "docs" / "en" / "dialogue-examples.md").read_text(encoding="utf-8")
         zh_doc = (REPO_ROOT / "docs" / "zh" / "dialogue-examples.md").read_text(encoding="utf-8")
@@ -65,9 +65,15 @@ class TestT4DocsAndExamples(unittest.TestCase):
 
         # 2. Verify all 4 platforms + STATUS.md present, no mcp_config.json anywhere, no CRLF, AGENTS.md <= 12 lines
         adapters_dir = REPO_ROOT / "adapters"
-        for platform in ("antigravity", "claude-code", "codex", "deepseek-agent-desktop"):
+        self.assertFalse((adapters_dir / "deepseek-agent-desktop").exists())
+        for platform in ("antigravity", "claude-code", "codex", "deepseek-harness"):
             status_file = adapters_dir / platform / "STATUS.md"
             self.assertTrue(status_file.is_file(), msg=f"Missing {status_file}")
+            status_txt = status_file.read_text(encoding="utf-8")
+            self.assertIn("2026-11-28", status_txt)
+            self.assertIn("Unused Optional Capabilities", status_txt)
+        self.assertTrue((adapters_dir / "deepseek-harness" / ".dsh" / "skills" / "quine" / "SKILL.md").is_file())
+        self.assertIn("v2.1.277", (adapters_dir / "claude-code" / "STATUS.md").read_text(encoding="utf-8"))
         for f in adapters_dir.rglob("*"):
             if f.is_file():
                 self.assertNotEqual(f.name, "mcp_config.json")

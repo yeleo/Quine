@@ -1,3 +1,4 @@
 {
-  "redaction": "on"
+  "redaction": "on",
+  "telemetry": "on"
 }

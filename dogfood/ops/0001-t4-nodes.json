@@ -8,7 +8,11 @@
       "note": "远期目标补充（human_utterance）：最终如果效果确实不错 最好发表一篇paper",
       "source": {
         "kind": "human_utterance",
-        "quote": "我们其实需要证明的是对于同一个复杂项目 同一个人所花费的精力或者说时间加上同一个ai和token配额 使用quine与不使用quine的效果对比来证明quine的优越性"
+        "quote": "我们其实需要证明的是对于同一个复杂项目 同一个人所花费的精力或者说时间加上同一个ai和token配额 使用quine与不使用quine的效果对比来证明quine的优越性",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "目标 G5：在同等人力、时间与 token 配额下对比使用与不使用 Quine 的效果，远期形成论文（T4 对话经作者确认后的补录）。"
+        }
       }
     },
     {
@@ -28,7 +32,11 @@
       "selection": "single",
       "source": {
         "kind": "human_utterance",
-        "quote": "A+"
+        "quote": "A+",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "决策 D20：AI 通过 quine apply 预览确认提交（对选项 A+ 的直接回复，T4 对话经作者确认后的补录）。"
+        }
       }
     },
     {
@@ -38,7 +46,11 @@
       "selection": "single",
       "source": {
         "kind": "human_utterance",
-        "quote": "这种委托一定是决策 而我们的架构决策不是一等公民 随时发现问题 随时修改就行 拿不准就再问人类"
+        "quote": "这种委托一定是决策 而我们的架构决策不是一等公民 随时发现问题 随时修改就行 拿不准就再问人类",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "决策 D21：delegated 仅适用于决策，事实不可委托；拿不准就再问人（T4 对话经作者确认后的补录）。"
+        }
       }
     },
     {
@@ -58,7 +70,11 @@
       "selection": "single",
       "source": {
         "kind": "human_utterance",
-        "quote": "先完成自举 然后为适配器添加【反重力IDE】、【claude code】、【dsh】、【codex】等等平台的插件适配 再讨论在实际项目中去结合不同的AI模型、IDE环境做测试"
+        "quote": "先完成自举 然后为适配器添加【反重力IDE】、【claude code】、【dsh】、【codex】等等平台的插件适配 再讨论在实际项目中去结合不同的AI模型、IDE环境做测试",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "决策 D23：先自举，再为 Antigravity、Claude Code、dsh、Codex 等平台做适配，最后结合真实项目与多模型测试（T4 对话经作者确认后的补录）。"
+        }
       }
     },
     {
@@ -69,30 +85,25 @@
       "source": {
         "kind": "human_utterance",
         "quote": "A",
-        "ref": "对“高层命令和适配器哪个先做”的回答"
+        "ref": "对“高层命令和适配器哪个先做”的回答",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "决策 D24：T4 中先实现高层命令，再做适配器（对选项 A 的直接回复，T4 对话经作者确认后的补录）。"
+        }
       }
     },
     {
       "op": "add_node",
       "kind": "fact",
-      "statement": "作者所说的 dsh 指 DeepSeek 公司开发的 Agent 桌面程序（其正式名称与官方文档在 T4 立项时尚未核实）。",
+      "statement": "dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。",
+      "scope_universal": true,
       "source": {
         "kind": "human_utterance",
-        "quote": "DeepSeek 公司开发的Agent 桌面程序"
-      }
-    },
-    {
-      "op": "add_evidence",
-      "node": "F10",
-      "kind": "testimony",
-      "method": "author statement",
-      "result": "supports",
-      "observed_at": "2026-11-28T00:00:00Z",
-      "reproducible": false,
-      "note": "Author oral testimony on T4 planning: \"DeepSeek 公司开发的Agent 桌面程序\"",
-      "source": {
-        "kind": "human_utterance",
-        "quote": "DeepSeek 公司开发的Agent 桌面程序"
+        "quote": "DeepSeek 公司开发的Agent 桌面程序",
+        "confirmation": {
+          "quote": "dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。",
+          "readback": "事实 F10（scope_universal=true）：dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。（T4 对话经作者确认后的补录，并按 T5 任务书作者确认原文更正名称）。"
+        }
       }
     },
     {
