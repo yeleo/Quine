@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import platform
 import sys
@@ -29,6 +30,13 @@ from quine_belief.core.graph import (
     get_tree_layers,
     show_node,
     why_node,
+)
+from quine_belief.core.apply import (
+    apply_operations,
+    get_ops_example,
+    get_ops_schema,
+    next_node_id,
+    resolve_actor,
 )
 from quine_belief.core.projection import rebuild_projection
 from quine_belief.core.render import render_views
@@ -87,6 +95,31 @@ def _build_parser() -> argparse.ArgumentParser:
         dest="allow_sensitive",
         default=None,
         help="Non-empty reason to allow persisting content matched by redaction rules",
+    )
+
+    p_apply = sub.add_parser("apply", parents=[common], help="Preview or commit high-level operations (quine-ops/1)")
+    p_apply.add_argument("--file", dest="file_path", default=None, help="Operations JSON file (defaults to stdin)")
+    p_apply.add_argument("--actor-type", dest="actor_type", choices=("ai", "human"), default=None, help="Override actor type")
+    p_apply.add_argument("--actor-id", dest="actor_id", default=None, help="Override actor id")
+    p_apply.add_argument("--model", dest="model", default=None, help="Override actor model")
+    p_apply.add_argument("--commit", action="store_true", help="Commit operations (requires --expect-digest)")
+    p_apply.add_argument("--expect-digest", dest="expect_digest", default=None, help="Preview SHA-256 digest required by --commit")
+    p_apply.add_argument(
+        "--allow-sensitive",
+        dest="allow_sensitive",
+        default=None,
+        help="Non-empty reason to allow persisting content matched by redaction rules",
+    )
+
+    sub.add_parser("ops-schema", parents=[common], help="Show quine-ops/1 format specification")
+    p_ops_ex = sub.add_parser("ops-example", parents=[common], help="Output ready-to-use quine-ops/1 example JSON")
+    p_ops_ex.add_argument("op_name", nargs="?", default=None, help="Optional single operation name")
+
+    p_next_id = sub.add_parser("next-id", parents=[common], help="Return next unused node ID for a kind")
+    p_next_id.add_argument(
+        "kind",
+        choices=("goal", "fact", "conjecture", "decision"),
+        help="Node kind prefix (G, F, C, D)",
     )
 
     p_rebuild = sub.add_parser("rebuild", parents=[common], help="Rebuild SQLite projection")
@@ -172,6 +205,10 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
     known_cmds = {
         "init",
         "append",
+        "apply",
+        "ops-schema",
+        "ops-example",
+        "next-id",
         "rebuild",
         "show",
         "why",
@@ -212,6 +249,28 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
             "code": "OK",
             "message": t("init.done", lang, data_dir=info["data_dir"]),
             **info,
+        }
+
+    if cmd == "ops-schema":
+        schema_doc = get_ops_schema(lang)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "ops-schema",
+            "code": "OK",
+            "message": t("ops_schema.done", lang, schema=schema_doc["schema"]),
+            "ops_schema": schema_doc,
+        }
+
+    if cmd == "ops-example":
+        example_doc = get_ops_example(args.op_name)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "ops-example",
+            "code": "OK",
+            "message": t("ops_example.done", lang, schema=example_doc["schema"]),
+            "example": example_doc,
         }
 
     if cmd == "doctor":
@@ -275,6 +334,79 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
             "files": written_files,
             "redaction_warnings": redaction_warnings,
         }
+
+    if cmd == "next-id":
+        state, _ = load_graph_state_from_log(data_dir)
+        nid = next_node_id(state, args.kind)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "next-id",
+            "code": "OK",
+            "message": t("next_id.done", lang, kind=args.kind, next_id=nid),
+            "kind": args.kind,
+            "next_id": nid,
+        }
+
+    if cmd == "apply":
+        if args.expect_digest is not None and not args.commit:
+            raise UsageError(
+                "INVALID_ARGS",
+                "err.invalid_args",
+                detail="--expect-digest requires --commit",
+            )
+        if args.file_path is not None:
+            in_path = Path(args.file_path)
+            if not in_path.is_file():
+                raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(in_path))
+            try:
+                raw_text = in_path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
+        else:
+            try:
+                raw_text = sys.stdin.read()
+            except (OSError, UnicodeDecodeError) as exc:
+                raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
+
+        if raw_text.strip() == "":
+            raise BusinessError("EMPTY_INPUT", "err.empty_input")
+        try:
+            ops_doc = json.loads(raw_text)
+        except json.JSONDecodeError as exc:
+            raise BusinessError("INVALID_JSON", "err.apply_invalid_json", detail=str(exc)) from exc
+
+        actor, actor_defaulted = resolve_actor(
+            cli_type=args.actor_type,
+            cli_id=args.actor_id,
+            cli_model=args.model,
+        )
+        res = apply_operations(
+            root,
+            data_dir,
+            ops_doc,
+            actor,
+            commit=bool(args.commit),
+            expect_digest=args.expect_digest,
+            allow_sensitive=args.allow_sensitive,
+        )
+        actor_notice = t("apply.actor_default_notice", lang) if actor_defaulted else None
+        if res["committed"]:
+            msg = t("apply.commit_done", lang, op_count=res["op_count"], event_count=res["event_count"])
+        else:
+            msg = t("apply.preview_done", lang, op_count=res["op_count"], event_count=res["event_count"])
+        out_payload: dict[str, Any] = {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "apply",
+            "code": "OK",
+            "message": msg,
+            "actor_defaulted": actor_defaulted,
+            **res,
+        }
+        if actor_notice is not None:
+            out_payload["actor_notice"] = actor_notice
+        return 0, out_payload
 
     if cmd == "rebuild":
         res = rebuild_projection(root, full=bool(args.full))
@@ -669,7 +801,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
         return exit_code
     except QuineError as exc:
-        msg = t(exc.msg_key, lang, **exc.params)
+        err_params = dict(exc.params)
+        if "inner_key" in err_params and "inner_params" in err_params:
+            inner_key = str(err_params.pop("inner_key"))
+            inner_params = dict(err_params.pop("inner_params"))
+            err_params["detail"] = t(inner_key, lang, **inner_params)
+        msg = t(exc.msg_key, lang, **err_params)
         emit_error(code=exc.code, message=msg, command=pre_cmd, json_mode=json_mode)
         return exc.exit_code
     except SystemExit as exc:

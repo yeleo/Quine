@@ -1,4 +1,4 @@
-<!-- source-sha256: 18dd9b8c502a65ee3d15e6e9eb36d9b280ec51ee01a73238a12bec2f5f2bb59c -->
+<!-- source-sha256: 9dde1c486a5953269fbc0007baba5d1833d26ffda831fc8f4b54cda351f88787 -->
 # Quine 数据模型与派生规则
 
 ## 工具仓库与数据目录分离
@@ -68,7 +68,12 @@
 ## 信任模型与已知局限（Trust model and known limitations）
 
 - 事件日志中的 `actor` 字段是自述的，AI 进程可以在形式上声称自己是 `human` 或伪造引用文本。
+- `search.recorded` 的 `method` 与 `query` 字段（在 `quine apply` 中必填非空，在底层 `schema_v=2` 中为可选字段）属于执行者自述记录，而非独立验证的运行日志。
 - 来源诚实原则：节点的 `source` 必须指向真实存在的对话记录或仓库内文件，AI 不得声称某内容来自作者未曾给出的对话。
+- **委托决策（`source.kind="delegated"`）：** 必须提供非空 `quote`（人的委托原话）与 `rationale`（AI 的推荐理由）。仅允许用于 decision 节点（对 decision 执行 `node.created`/`revised`/`deprecated`/`reaffirm`、`option.defined`/`option.state_set`）以及 `src` 为 decision 的 `edge.resolved`；对 fact、evidence、conjecture 晋升、defeater 与 `search.recorded` 一律拒绝。当节点的“定义事件”（`node.created`、`option.defined`、`option.state_set`、`under` `edge.resolved`）任一来源为 `delegated`，且之后没有 `human_utterance` 的 `node.reaffirmed` 时，节点派生 `delegated = true`。
+- **模糊确认检测的启发式边界：** `AMBIGUOUS_CONFIRMATION_PHRASES` 拒绝无明确承若的 `human_utterance`（如 `随便`、`都行`、`whatever`、`you decide` 等），并提示在决策场景改用 `delegated`。该清单为基于规则的启发式匹配，存在漏判（例如清单外的委婉变体）；单独的明确简短确认（`好`、`确认`、`ok`、`A`）保持放行。
+- **写入前敏感信息检测（`quine-data/config.json`）：** `quine init` 默认创建 `{"redaction": "on"}`（支持 `on | warn | off`；出现未知键即报错）。保守正则规则会在写入前扫描可读文本字段（可用 `--allow-sensitive "<理由>"` 放行并写入 `source.redaction_override`，错误与警告均不回显命中密文）。正则检测同样是启发式手段，既可能误报也可能漏报，**不是安全边界**；其防的是敏感信息“持久化与扩散到 Git 历史”，不是防“泄露给模型”。
+- **写入中途崩溃的残缺风险：** 尽管 `quine apply --commit` 会先在内存中完成整批校验并在文件锁内执行写入与 `fsync`，但基于多文件 `O_APPEND` 的写入若在操作系统调用中途遭遇磁盘满或断电，仍不具备跨文件两阶段 WAL 回滚能力，极端故障下可能留下残缺行，需人工清理修复。
 - 这些客户端校验只用于防止无意越界并提高伪造成本，不能防止有意伪造。
 - 真正的强制力需要人类代码评审以及对修改 `quine-data/events/` 的分支保护规则。
 

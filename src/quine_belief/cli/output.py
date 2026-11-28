@@ -17,7 +17,8 @@ def configure_utf8_stdio() -> None:
         stream = getattr(sys, stream_name, None)
         if stream is not None and hasattr(stream, "reconfigure"):
             try:
-                stream.reconfigure(encoding="utf-8", errors="replace")
+                err_mode = "strict" if stream_name == "stdin" else "replace"
+                stream.reconfigure(encoding="utf-8", errors=err_mode)
             except Exception:
                 pass
 
@@ -358,6 +359,74 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
                 f"  WARN [SENSITIVE_PATTERN]: "
                 + t("warn.redaction_write", lang, field=rw["field"], pattern=rw["pattern"])
             )
+
+    elif command == "apply":
+        if data.get("actor_notice"):
+            lines = [str(data["actor_notice"])] + lines
+        actor_s = json.dumps(data["actor"], ensure_ascii=False, sort_keys=True)
+        op_count = data["op_count"]
+        new_nodes = data.get("new_nodes", [])
+        gated_ops = data.get("gated_ops", [])
+        if lang == "zh":
+            lines.append(f"  执行者 (actor): {actor_s}")
+            lines.append(f"  操作总数: {op_count} | 新建节点 ({len(new_nodes)}): {', '.join(n['id'] + '(' + n['kind'] + ')' for n in new_nodes) or '无'}")
+            gated_desc = ", ".join(f"#{g['index']} {g['op']}->{g['subject']}" for g in gated_ops) or "无"
+            lines.append(f"  人工闸门标记操作 ({len(gated_ops)}): {gated_desc}")
+            lines.append("  各操作来源 (source):")
+        else:
+            lines.append(f"  actor: {actor_s}")
+            lines.append(f"  ops: {op_count} | new_nodes ({len(new_nodes)}): {', '.join(n['id'] + '(' + n['kind'] + ')' for n in new_nodes) or 'none'}")
+            gated_desc = ", ".join(f"#{g['index']} {g['op']}->{g['subject']}" for g in gated_ops) or "none"
+            lines.append(f"  human_gated_ops ({len(gated_ops)}): {gated_desc}")
+            lines.append("  sources:")
+        for entry in data.get("ops_summary", []):
+            flags: list[str] = []
+            if entry.get("gated"):
+                flags.append("gated")
+            if entry.get("delegated"):
+                flags.append("delegated")
+            flag_s = f" [{', '.join(flags)}]" if flags else ""
+            src_s = json.dumps(entry["source"], ensure_ascii=False, sort_keys=True)
+            lines.append(
+                f"    - #{entry['index']} {entry['op']} ({entry['event_type']} -> {entry['subject']}){flag_s}: {src_s}"
+            )
+        for rw in data.get("redaction_warnings", []):
+            lines.append(
+                "  WARN [SENSITIVE_PATTERN]: "
+                + t("warn.redaction_write", lang, field=rw["field"], pattern=rw["pattern"])
+            )
+        lines.append(f"  digest: {data['digest']}")
+        if not data.get("committed"):
+            if lang == "zh":
+                lines.append(f"  确认提交请运行: quine apply ... --commit --expect-digest {data['digest']}")
+            else:
+                lines.append(f"  To commit after human confirmation: quine apply ... --commit --expect-digest {data['digest']}")
+        else:
+            lines.append(f"  files: {', '.join(data.get('files', []))}")
+
+    elif command == "ops-schema":
+        schema = data["ops_schema"]
+        lines.append(f"  schema: {schema['schema']}")
+        if lang == "zh":
+            lines.append("  信封字段: schema=\"quine-ops/1\", ops=[...]（每个操作含 op 与可选 source）")
+            lines.append(f"  source.kind 枚举: {', '.join(schema['source_schema']['kind'])}")
+            lines.append("  支持的操作:")
+        else:
+            lines.append("  envelope: schema=\"quine-ops/1\", ops=[...] (each item has 'op' and optional 'source')")
+            lines.append(f"  source.kind: {', '.join(schema['source_schema']['kind'])}")
+            lines.append("  operations:")
+        for op_name, spec in schema["operations"].items():
+            req = ", ".join(spec["required"]) or "-"
+            opt = ", ".join(spec["optional"]) or "-"
+            lines.append(f"    - {op_name} ({spec['event_type']}): required=[{req}] optional=[{opt}]")
+            lines.append(f"      {spec['summary']}")
+            lines.append(f"      {spec['notes']}")
+
+    elif command == "ops-example":
+        # Emit ready-to-use JSON directly on stdout in human mode
+        sys.stdout.write(json.dumps(data["example"], ensure_ascii=False, indent=2) + "\n")
+        sys.stdout.flush()
+        return
 
     elif command == "doctor":
         lines.append(f"  python: {data['python_version']} ({data['python_executable']})")
