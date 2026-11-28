@@ -7,7 +7,13 @@
       "statement": "Audit existing legacy service codebase before proposing refactorings",
       "source": {
         "kind": "human_utterance",
-        "quote": "Inventory what we already have in this repo before editing anything."
+        "quote": "Inventory what we already have in this repo before editing anything.",
+        "confirmation": {
+          "readback": "Root goal G1: perform a read-only inventory of the existing codebase before proposing any edits.",
+          "quote": "Yes, record that goal first.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     },
     {

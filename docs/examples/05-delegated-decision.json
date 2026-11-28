@@ -7,7 +7,13 @@
       "statement": "Organize belief store CLI write safety workflow",
       "source": {
         "kind": "human_utterance",
-        "quote": "Help organize the CLI write safety design."
+        "quote": "Help organize the CLI write safety design.",
+        "confirmation": {
+          "readback": "Root goal G1: design and organize the belief store CLI write safety workflow.",
+          "quote": "Yes, that goal is right.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     },
     {

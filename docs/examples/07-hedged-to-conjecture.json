@@ -1,0 +1,64 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "Upstream API gateway timeout is 30 seconds in production",
+      "falsifier": "Gateway config or live probe shows timeout != 30s",
+      "note": "Logged as conjecture instead of fact because the human quote used hedged wording ('I think', 'should be', 'remember'). Next: inspect gateway.yaml.",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "I think the API gateway timeout should be 30 seconds, from what I remember.",
+        "confirmation": {
+          "readback": "Because you said 'I think ... should be ... remember', I recorded this as unverified conjecture C1 (falsifier: gateway config/probe != 30s) with follow-up Q1 to verify gateway.yaml.",
+          "quote": "Good catch, keep it as a conjecture until we inspect gateway.yaml.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_question",
+      "statement": "What exact request_timeout value is configured in production gateway.yaml?",
+      "why_it_matters": "Needed to verify conjecture C1 before client retry budgets are derived from it",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Good catch, keep it as a conjecture until we inspect gateway.yaml.",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "Question Q1 tracks checking production gateway.yaml for the exact request_timeout setting.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "C1",
+      "dst": "Q1",
+      "type": "depends",
+      "rationale": "Verifying C1 requires resolving exact timeout from Q1",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "C1",
+      "dst": "Q1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "Link conjecture C1 to actionable verification question Q1",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Good catch, keep it as a conjecture until we inspect gateway.yaml.",
+        "confirmation": {
+          "same_as_quote": true,
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_question",
+      "statement": "Do self-hosted Windows CI runners enable Developer Mode for unprivileged symlinks?",
+      "why_it_matters": "Determines whether symlink unit tests can run unconditionally or must detect WinError 1314 and skip on Windows",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "I don't know whether our self-hosted Windows runners enable Developer Mode; we haven't tested it.",
+        "confirmation": {
+          "readback": "Open question Q1: whether self-hosted Windows CI runners enable Developer Mode for unprivileged symlinks (unknown/untested).",
+          "quote": "Yes, record Q1 as an open question.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "Decide Windows CI symlink permission test requirement",
+      "selection": "single",
+      "revisit_if": "Answered once CI image audit Q1 completes",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Link our Windows CI symlink test decision D1 as blocked by that question until we test it.",
+        "confirmation": {
+          "readback": "Decision D1 tracks the Windows CI symlink policy and depends on open question Q1 (stays valid/in while surfacing OPEN_QUESTION_BLOCKS).",
+          "quote": "Confirmed, commit D1 blocked by Q1 and next we run python os.symlink on the Windows runner.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "Q1",
+      "type": "depends",
+      "rationale": "D1 cannot safely finalize runner privilege expectations while Q1 stays open",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "Q1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "D1 explicitly depends on open question Q1 without becoming validity=out",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Confirmed, commit D1 blocked by Q1 and next we run python os.symlink on the Windows runner.",
+        "confirmation": {
+          "same_as_quote": true,
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "Design cross-host build cache distribution for developer builds",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "We want faster developer builds using a shared cache across Linux and Windows.",
+        "confirmation": {
+          "readback": "Goal G1: accelerate cross-platform developer builds via a shared cache.",
+          "quote": "Confirmed, record G1.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "assert_fact",
+      "statement": "Internal CI build cache must stay strictly inside the corporate LAN without external SaaS uploads",
+      "scope": {
+        "network": "corporate-lan"
+      },
+      "basis": "observed_firsthand",
+      "certainty": "sure",
+      "observed_at": "2026-11-28",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Security policy forbids uploading artifacts outside the corporate LAN, confirmed firsthand.",
+        "confirmation": {
+          "readback": "Fact F1 (scope network=corporate-lan, firsthand sure): CI build caches must stay inside the corporate LAN with zero external SaaS uploads.",
+          "quote": "Edit: limit scope to CI build cache specifically; confirmed.",
+          "first_reaction": "edited",
+          "rounds": 2
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "S3-compatible object storage inside the intranet supports 2 GB/s parallel artifact reads",
+      "falsifier": "Intranet load test shows read throughput drops below 500 MB/s at peak CI concurrency",
+      "source": {
+        "kind": "derivation",
+        "ref": "docs/en/data-model.md"
+      }
+    },
+    {
+      "op": "add_question",
+      "statement": "How much artifact quota per repository can the intranet storage cluster allocate?",
+      "why_it_matters": "Quota limits determine cache eviction policy and retention TTL before picking a storage backend",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "We haven't verified the per-repo storage quota yet.",
+        "confirmation": {
+          "readback": "Open question Q1: determine per-repository intranet cache quota before locking in eviction/backend options.",
+          "quote": "Yes, track Q1 explicitly before finalizing the decision.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "Select intranet artifact cache backend after confirming prerequisites (F1, C1, Q1)",
+      "selection": "single",
+      "revisit_if": "Per-repo quota Q1 < 50 GB or intranet object store fails benchmark C1",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Hold options until we list all prerequisites for the cache backend choice.",
+        "confirmation": {
+          "readback": "Decision D1 remains unchosen while linked explicitly to prerequisite F1, unverified conjecture C1, and open question Q1.",
+          "quote": "Confirmed, list those three prerequisites explicitly on D1.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "F1",
+      "type": "depends",
+      "rationale": "Any selected backend must satisfy intranet-only security fact F1",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "F1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "Prerequisite fact F1 confirmed as D1 dependency",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Confirmed, list those three prerequisites explicitly on D1.",
+        "confirmation": {
+          "same_as_quote": true,
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "C1",
+      "type": "depends",
+      "rationale": "Backend sizing assumes throughput conjecture C1 holds",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "C1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "Unverified conjecture C1 explicitly surfaced as decision prerequisite",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Confirmed, list those three prerequisites explicitly on D1.",
+        "confirmation": {
+          "same_as_quote": true,
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "Q1",
+      "type": "depends",
+      "rationale": "Quota answer Q1 blocks backend retention configuration",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "Q1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "Open question Q1 explicitly blocks finalizing D1 options",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Confirmed, list those three prerequisites explicitly on D1.",
+        "confirmation": {
+          "same_as_quote": true,
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    }
+  ]
+}

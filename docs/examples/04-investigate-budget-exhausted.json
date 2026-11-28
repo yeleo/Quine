@@ -9,7 +9,13 @@
       "note": "Needs further investigation across Windows 11 policy configurations; search budget exhausted",
       "source": {
         "kind": "human_utterance",
-        "quote": "Check whether Windows CI needs special privileges for the symlink test, and stop after 2 searches."
+        "quote": "Check whether Windows CI needs special privileges for the symlink test, and stop after 2 searches.",
+        "confirmation": {
+          "readback": "Open conjecture C1: unprivileged Windows symlinks require special privilege or Developer Mode (capped at 2 searches).",
+          "quote": "Yes, log that conjecture and investigate within 2 searches.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     },
     {

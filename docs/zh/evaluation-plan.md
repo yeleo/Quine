@@ -1,7 +1,7 @@
-<!-- source-sha256: bca84ecb3c1e26d8ffca10f3f309ed4fc49b7feb09bad4a9ca1b05c85c443694 -->
+<!-- source-sha256: 9091fe42562ef283f94326cf6e433f412e6303011303edc2e385b11ba9f2e459 -->
 # Quine 实证评估方案
 
-本文档阐述评估 Quine（`quine-belief`）工程价值的实验原则、对照设计、指标体系、偏差控制与数据采集清单。本文仅作评估设计规范，不在 T4 中额外实现实验采集代码。
+本文档阐述评估 Quine（`quine-belief`）工程价值的实验原则、对照设计、指标体系、偏差控制与遥测数据清单。
 
 ## 核心主张与对照基线
 
@@ -26,7 +26,7 @@
 
 1. **残留的“建立在失效前提上的决策”数量：** 最终代码或方案中仍隐含依赖已推翻前提或被否决选项的残留决策数（对应 `out-unresolved` 实质影响）。
 2. **被否决方案被重新提出的次数：** 智能体忘记历史否决结论并重复推荐已否决方案（或无 `reopen_reason` 重开）的次数。
-3. **人的介入次数与时间：** 开发者人工纠正漂移的轮数、审批介入次数及总审阅耗时。
+3. **人的介入次数与时间：** 开发者人工纠正漂移的轮数、复述修正比例（`first_reaction: edited`）、审批介入次数及总审阅耗时。
 4. **产物缺陷率：** 最终产出代码的单元测试失败率、违反已确认约束的缺陷数或回归 bug 数。
 5. **Token 与步数配额消耗：** 在相同预算上限下完成任务所消耗的输入/输出/工具调用 token。
 6. **`needs_review` 标记的精确率与召回率：** 对照世界变化注入前预标的真实受影响集合 `T_affected` 计算精确率与召回率。
@@ -38,14 +38,20 @@
 - **预登记与负面结果报告：** 实验前预先登记核心假设（如 `C8` 的证伪门槛）与分析口径；对实验中的**负面、无显著差异或负收益结果**（例如 `apply` 额外交互开销导致 token 轻微上升）均如实报告。
 - **AI 写作与辅助披露政策：** 到撰写和投稿论文时，须按目标会议或期刊**届时有效**的 AI 参与披露规定核实执行（当前不在文档中硬编码具体会议条款）。
 
-## 采集数据清单（仅列清单，T4 不实现）
+## Dogfood 可复现性与 CI 一致性约定
 
-| 数据项 | Quine 当前（`v0.3.0`）是否已产出 | 研究评估尚需新增的能力 |
+为保障自举数据可复现，`tools/rebuild_dogfood.py` 从 `seed/build_seed.py`、仓库内操作批次（`dogfood/ops/0001-t4-nodes.json`、`dogfood/ops/0002-t5-nodes.json`）以及遗留/探针记录确定性重建信念库：
+
+- **图状态一致（测试与 CI 强制要求）：** 在 CI 离线安全模式下运行 `rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi` 时，离线核心节点（`G1`–`G5`、`D1`–`D28`、`F1`–`F10`、`C1`–`C8`、`Q1`）、所有边端点/类型/状态、`delegated`、`scope_universal`、`question_status`、`hearsay_only` 与 `blocked_by_open_question` **必须**与库内提交版 `dogfood/` 完全一致。
+- **允许的 CI 与提交版差异：** 事件 JSONL 原始**字节流**不要求完全相等，原因在于事件时间戳（`ts`）、随机事件 ID 后缀以及受网络状态和 `--no-pyyaml`/`--no-pypi`/`--no-github` 标志控制的外部实时探针证据（`PyYAML` / `PyPI` / GitHub `yeleo/Quine` 仓库探测 `F11`）随运行环境而变；离线核心节点的结构与派生状态仍须 100% 匹配。
+
+## 采集数据清单
+
+| 数据项 | Quine（`v0.4.0`）支持状态 | 研究评估尚需新增的能力 |
 | --- | --- | --- |
-| 已提交事件（`node`、`option`、`edge`、`evidence`、`defeater`、`search`）及其 `ts`、`actor`、`source` | **已直接产出**于 `quine-data/events/YYYY-MM.jsonl` | 无需改动核心（可通过 `tags` 或外层实验脚本关联任务/组别 ID） |
+| 已提交事件（`node`、`option`、`edge`、`evidence`、`defeater`、`search`、`question`）及其 `ts`、`actor`、`source` 与 `source.confirmation` | **已直接产出**于 `quine-data/events/YYYY-MM.jsonl` | 无需改动核心（可通过 `tags` 或外层实验脚本关联任务/组别 ID） |
 | `delegated` 决策占比及事后 `human_utterance` `reaffirm` 清除轨迹 | **已直接产出**于事件日志与 `card` / `tree` | 无 |
-| 校验诊断（`NODE_OUT_UNRESOLVED`、`NEEDS_REVIEW`、`REOPEN_WITHOUT_REASON`、`UNRESOLVED_EDGE`、`QUOTE_NOT_FOUND`、`SENSITIVE_PATTERN`） | **已直接产出**（`quine check --json`） | 在实验 runner 侧按对话轮次抓取快照 |
-| `quine apply` 预览次数、预览摘要核对耗时与反复修改轮数 | **尚未持久化**（预览严格只读不落盘） | 实验封装层可选开启只读遥测记录预览次数与提交等待耗时 |
-| 闸门/敏感信息拦截统计（`HUMAN_GATE_VIOLATION`、`AMBIGUOUS_CONFIRMATION`、`DIGEST_MISMATCH`、`SENSITIVE_DATA_DETECTED` 计数与报错代码——绝不记录命中明文） | **仅瞬时退出码 `1`**，未持久化历史统计 | CLI 实验遥测计数器仅记录失败代码与操作类型 |
-| 只读查询调用频次（`tree`、`show`、`why`、`impact`） | **未记录** | 由外壳封装或评测 harness 审计 CLI 调用流 |
+| 校验诊断（`NODE_OUT_UNRESOLVED`、`NEEDS_REVIEW`、`REOPEN_WITHOUT_REASON`、`UNRESOLVED_EDGE`、`QUOTE_NOT_FOUND`、`SENSITIVE_PATTERN`、`HEARSAY_ONLY`、`OPEN_QUESTION_BLOCKS`、`TESTIMONY_NO_BASIS`、`NO_CONFIRMATION`） | **已直接产出**（`quine check --json`） | 在实验 runner 侧按对话轮次抓取快照 |
+| `quine apply` 预览/提交/拒绝次数、拒绝错误码与操作分布，以及 `first_reaction`（`accepted_as_is` / `edited`）比例 | **`0.4.0` 已内置**：通过 `quine-data/telemetry/apply.jsonl` 记录并在 `quine stats` 汇总（`config.telemetry="on"`，绝不落盘明文陈述、原话、路径、秘钥或节点 ID；`first_reaction` 与 `C8` 独立评审配对用作 `C1` 代理指标） | 外部实验框架记录人类审阅墙钟耗时与事后修订 diff 审计 |
+| 只读查询调用频次（`tree`、`show`、`why`、`impact`、`questions`、`stats`） | **未记录** | 由外壳封装或评测 harness 审计 CLI 调用流 |
 | 每轮大模型 token 用量、工具调用次数与人类实际耗时 | **超出 Quine 核心职责** | 由各 IDE/Agent 评测框架与计时脚手架在外部采集 |

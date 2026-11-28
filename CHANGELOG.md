@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-11-28
+
+### Added
+- **Fact-grounding gates (`schema_v = 2` backward-compatible additions):**
+  - Mandatory `source.confirmation` (`quote`, `readback`, optional `same_as_quote`, `first_reaction`, `rounds`) for AI `human_utterance` writes across both `quine apply` and `quine append`; aggregated `WARN [NO_CONFIRMATION]` for legacy logs and extended `QUOTE_NOT_FOUND` checks to distinct `confirmation.quote`.
+  - Testimony epistemics (`basis` ∈ `{observed_firsthand, remembered, told_by, inferred}`, `certainty` ∈ `{sure, likely}`, mandatory `told_by` when `basis="told_by"`), strict rejection of `basis="assumed"` / `certainty="guess"`, aggregated `WARN [TESTIMONY_NO_BASIS]`, derived `hearsay_only` badge across `show`/`card`/`tree`/`why` and `status_digest`, and `WARN [HEARSAY_ONLY]`.
+  - Composite operation `assert_fact` expanding to `node.created(kind=fact)` + `evidence.added(testimony)`, plus `scope_universal=true` boolean alternative to key-value `scope`.
+  - Centralized hedging guard (`HEDGED_FACT` in `src/quine_belief/core/models.py`) rejecting hedged/uncertain phrasing unless an unmasked certainty marker is present.
+- **Open Question node lifecycle (`kind=question`, prefix `Q`):**
+  - New ops `add_question`, `answer_question` (`question.answered` -> `fact`/`decision`/`goal`), `drop_question` (`question.dropped`), `quine next-id question`, and `quine questions [--open]`.
+  - Derived `question_status` (`open | answered | dropped`), `blocked_by_open_question` surfaced in `show`/`card`/`tree`/`why` and `status_digest`, and `WARN [OPEN_QUESTION_BLOCKS]` on dependent decisions without causing `validity=out`.
+- **Privacy-safe local telemetry:** `quine-data/telemetry/apply.jsonl` (excluded via `telemetry/` in `quine-data/.gitignore`, toggled via `config.json` `telemetry: on | off`) logging only timestamps, mode, result, error code, op counts, and `first_reaction` / `rounds`, plus `quine stats [--json]` and `C1` proxy limitation note.
+- **Packaging & docs:** `[project.urls]` (`Homepage`, `Issues`) in `pyproject.toml`, bilingual `docs/{en,zh}/install.md`, Dialogue Protocol Rules 17–23, runnable examples `06..09` (plus `source.confirmation` updates to `01..05`), `<= 25`-word verbatim quotes and unused optional capabilities in every platform `STATUS.md`, and formal literature entry `#26` (`Cordis`, `arXiv:2608.25512v1`).
+- **Dogfood & history provenance:** Rewrote repository git author/committer/`Signed-off-by` history to verified GitHub noreply email (`7627720+yeleo@users.noreply.github.com`), updated `F10` with official DeepSeek Harness documentation evidence, added `D25`–`D28`, `F11` (live empty-repo API probe on `yeleo/Quine`), `Q1`, and documented CI dogfood parity policy.
+
+### Changed
+- Bumped package version to `0.4.0` (`pyproject.toml`, `quine_belief/__init__.py`) and SQLite projection schema version to `PROJECTION_SCHEMA_VERSION = "5"` (`schema_v` remains `2`; older `0.2.0`/`0.3.0` engines cannot read `kind=question` / `question.*`).
+- Renamed `adapters/deepseek-agent-desktop/` to `adapters/deepseek-harness/` based on verified `deepseek-ai/deepseek-harness` (`dsh`) docs (`AGENTS.md` + `.dsh/skills/quine/SKILL.md`), adding Rules 17–23 cues (`先复述后确认`, `不确定记猜想`, `不知道记问题`) into `adapters/src/`.
+- Audited all 26 entries in `docs/{en,zh}/literature.md` against live arXiv/Crossref/OpenAlex sources, updating `#6` (4 perspectives & Aug 2025 retraction), `#15` (removing unverified `AST` mention), `#24` (`38%–60%` removal + `D.2`), `#25` (exact conclusion alignment), and neutral phrasing throughout.
+
 ## [0.3.0] - 2026-11-28
 
 ### Added

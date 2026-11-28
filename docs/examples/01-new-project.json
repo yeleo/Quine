@@ -7,7 +7,13 @@
       "statement": "Build a local-first Python CLI task tracker using only stdlib and JSON file storage",
       "source": {
         "kind": "human_utterance",
-        "quote": "I want a local-first Python CLI task tracker with zero third-party dependencies, storing tasks in a local JSON file."
+        "quote": "I want a local-first Python CLI task tracker with zero third-party dependencies, storing tasks in a local JSON file.",
+        "confirmation": {
+          "readback": "Root goal G1: build a local-first Python CLI task tracker using stdlib only and local JSON file storage.",
+          "quote": "Yes, that root goal is accurate.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     },
     {
@@ -18,7 +24,13 @@
       "revisit_if": "Subcommands exceed 15 or require shell completion plugins",
       "source": {
         "kind": "human_utterance",
-        "quote": "How should we parse CLI arguments without third-party libraries?"
+        "quote": "How should we parse CLI arguments without third-party libraries?",
+        "confirmation": {
+          "readback": "Open decision D1 on CLI argument parsing (single selection, revisit if subcommands exceed 15 or require shell completion plugins).",
+          "quote": "Confirmed, log D1.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     },
     {
@@ -29,7 +41,13 @@
       "state": "chosen",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, use stdlib argparse."
+        "quote": "Confirmed, use stdlib argparse.",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "Option A (chosen): use Python stdlib argparse; Option B (rejected): manual sys.argv parsing.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     },
     {
@@ -41,7 +59,12 @@
       "reason_rejected": "Stdlib argparse already handles help output, choices, and exit codes cleanly",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, use stdlib argparse."
+        "quote": "Confirmed, use stdlib argparse.",
+        "confirmation": {
+          "same_as_quote": true,
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     },
     {
@@ -63,7 +86,12 @@
       "note": "Human confirmed CLI parsing choice supports root goal G1",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, use stdlib argparse."
+        "quote": "Confirmed, use stdlib argparse.",
+        "confirmation": {
+          "same_as_quote": true,
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     }
   ]

@@ -1,0 +1,51 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "assert_fact",
+      "statement": "Staging worker containers run Python 3.12.7",
+      "scope": {
+        "env": "staging"
+      },
+      "basis": "told_by",
+      "certainty": "sure",
+      "told_by": "Ops lead (verbal sync 2026-11-27)",
+      "observed_at": "2026-11-28",
+      "note": "Produces hearsay_only=true and HEARSAY_ONLY warning until primary Dockerfile or runtime probe evidence is added.",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Our ops lead told me yesterday that staging containers definitely run Python 3.12.7.",
+        "confirmation": {
+          "readback": "Fact F1 (scope env=staging, basis=told_by ops lead, certainty=sure -> hearsay_only): staging runs Python 3.12.7; will surface HEARSAY_ONLY prompting for primary Dockerfile or version check.",
+          "quote": "Confirmed, record it now and add a reminder to fetch the staging Dockerfile.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_question",
+      "statement": "Can you share the staging Dockerfile or run `python --version` in staging to upgrade F1 beyond hearsay_only?",
+      "why_it_matters": "F1 currently relies solely on verbal told_by testimony (hearsay_only); primary document/experiment evidence is needed for verified confidence",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Confirmed, record it now and add a reminder to fetch the staging Dockerfile.",
+        "confirmation": {
+          "same_as_quote": true,
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "F1",
+      "dst": "Q1",
+      "type": "depends",
+      "rationale": "F1 remains hearsay_only until primary evidence requested in Q1 arrives",
+      "source": {
+        "kind": "derivation"
+      }
+    }
+  ]
+}

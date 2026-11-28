@@ -5,9 +5,16 @@
       "op": "add_node",
       "kind": "fact",
       "statement": "Retention constraint requires offline execution with zero outbound network calls",
+      "scope_universal": true,
       "source": {
         "kind": "human_utterance",
-        "quote": "Constraint confirmed: the tool must run completely offline with zero outbound network calls."
+        "quote": "Constraint confirmed: the tool must run completely offline with zero outbound network calls.",
+        "confirmation": {
+          "readback": "Confirmed universal fact F1: the tool must run strictly offline with zero outbound network calls.",
+          "quote": "Yes, that universal offline rule is exact.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     },
     {
@@ -17,7 +24,13 @@
       "falsifier": "Requirement violates the offline-only fact F1",
       "source": {
         "kind": "human_utterance",
-        "quote": "Earlier draft also mentioned an hourly HTTPS heartbeat."
+        "quote": "Earlier draft also mentioned an hourly HTTPS heartbeat.",
+        "confirmation": {
+          "readback": "Open conjecture C1: the earlier draft proposed an hourly HTTPS heartbeat to a telemetry server.",
+          "quote": "Yes, record that earlier heartbeat item as a conjecture.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     },
     {
@@ -39,7 +52,13 @@
       "note": "Human confirmed contradiction so both conflict and impact stay visible until resolved",
       "source": {
         "kind": "human_utterance",
-        "quote": "Yes, record that contradiction between offline-only and the telemetry heartbeat."
+        "quote": "Yes, record that contradiction between offline-only and the telemetry heartbeat.",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "Confirm contradicts edge C1 -> F1 so quine check keeps surfacing the conflict until C1 is resolved or deprecated.",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
       }
     }
   ]
