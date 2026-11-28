@@ -595,7 +595,7 @@ def build_dogfood_events(
 
     # === 1.2 Honest renumbering & provenance for T2 implementation items (NEVER conversation_summary) ===
     # F8 (renumbered from T2 F6): rename implementation fact
-    f8_source = {"kind": "derivation", "ref": "T2 P0 commit b831a87 and repository verification (2026-11-25)"}
+    f8_source = {"kind": "derivation", "ref": "T2 P0 commit 507ec93 and repository verification (2026-11-25)"}
     f8_ev = add(
         "node.created",
         "F8",
@@ -619,7 +619,7 @@ def build_dogfood_events(
             "excerpt": "name = 'quine-belief', quine = 'quine_belief.cli.main:entrypoint'",
         },
         causes=[f8_ev],
-        source={"kind": "evidence", "ref": "T2 P0 commit b831a87 and unit test verification (2026-11-25)"},
+        source={"kind": "evidence", "ref": "T2 P0 commit 507ec93 and unit test verification (2026-11-25)"},
     )
 
     # F9 (renumbered from T2 F7): Windows PATH Python & installed matrix observation
@@ -673,7 +673,7 @@ def build_dogfood_events(
         {
             "evidence_id": "ev-C4-1",
             "kind": "observation",
-            "method": "python bench/run.py --scales 100000 (T1 1dffe1c & P1 5e6dbeb on Windows / WSL)",
+            "method": "python bench/run.py --scales 100000 (T1 90370e2 & P1 b0b8308 on Windows / WSL)",
             "result": "supports",
             "scope": {"events": 100000, "nodes": 20000},
             "observed_at": "2026-11-25",
@@ -699,7 +699,7 @@ def build_dogfood_events(
         {
             "evidence_id": "ev-C5-1",
             "kind": "observation",
-            "method": "python bench/run.py --scales 1000000 --skip-impact (T1 1dffe1c baseline & P1 5e6dbeb on Windows-11)",
+            "method": "python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)",
             "result": "refutes",
             "scope": {"events": 1000000, "nodes": 200000, "os": "windows"},
             "observed_at": "2026-11-25",
