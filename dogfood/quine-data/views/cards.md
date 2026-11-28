@@ -7,12 +7,13 @@
 - 置信度: `conjecture`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `d3b2cfa10720d3e94802d4e159e85991e46ad7415fb6a2dda10532fb5d420dcf`
+- 状态摘要: `4381448f0468b4aab73c6eb080fa40b293cca0050c0fd992d9dbb94fd8f707fb`
 
 ## C2
 
@@ -21,12 +22,13 @@
 - 置信度: `conjecture`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `31804477cd36a5574ffb551d5c24ff5deb6b2d5116450666bb2de3879409a8c7`
+- 状态摘要: `d9557d098258d63db17e48d9447cd68b733f5e10d823913527c926a2eb8d8b6f`
 
 ## C3
 
@@ -35,12 +37,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `0e52c7350d137f3a2e732bd4d81bcdced0e452697baafe1e6b27b1a93d0884f5`
+- 状态摘要: `1aa33cb1e578ba6569c401782b38040d517f938483146958367b3dde5e39562f`
 
 ## C4
 
@@ -49,12 +52,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `8660f0b748e00ca1f7609fd91d00a5b6e7891e637da7eeb82f038b03cce218ba`
+- 状态摘要: `195e5a3bb77d17696732846b57244251503eef4eabf63743f6f6ab984ac01525`
 
 ## C5
 
@@ -63,12 +67,13 @@
 - 置信度: `refuted`
 - 有效性: `out`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 1, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `5d75a36145fd46ac1800421ded7cab10cb06e769bb3d0654d75b2d55a7b8c60f`
+- 状态摘要: `ab9852621a0c233d729df7a5224dcf4c55079e8aa5c1a72197327a1533a9abaf`
 
 ## C6
 
@@ -77,12 +82,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `0aa625a5ec99a09c38258a495e9e7bde786ff135bcb9bd9264e77a297ed3fa5a`
+- 状态摘要: `0987b3aaddd7dbc84fa795038ecf0f44029bf2c7fd394282175fd8712b72c70f`
 
 ## C7
 
@@ -91,12 +97,28 @@
 - 置信度: `conjecture`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `22249332924a37c38e942b62f404a0208785bf325c61b4aef7e906a95ca51989`
+- 状态摘要: `272a7e74d8622bc9d028d2b07d4dcf0ad331c87e11e792845e2f3aa9a49ef394`
+
+## C8
+
+- 类型: `conjecture`
+- Statement: 在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。
+- 置信度: `conjecture`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `f8005db59606279c1590a2cde9e1a1b683a3dca6950e92a1399edd4998398e75`
 
 ## D1
 
@@ -105,12 +127,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: F3(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `504eabffe9573a42dbd39247e3dc91b5114e9f659e1bcd709cae7efe0291ade4`
+- 状态摘要: `8676a6305661aafe2bc75e6a595cbfea3769073442a90cbc4d4fe2a6c12a2d77`
 
 ## D10
 
@@ -119,12 +142,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `6ab2582c0b1e2d6c9624ee4363a97b375b2c43baa5b59679ed063d7394ff23de`
+- 状态摘要: `e09f5681210001626c9d6772b71e8eec7caa53331a1d8a1fbdde628874df4972`
 
 ## D11
 
@@ -133,12 +157,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `d278e02bd6f70a2d04014296ed76c3782937ebc215efdad091ca3aee62cb0784`
+- 状态摘要: `c6b28a922e07a0e917b3526f51cbafc91ca7c38692351f6523e1402bd47d8e4a`
 
 ## D12
 
@@ -147,12 +172,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `379171ec117094af7805043b79d7fdc93667546429642ebe7a4e1a35dfa236e1`
+- 状态摘要: `ae4ca6fab34fca25c00f2fbb28f9cd0f212870e127a466b142daa4865f27f8b9`
 
 ## D13
 
@@ -161,12 +187,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: C6(in), F7(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `859b2b9c122a6437df8d00ecb55f207c8cad75974f2e65b35da1796d8bf1959a`
+- 状态摘要: `bc08cd0c9d55637fab0d4d5a916d6d8328d66f8bc46c4c7b09107560de67752e`
 
 ## D14
 
@@ -175,12 +202,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `aba69154f3f807b4c95d96ce56450625ae97f20a90113d6b9eeb720379a3d0c1`
+- 状态摘要: `ab4278514bf0803cb9236ba46d21a5ea3821b698f06a50950aa5fc8ab389379e`
 
 ## D15
 
@@ -189,12 +217,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: D5[3.12:chosen]
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `a4e4347d27fbc9a0f501438238e066e953b68ef115abee1c5bfeb055622d5ac9`
+- 状态摘要: `3c2e6dbfe543562a7e29ae1416a316d58c593741940387f229790414c781ee77`
 
 ## D16
 
@@ -203,12 +232,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `80402cd9dfcf9f861150a3d7f37a9abffb6ee3d323f4ed3c763f2819045da863`
+- 状态摘要: `5d7b7b53a57b19eaa70254ea55267cf50349f046e62f871236dbdcf51aaa94af`
 
 ## D17
 
@@ -217,12 +247,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `5b2db28173ee77044a10131598a8f393f585dbad67787d372984e634d147d248`
+- 状态摘要: `70d0a18150db559d5803df9f9fe2fccb9547c1ecc299fd30a10f250d44292ad9`
 
 ## D18
 
@@ -231,12 +262,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `81d6ebcb2aa76a7b47b8d767cbc17bd62d9e6414976ffb3ee844dd6c6817c225`
+- 状态摘要: `9a8f0189d69c0214d90442009b695eb6e3c695e01db3394c3d9fe93119a370f0`
 
 ## D19
 
@@ -245,12 +277,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `ba01962104a30bd7abca2a3621cc1993eb802a5cb6c8e02c8ac09acf632e8b40`
+- 状态摘要: `0eb180545a84fefd920dc49cdc44190d8276cd3ab76dd15d50fd6b6b00d527ad`
 
 ## D2
 
@@ -259,12 +292,88 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `a1ed576c461a829c586cf6aed5b30a9a3d1b1067ff9962068755730fdfe7d409`
+- 状态摘要: `91d3c00fd09569004101d8df9bd049392fd8cf8bd9ac0b282d68add71c66e072`
+
+## D20
+
+- 类型: `decision`
+- Statement: AI 通过高层命令 quine apply 写入，默认预览、提交时校验摘要一致；原始 append 仅用于导入与脚本；长文本走 stdin 或文件；支持批量操作文件。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `a23f0cc9204f7b3f6373b70f4b0ba07bdd288704a0ed6778d215cdd0b5444a9a`
+
+## D21
+
+- 类型: `decision`
+- Statement: 委托来源（delegated）只适用于决策，事实不能被委托；委托产生的决策带 delegated 标记，不强制复核；拿不准就再问人。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `fa83e71e36302b9adf0f3bf19a28751ae1e94f8e9b5cec54d8ff1ca5a72d0cb2`
+
+## D22
+
+- 类型: `decision`
+- Statement: 写入前的敏感信息检查默认开启，可配置为 on|warn|off。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `cf4f24d2941aab6cc3920540b84b004025bbafdcbb093fe03f75ae78809fad66`
+
+## D23
+
+- 类型: `decision`
+- Statement: 路线：先完成自举，再为 Antigravity、Claude Code、dsh、Codex 等平台做适配，最后在实际项目中结合不同 AI 模型与 IDE 环境测试。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `5bee00ac1315bd6f9cdb6f9c08a6724829cb21db470b36bd00a0a273e4c52c01`
+
+## D24
+
+- 类型: `decision`
+- Statement: T4 中先实现高层命令，再做适配器。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `dda7b70bf7fbd953c2dd907194a5485c6d89a05749a0ee7e66af5729fd59bb4f`
 
 ## D3
 
@@ -273,12 +382,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: D9(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `cb32b7819330ca2ec3320d3732b57921529128dec60a6d344b7d0d6ca51de4b0`
+- 状态摘要: `473d469bc6ab3c260a2fb9402c47a18cfa2e2a54326258bcc1a98a2b8c344586`
 
 ## D4
 
@@ -287,12 +397,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `19834588f80aa14e82f38061231878ac26dd0397223089fff415dc857a7e4e17`
+- 状态摘要: `682ca3a9e1c0158720ff9fee984fb0064a4755e583517405d6a80b11289ad66d`
 
 ## D5
 
@@ -301,12 +412,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: 3.10[rejected], 3.11[rejected], 3.12[chosen]
 - 所属选项: （无）
 - 依赖项: D9(in), F5(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `d98f1a662612e11a16176127c40b690021edabefafa85d0eae260790fbff10d2`
+- 状态摘要: `702bae21119c63cd1b3a76004d01e841cb4ec7f507f9c75669bc4760192533db`
 
 ## D6
 
@@ -315,12 +427,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `ac7619bf89fbf87a14678dc83567da039b3d54e26cfefbc1dedddfe02d3fa37f`
+- 状态摘要: `1a00acde23bcaba9b814dcbc0e6544757a86b2e78e03c3b05e034e1b5b2ab9ee`
 
 ## D7
 
@@ -329,12 +442,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `fbf4891165e2cbcc2204e3d3a1933f7a1ad2ba710b5ad0392464f42c2628dd45`
+- 状态摘要: `933d7e5e036b5adac2baabb76c0086f478dca53b9a334eccd5e5e0938709e38b`
 
 ## D8
 
@@ -343,12 +457,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `c4a5b14efc8dab3907cd3062042c9b137d6c1ad8eb1e1f105fe5e9b0a3671915`
+- 状态摘要: `60c64041d211901534b8d9406d60a4e056548c2f7e9efb593fda4203b4542ee9`
 
 ## D9
 
@@ -357,12 +472,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `607684611254b8003b21a7157de218aadd533feca431dc15086112125cadb80b`
+- 状态摘要: `28a8209e34b56073b5cbf10ffc7c3d0165a8a68b1f875da1afa11dc216e25832`
 
 ## F1
 
@@ -371,12 +487,28 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `a618d165c7332ff295a48437dd0911b110b132b507693b893584017c5899f4ec`
+- 状态摘要: `7a183157c9519f7cb7eee07c815d6966010d4c4c91536bf19ec6abf2536fd6ed`
+
+## F10
+
+- 类型: `fact`
+- Statement: 作者所说的 dsh 指 DeepSeek 公司开发的 Agent 桌面程序（其正式名称与官方文档在 T4 立项时尚未核实）。
+- 置信度: `supported`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
+- 状态摘要: `2525a56c67895658898fc6abe91cc15fcfa550800d35b7272a7791628de63f61`
 
 ## F2
 
@@ -385,12 +517,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `89d955cfa4afdcde703e5273e0a7df0bca91fad181b5eceff1e7172714ef9dc4`
+- 状态摘要: `77716b34c48f5e5a056db57d98ea06a20ad6cdc2ceda6f305c97d5757568fd35`
 
 ## F3
 
@@ -399,12 +532,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `50841db6d074c476aad519b54f48a502c557b4a73ca69cc2d0387da08fc92d6a`
+- 状态摘要: `2a1f3c7d24c175ed49e73f8f7af1f8fd92978862a89d09601db93c9b1d9feaeb`
 
 ## F4
 
@@ -413,12 +547,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `9f5eacaef34b04dbfa0505c2db7ca476e387769eb3ec563006ecf95c7377c140`
+- 状态摘要: `3e77130afb21841b8fc1cca74c7e466acee549a87b1153b8a1fcc7f6c9656d46`
 
 ## F5
 
@@ -427,12 +562,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 2, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 2}`
-- 状态摘要: `efdd7eca6d8003ab35ec569ed3525c334e600159501a2af534d6248c66318fdb`
+- 状态摘要: `ce6a291d99c07e459d657bf7c06657808e6329ade3b86078e31811a99fe1f3c6`
 
 ## F6
 
@@ -441,12 +577,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 7, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 7}`
-- 状态摘要: `932b53aca4a4c0c81df9a172b5bca491ce25ea7037b2929b8fc472474d42cf41`
+- 状态摘要: `d48fc47f7edbad3229ded93e0e4e19c51fce91221b4de7391d2f9cff864ff59e`
 
 ## F7
 
@@ -455,12 +592,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 2, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 2}`
-- 状态摘要: `ef04544ba3f47e3b068b8323540a872dd4d580218376f32ac7f7265e840fce6b`
+- 状态摘要: `ee19d3bc73446b499cd848a655e296e987c504332b0aad100cfc72d33fe7d0f3`
 
 ## F8
 
@@ -469,12 +607,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `a26e2cd0512fdd6a2fcf7f9d6701dc41b7ba556b4ec534c9092419381b23e2d0`
+- 状态摘要: `a4fff6b824642274ef52dca1e0af7b364bcf1cd7049065886f05d31dff100077`
 
 ## F9
 
@@ -483,12 +622,13 @@
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `0946a116a0783289abab14782125e44892efceb8ab7bdf57d8b942c53753a1b8`
+- 状态摘要: `0ff9ee1c7148f47f7c2a2e58f419bbd51f02ffe44fb9bbc529756f454beac9d2`
 
 ## G1
 
@@ -497,12 +637,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `92394ae319e83549d9603e328b04e55a32273e600f75f977672b7dc71013cf5d`
+- 状态摘要: `af92959dbdda3066acf980fbbee1536c18607f91f0c44cbe228764ec8ed8cc4e`
 
 ## G2
 
@@ -511,12 +652,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `3b1effcb8006ac330a0a1b818e879254f7940542e9eee92fe4fc2a4f9fb9bbf9`
+- 状态摘要: `25ea2a22a5f37846824b2ca8ccc052ea58f94263d2820bd59c3ad141f63d45d6`
 
 ## G3
 
@@ -525,12 +667,13 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `7391af28ce3600b4628b2a4a953cc61f3d3deee8c4b3b4e93f54c33ed8ef3432`
+- 状态摘要: `d62bbd88141d4a98592785a305e4921758a4ac5c955dbd38320431cd999949b4`
 
 ## G4
 
@@ -539,9 +682,25 @@
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
+- 已委托: `False`
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `e44a5385a71965d8ce97803b6cee2f997ad95603730248936d19f7c1d34da426`
+- 状态摘要: `668623cb22264316dd3c32f966826c74806a6f88015d9727d8fbd5d72c41d47f`
+
+## G5
+
+- 类型: `goal`
+- Statement: 在同等的人力、时间与 token 配额下，通过对比使用与不使用 Quine 的效果，证明 Quine 的价值；远期目标是形成论文。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `b9bbc09ad537b87828670b06e9950ed37214968f90f8010ffedc8f35d6e77e7b`

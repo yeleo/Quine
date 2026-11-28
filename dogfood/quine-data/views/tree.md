@@ -2,10 +2,10 @@
 
 ## 概览统计
 
-- 节点数: 39
-- 边数: 16
+- 节点数: 47
+- 边数: 20
 - 活跃冲突: 0
-- 待定/调查中边: 8
+- 待定/调查中边: 12
 
 ## 节点列表（按类型）
 
@@ -15,6 +15,7 @@
 - **G2** (`in`, conf=`null`): 任何 LLM 加 Quine,能与人从事实出发共同推演方案,并随环境变化持续迭代。
 - **G3** (`in`, conf=`null`): 完全开源,方法论优先。
 - **G4** (`in`, conf=`null`): 中文将逐步成为核心沟通语言,与英文同等重要。
+- **G5** (`in`, conf=`null`): 在同等的人力、时间与 token 配额下，通过对比使用与不使用 Quine 的效果，证明 Quine 的价值；远期目标是形成论文。
 
 ### decision
 
@@ -30,6 +31,11 @@
 - **D18** (`in`, conf=`null`): 人工闸门事件通过 actor/source 与 quote 唯一性校验防止无意越界；真正的防伪强制性依赖代码评审与分支保护。
 - **D19** (`in`, conf=`null`): 采用双语完整对话协议（docs/{en,zh}/dialogue-protocol.md）作为唯一真相源，仅提供薄适配层（AGENTS.md + SKILL.md）。
 - **D2** (`in`, conf=`null`): CLI 加 JSON 为唯一对外契约;先不做 MCP。
+- **D20** (`in`, conf=`null`): AI 通过高层命令 quine apply 写入，默认预览、提交时校验摘要一致；原始 append 仅用于导入与脚本；长文本走 stdin 或文件；支持批量操作文件。
+- **D21** (`in`, conf=`null`): 委托来源（delegated）只适用于决策，事实不能被委托；委托产生的决策带 delegated 标记，不强制复核；拿不准就再问人。
+- **D22** (`in`, conf=`null`): 写入前的敏感信息检查默认开启，可配置为 on|warn|off。
+- **D23** (`in`, conf=`null`): 路线：先完成自举，再为 Antigravity、Claude Code、dsh、Codex 等平台做适配，最后在实际项目中结合不同 AI 模型与 IDE 环境测试。
+- **D24** (`in`, conf=`null`): T4 中先实现高层命令，再做适配器。
 - **D3** (`in`, conf=`null`): 核心仅用 Python 标准库,可选扩展隔离。
 - **D4** (`in`, conf=`null`): 许可证 Apache-2.0,贡献流程用 DCO。
 - **D5** (`in`, conf=`null`): 最低 Python 版本为 3.12。
@@ -41,6 +47,7 @@
 ### fact
 
 - **F1** (`in`, conf=`supported`): AI 的算力和耐心近似不受限,但单次推理上下文有限,需要索引分片保证全量检查不遗漏。
+- **F10** (`in`, conf=`supported`): 作者所说的 dsh 指 DeepSeek 公司开发的 Agent 桌面程序（其正式名称与官方文档在 T4 立项时尚未核实）。
 - **F2** (`in`, conf=`supported`): 某台目标环境的 Python 版本输出为 3.10.22
 - **F3** (`in`, conf=`supported`): PyYAML(YAML 1.1)会把未加引号的 yes/no 解析为布尔值。
 - **F4** (`in`, conf=`supported`): Windows 下 python3 可能解析到 .bat 垫片。
@@ -59,6 +66,7 @@
 - **C5** (`out`, conf=`refuted`): 100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。
 - **C6** (`in`, conf=`supported`): 猜想:PyPI 上 quine-belief 尚未被占用。
 - **C7** (`in`, conf=`conjecture`): 只维护完整对话协议（docs/{en,zh}/dialogue-protocol.md）与薄适配层（AGENTS.md + SKILL.md）已足以跨模型稳定遵守 13 条对话规则。
+- **C8** (`in`, conf=`conjecture`): 在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。
 
 ## 已确认依赖关系
 
@@ -72,6 +80,7 @@
 
 ## 全部关系边
 
+- `C8` -[depends, `proposed`]-> `G5`
 - `D1` -[depends, `confirmed`]-> `F3`
 - `D13` -[depends, `confirmed`]-> `C6`
 - `D13` -[depends, `confirmed`]-> `F7`
@@ -84,6 +93,9 @@
 - `D18` -[depends, `proposed`]-> `G1`
 - `D19` -[depends, `proposed`]-> `G2`
 - `D19` -[depends, `proposed`]-> `G4`
+- `D20` -[depends, `proposed`]-> `G1`
+- `D21` -[depends, `proposed`]-> `G1`
+- `D24` -[depends, `proposed`]-> `D23`
 - `D3` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `F5`

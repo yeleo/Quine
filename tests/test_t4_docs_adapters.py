@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
 import sys
@@ -113,3 +114,25 @@ class TestT4DocsAndExamples(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(pass_again.returncode, 0, msg=pass_again.stdout + pass_again.stderr)
+
+    def test_tree_from_and_root_semantic_separation(self) -> None:
+        # Global/subcommand --root always points to project directory; --from names the starting node ID
+        code, out, err = run_cli(
+            ["--root", str(REPO_ROOT / "dogfood"), "--json", "tree", "--from", "D15", "--direction", "up"]
+        )
+        self.assertEqual(code, 0, msg=f"{out} {err}")
+        payload = json.loads(out)
+        self.assertEqual(payload["root"]["id"], "D15")
+
+        # Subcommand-position --root also refers to project directory alongside --from
+        code2, out2, err2 = run_cli(
+            ["tree", "--root", str(REPO_ROOT / "dogfood"), "--json", "--from", "D5", "--direction", "down"]
+        )
+        self.assertEqual(code2, 0, msg=f"{out2} {err2}")
+        self.assertEqual(json.loads(out2)["root"]["id"], "D5")
+
+        # Passing non-existent directory to --root fails cleanly with ROOT_MISSING / NOT_INITIALIZED, not node lookup
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_root = Path(tmp) / "D15"
+            c_bad, out_bad, _ = run_cli(["--json", "tree", "--root", str(bad_root), "--from", "D15", "--direction", "up"])
+            self.assertEqual(c_bad, 2, msg=out_bad)

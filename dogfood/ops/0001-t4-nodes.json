@@ -1,0 +1,143 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "在同等的人力、时间与 token 配额下，通过对比使用与不使用 Quine 的效果，证明 Quine 的价值；远期目标是形成论文。",
+      "note": "远期目标补充（human_utterance）：最终如果效果确实不错 最好发表一篇paper",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "我们其实需要证明的是对于同一个复杂项目 同一个人所花费的精力或者说时间加上同一个ai和token配额 使用quine与不使用quine的效果对比来证明quine的优越性"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。",
+      "falsifier": "跨至少 5 个任务、至少 2 个模型，指标上与强基线无显著差异。",
+      "source": {
+        "kind": "derivation",
+        "ref": "T4 task book approved by author (2026-11-25)"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "AI 通过高层命令 quine apply 写入，默认预览、提交时校验摘要一致；原始 append 仅用于导入与脚本；长文本走 stdin 或文件；支持批量操作文件。",
+      "selection": "single",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "A+"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "委托来源（delegated）只适用于决策，事实不能被委托；委托产生的决策带 delegated 标记，不强制复核；拿不准就再问人。",
+      "selection": "single",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "这种委托一定是决策 而我们的架构决策不是一等公民 随时发现问题 随时修改就行 拿不准就再问人类"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "写入前的敏感信息检查默认开启，可配置为 on|warn|off。",
+      "selection": "single",
+      "source": {
+        "kind": "derivation",
+        "ref": "T4 task book approved by author (2026-11-25)"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "路线：先完成自举，再为 Antigravity、Claude Code、dsh、Codex 等平台做适配，最后在实际项目中结合不同 AI 模型与 IDE 环境测试。",
+      "selection": "single",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "先完成自举 然后为适配器添加【反重力IDE】、【claude code】、【dsh】、【codex】等等平台的插件适配 再讨论在实际项目中去结合不同的AI模型、IDE环境做测试"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "T4 中先实现高层命令，再做适配器。",
+      "selection": "single",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "A",
+        "ref": "对“高层命令和适配器哪个先做”的回答"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "fact",
+      "statement": "作者所说的 dsh 指 DeepSeek 公司开发的 Agent 桌面程序（其正式名称与官方文档在 T4 立项时尚未核实）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "DeepSeek 公司开发的Agent 桌面程序"
+      }
+    },
+    {
+      "op": "add_evidence",
+      "node": "F10",
+      "kind": "testimony",
+      "method": "author statement",
+      "result": "supports",
+      "observed_at": "2026-11-28T00:00:00Z",
+      "reproducible": false,
+      "note": "Author oral testimony on T4 planning: \"DeepSeek 公司开发的Agent 桌面程序\"",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "DeepSeek 公司开发的Agent 桌面程序"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D20",
+      "dst": "G1",
+      "type": "depends",
+      "rationale": "高层写入命令服务于工具核心可用性目标 G1（proposed，待人确认）",
+      "source": {
+        "kind": "derivation",
+        "ref": "T4 task book approved by author (2026-11-25)"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D21",
+      "dst": "G1",
+      "type": "depends",
+      "rationale": "委托来源规则属于协议与 CLI 协同治理设计 G1（proposed，待人确认）",
+      "source": {
+        "kind": "derivation",
+        "ref": "T4 task book approved by author (2026-11-25)"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D24",
+      "dst": "D23",
+      "type": "depends",
+      "rationale": "实施优先级 D24 细化总体路线 D23（proposed，待人确认）",
+      "source": {
+        "kind": "derivation",
+        "ref": "T4 task book approved by author (2026-11-25)"
+      }
+    },
+    {
+      "op": "link",
+      "src": "C8",
+      "dst": "G5",
+      "type": "depends",
+      "rationale": "评估猜想 C8 直接验证实证研究目标 G5（proposed，待人确认）",
+      "source": {
+        "kind": "derivation",
+        "ref": "T4 task book approved by author (2026-11-25)"
+      }
+    }
+  ]
+}

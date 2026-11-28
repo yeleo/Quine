@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] - 2026-11-28
+
+### Added
+- High-level batch command `quine apply` (`quine-ops/1`) supporting 16 operations (`add_node`, `revise_node`, `promote`, `deprecate_node`, `add_evidence`, `retract_evidence`, `raise_defeater`, `resolve_defeater`, `record_search`, `link`, `resolve_edge`, `link_under`, `resolve_under`, `define_option`, `set_option_state`, `reaffirm`), preview-by-default canonical SHA-256 `digest` confirmation (`--commit --expect-digest`), atomic sequential in-memory validation with 1-based error reporting, `+1ms` batch timestamp increments under file locking with `fsync`, actor resolution (`CLI > QUINE_ACTOR_* > default unspecified`), and clean Windows UTF-8 `stdin` preservation.
+- Auxiliary CLI commands `quine ops-schema`, `quine ops-example [op]`, and `quine next-id <kind>`.
+- Backward-compatible `source.kind="delegated"` (`schema_v = 2`) restricted strictly to decision targets (`quote` + `rationale` required), derived `delegated` node state shown across `show`/`card`/`tree`/`why` and `card` `status_digest`, `quine tree --delegated`, and clearing via `human_utterance` `node.reaffirmed`.
+- Ambiguous confirmation filter rejecting non-committal phrases (`AMBIGUOUS_CONFIRMATION_PHRASES`) on both `apply` and `append` while allowing explicit concise confirmations (`好`, `确认`, `ok`, `A`).
+- `quine-data/config.json` (created by `quine init` with `{"redaction": "on"}`, unknown keys rejected) and conservative pre-write sensitive-pattern scanning (`on | warn | off`, `--allow-sensitive` override -> `source.redaction_override`, `quine check` aggregated `WARN [SENSITIVE_PATTERN]` without echoing matched secrets).
+- Dialogue Protocol Rules 14–16, five runnable annotated examples (`docs/examples/01..05-*.json`, `docs/{en,zh}/dialogue-examples.md`), single-source adapter templates (`adapters/src/`, `adapters/build.py`), and multi-platform adapters + verification reports (`antigravity`, `claude-code`, `codex`, `deepseek-agent-desktop`).
+- `tools/rebuild_dogfood.py` using `seed/build_seed.py` + `dogfood/ops/0001-t4-nodes.json` via `quine apply --commit`, evaluation methodology plan (`docs/{en,zh}/evaluation-plan.md`), and verified literature survey (`docs/{en,zh}/literature.md`).
+
+### Changed
+- Bumped package version to `0.3.0` (`pyproject.toml`, `quine_belief/__init__.py`) and SQLite projection schema cache version (`PROJECTION_SCHEMA_VERSION = "4"`).
+- Fixed T3 review findings: replaced `quine tree --root <ID>` with `--from <ID>` (global `--root` strictly means project directory); corrected `D5` options and `D15->under->D5[3.12]` sources to `conversation_summary` (`ref="T2/T3 task book relayed by author, 2026-11-25"`); moved Antigravity `SKILL.md` format notes into `docs/{en,zh}/adapters.md`; kept `D16`–`D19` `proposed` edges untouched.
+- Rewrote `adapters/AGENTS.md` (`<= 12` lines bilingual, scoped to `quine-data/`) and regenerated `SKILL.md` files to use `quine apply` instead of teaching raw JSONL event formats.
+
 ## [0.2.0-T3] - 2026-11-25
 
 ### Added
