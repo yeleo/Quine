@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -43,3 +46,70 @@ class TestT4DocsAndExamples(unittest.TestCase):
                         self.assertEqual(c_prev, 0, msg=err_prev)
                         block = out_prev.rstrip("\n")
                         self.assertIn(f"```text\n{block}\n```", doc_text)
+
+    def test_adapters_build_byte_parity_and_dirty_template_failure(self) -> None:
+        build_script = REPO_ROOT / "adapters" / "build.py"
+        self.assertTrue(build_script.is_file())
+
+        # 1. Regenerating into committed tree must match byte-for-byte
+        ok_proc = subprocess.run(
+            [sys.executable, str(build_script), "--check"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stdout + ok_proc.stderr)
+
+        # 2. Verify all 4 platforms + STATUS.md present, no mcp_config.json anywhere, no CRLF, AGENTS.md <= 12 lines
+        adapters_dir = REPO_ROOT / "adapters"
+        for platform in ("antigravity", "claude-code", "codex", "deepseek-agent-desktop"):
+            status_file = adapters_dir / platform / "STATUS.md"
+            self.assertTrue(status_file.is_file(), msg=f"Missing {status_file}")
+        for f in adapters_dir.rglob("*"):
+            if f.is_file():
+                self.assertNotEqual(f.name, "mcp_config.json")
+                self.assertNotIn(b"\r\n", f.read_bytes(), msg=f"CRLF found in {f}")
+
+        agents_lines = (adapters_dir / "AGENTS.md").read_text(encoding="utf-8").splitlines()
+        self.assertLessEqual(len(agents_lines), 12)
+        self.assertIn("quine-data/", agents_lines[0])
+
+        # 3. Modifying a template in adapters/src/ without regenerating must fail --check
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            shutil.copytree(adapters_dir, tmp_root / "adapters")
+            tpl = tmp_root / "adapters" / "src" / "skill_body.md"
+            tpl.write_text(tpl.read_text(encoding="utf-8") + "\n<!-- unbuilt edit -->\n", encoding="utf-8", newline="\n")
+
+            fail_proc = subprocess.run(
+                [sys.executable, str(tmp_root / "adapters" / "build.py"), "--check"],
+                cwd=str(tmp_root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertNotEqual(fail_proc.returncode, 0, msg=fail_proc.stdout + fail_proc.stderr)
+            self.assertIn("OUT_OF_SYNC", fail_proc.stderr)
+
+            # Rebuilding resolves mismatch
+            regen_proc = subprocess.run(
+                [sys.executable, str(tmp_root / "adapters" / "build.py")],
+                cwd=str(tmp_root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertEqual(regen_proc.returncode, 0, msg=regen_proc.stdout + regen_proc.stderr)
+            pass_again = subprocess.run(
+                [sys.executable, str(tmp_root / "adapters" / "build.py"), "--check"],
+                cwd=str(tmp_root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertEqual(pass_again.returncode, 0, msg=pass_again.stdout + pass_again.stderr)

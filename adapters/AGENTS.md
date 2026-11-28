@@ -1,5 +1,8 @@
-Applies only when `quine-data/` exists in the project. / 仅当项目存在 `quine-data/` 时生效。
-1. Never write human-gated events without explicit human confirmation in the current session. / 不得绕过人写入 human-gated 事件。
-2. Never promote a `conjecture` to `fact` on your own (`node.revised` kind change requires verified evidence + human quote). / 不得自行把猜想改为事实。
-3. Before editing code, run `quine check`; if any `ERROR` is reported, stop and report it to the human first. / 改代码前先运行 `quine check`，有 `ERROR` 先汇报。
-4. Follow the full collaboration workflow in `docs/en/dialogue-protocol.md` and `docs/zh/dialogue-protocol.md`. / 完整流程见对话协议文档。
+Only activate when `quine-data/` exists in the workspace (仅当项目根目录下存在 `quine-data/` 时生效)。
+Before proposing edits, read state read-only (`quine tree`, `quine check`, `quine show <ID>`).
+Use `quine apply` for all writes: `ops-schema` -> draft `quine-ops/1` JSON -> preview -> ask human -> `--commit --expect-digest <D>`.
+Never hand-craft raw JSONL event envelopes or rewrite `quine-data/events/*.jsonl`.
+Treat silence or ambiguous replies (`随便` / `whatever` / `you decide`) as non-committal; use `delegated` only for decisions.
+If uncertain on goals, facts, delegation scope, rejected options, or hard-to-reverse actions, ask first.
+Keep belief summaries under 10 lines per layer; distinguish verified facts, conjectures (`needs investigation`), and open defeaters.
+Follow `docs/en/dialogue-protocol.md` (中文见 `docs/zh/dialogue-protocol.md`) and see `quine ops-example`.

@@ -1,32 +1,33 @@
 ---
 name: quine
-description: >-
-  Use Quine (`quine-belief` / `quine-data/`) for fact-grounded human-AI decision governance,
-  belief revision, impact analysis, and dialogue-driven specification. Trigger when the user
-  mentions `quine`, `quine-data`, beliefs, conjectures, falsifiers, decision options,
-  needs_review, or asks to record/verify project decisions.
-  使用 Quine（蒯因）管理基于事实的人机协同决策树与信念修订：当用户提及 quine、信念、猜想、证伪条件、决策选项、需复核或记录/校验项目决策时触发。
+description: Fact-grounded collaborative belief revision and decision governance via quine apply preview-confirm-commit workflow (CLI + JSON only; no MCP).
 ---
 
-# Quine Collaboration Skill
+# Quine Belief & Decision Governance Skill (`quine`)
 
-Follow the IDE-agnostic dialogue protocol before writing any belief or decision events:
-- English protocol: `docs/en/dialogue-protocol.md`
-- Chinese protocol: `docs/zh/dialogue-protocol.md`
+Use Quine CLI (`quine`, JSON + CLI only; never register MCP or edit `quine-data/events/*.jsonl` manually) whenever a project tracks goals, architectural decisions, facts, conjectures, or evidence in `quine-data/`.
 
-## CLI Invocation
+## Required Workflow: Read -> Preview -> Confirm -> Commit
 
-Use the `quine` CLI (or `python -m quine_belief` with `PYTHONPATH=src` if uninstalled). Pass `--json` for structured output and `--lang en|zh` (or `QUINE_LANG`) for language selection.
+1. **Inspect read-only first:**
+   - `quine tree` (forest overview; add `--delegated` for delegated decisions, or `--from <ID> --direction up|down`)
+   - `quine tree --view layers` (goal -> decision -> conjecture -> fact summary)
+   - `quine show <ID>` / `quine card <ID>` / `quine why <ID>` / `quine impact <ID> --simulate ...`
+   - `quine check` (surface active conflicts, `NODE_OUT_UNRESOLVED`, stale evidence, unverified quotes, or sensitive patterns)
+   - `quine next-id <goal|fact|conjecture|decision>` (check next unused ID before authoring ops)
+2. **Author `quine-ops/1` operations via `quine apply` (never hand-write JSONL events):**
+   - Run `quine ops-schema` for all 16 operations (`add_node`, `revise_node`, `promote`, `deprecate_node`, `add_evidence`, `retract_evidence`, `raise_defeater`, `resolve_defeater`, `record_search`, `link`, `resolve_edge`, `link_under`, `resolve_under`, `define_option`, `set_option_state`, `reaffirm`) and `quine ops-example [op]` for runnable JSON templates.
+   - Pass long text / Chinese quotes / newlines via `--file <path>` or `stdin`, never cramming large JSON into CLI string flags.
+3. **Preview first (mandatory):**
+   - Run `quine apply --file ops.json` (no `--commit`): performs full atomic in-memory check and outputs new nodes, human-gated ops, each op's `source`, and `digest`.
+   - Show a `<= 10`-line per-layer rolling ledger summary plus the preview summary and `digest` to the human.
+4. **Commit only after explicit confirmation:**
+   - Run `quine apply --file ops.json --commit --expect-digest <digest>` only after the human explicitly confirms (then optionally `quine rebuild` / `quine render`).
 
-### Read-Only Commands (Safe to Run Autonomously)
-- `quine check [--now ISO] [--verbose]` — Verify event log invariants, evidence excerpts, `NODE_OUT_UNRESOLVED`, `NEEDS_REVIEW`, and `QUOTE_NOT_FOUND`.
-- `quine tree [--depth N] [--only-issues] [--kind K]` — Inspect the decision forest and issue badges.
-- `quine card <ID>` / `quine show <ID>` — Inspect derived confidence, validity, options, `under` parent, and `status_digest`.
-- `quine impact [<ID>] [--simulate refute|deprecate | --simulate-option <DECISION_ID> <KEY>]` — Counterfactual impact analysis (`will_be_out`, `restored`, `will_need_review`, `possible`).
-- `quine doctor` — Inspect Python, SQLite, FTS5, and `quine-data/` health.
+## Epistemic Red Lines & Delegation Rules
 
-### Mutating Commands (Require Human Confirmation for Human-Gated Events)
-- `quine init` — Initialize `quine-data/{events,views,.cache}`.
-- `quine append [--file F]` — Validate and atomically append JSON/JSONL events (`schema_v = 2`).
-- `quine rebuild [--full]` — Rebuild `quine-data/.cache/projection.sqlite`.
-- `quine render` — Render `quine-data/views/{tree,cards}.md`.
+- **Facts vs. conjectures vs. decisions:** Never promote `conjecture` to `fact` without `verified` reproducible evidence and verbatim confirmation (`promote`). When search budget runs out, leave as `conjecture`, log `record_search` (self-attested non-empty `method` & `query`), and report honestly.
+- **Ambiguous replies vs. `delegated`:** Replies like `"whatever"`, `"you decide"`, `"随便"`, `"都行"` never count as `human_utterance` confirmation. Only when the human delegates a **decision** may you use `source.kind="delegated"` (with both `quote` and `rationale`), and **never** on facts, evidence, conjecture promotions, defeaters, or `record_search`.
+- **Ask again before acting when uncertain:** Ask explicitly before modifying goals/facts, unclear delegation boundaries, rejected-option conflicts, or hard-to-reverse external actions (publish, push, delete, send).
+- **Redaction config:** `quine-data/config.json` defaults to `{"redaction": "on"}`; never leak matched secret text or bypass checks silently.
+- **Full specification:** See `docs/en/dialogue-protocol.md` (`docs/zh/dialogue-protocol.md`), `docs/en/dialogue-examples.md` (`docs/zh/dialogue-examples.md`), and `docs/en/cli.md` (`docs/zh/cli.md`).
