@@ -12,12 +12,18 @@ from typing import Any, Iterator
 
 from quine_belief.core.errors import BusinessError, UsageError
 from quine_belief.core.events import iter_events_sorted, serialize_event
-from quine_belief.core.models import CONFIG_ALLOWED_KEYS, REDACTION_MODES, GraphState, ReplayIssue
+from quine_belief.core.models import (
+    CONFIG_ALLOWED_KEYS,
+    REDACTION_MODES,
+    TELEMETRY_MODES,
+    GraphState,
+    ReplayIssue,
+)
 
 DATA_DIR_NAME = "quine-data"
-GITIGNORE_CONTENT = ".cache/\n"
+GITIGNORE_CONTENT = ".cache/\ntelemetry/\n"
 CONFIG_FILENAME = "config.json"
-DEFAULT_CONFIG: dict[str, str] = {"redaction": "on"}
+DEFAULT_CONFIG: dict[str, str] = {"redaction": "on", "telemetry": "on"}
 _ACTIVE_LOCKS: set[str] = set()
 _ACTIVE_LOCKS_GUARD = threading.Lock()
 
@@ -103,7 +109,15 @@ def load_config(data_dir: Path) -> dict[str, Any]:
             field="redaction",
             detail="must be 'on', 'warn', or 'off'",
         )
-    return {"redaction": redaction}
+    telemetry = obj.get("telemetry", DEFAULT_CONFIG["telemetry"])
+    if not isinstance(telemetry, str) or telemetry not in TELEMETRY_MODES:
+        raise BusinessError(
+            "VALIDATION_ERROR",
+            "err.config_field",
+            field="telemetry",
+            detail="must be 'on' or 'off'",
+        )
+    return {"redaction": redaction, "telemetry": telemetry}
 
 
 def load_graph_state_from_log(

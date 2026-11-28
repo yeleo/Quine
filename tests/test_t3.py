@@ -298,14 +298,14 @@ class TestT3DogfoodAndViews(unittest.TestCase):
             self.assertTrue(f0_second["see_above"])
             self.assertEqual(f0_second["children"], [])
 
-            # 3. Layers view: goal -> decision -> conjecture -> fact
+            # 3. Layers view: goal -> decision -> question -> conjecture -> fact
             c_lay, out_lay, _ = run_cli(["--root", str(root), "--json", "tree", "--view", "layers"])
             self.assertEqual(c_lay, 0)
             jl = json.loads(out_lay)
             self.assertEqual(jl["schema_version"], "2.0")
             self.assertEqual(jl["view"], "layers")
-            self.assertEqual(jl["layer_order"], ["goal", "decision", "conjecture", "fact"])
-            self.assertEqual([layer["kind"] for layer in jl["layers"]], ["goal", "decision", "conjecture", "fact"])
+            self.assertEqual(jl["layer_order"], ["goal", "decision", "question", "conjecture", "fact"])
+            self.assertEqual([layer["kind"] for layer in jl["layers"]], ["goal", "decision", "question", "conjecture", "fact"])
             by_kind = {layer["kind"]: layer["nodes"] for layer in jl["layers"]}
             self.assertEqual(by_kind["goal"][0]["dependencies"], ["D1"])
             self.assertEqual(by_kind["decision"][0]["dependencies"], ["F1", "F2"])

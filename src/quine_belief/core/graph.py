@@ -42,6 +42,9 @@ def _ev_dict(ev: EvidenceState) -> dict[str, object]:
         "uri": ev.uri,
         "note": ev.note,
         "file_sha256": ev.file_sha256,
+        "basis": ev.basis,
+        "certainty": ev.certainty,
+        "told_by": ev.told_by,
         "retracted": ev.retracted,
         "retract_reason": ev.retract_reason,
         "scope_conflict": ev.scope_conflict,
@@ -79,10 +82,15 @@ def _card_from_state(state: GraphState, node_id: str) -> dict[str, Any]:
         "kind": node.kind,
         "statement": node.statement,
         "scope": node.scope,
+        "scope_universal": node.scope_universal,
+        "question_status": node.question_status,
+        "answer_node": node.answer_node,
         "confidence": node.confidence,
         "validity": node.validity,
         "needs_review": node.needs_review,
         "delegated": node.delegated,
+        "hearsay_only": node.hearsay_only,
+        "blocked_by_open_question": list(node.blocked_by_open_question),
         "options": opts_list,
         "under": under_info,
         "depends": deps,
@@ -107,10 +115,15 @@ def get_card(project_root: Path, node_id: str) -> dict[str, Any]:
                 "kind": row["kind"],
                 "statement": row["statement"],
                 "scope": json.loads(row["scope_json"]),
+                "scope_universal": bool(row["scope_universal"]),
+                "question_status": row["question_status"],
+                "answer_node": row["answer_node"],
                 "confidence": row["confidence"],
                 "validity": row["validity"],
                 "needs_review": bool(row["needs_review"]),
                 "delegated": bool(row["delegated"]),
+                "hearsay_only": bool(row["hearsay_only"]),
+                "blocked_by_open_question": json.loads(row["blocked_by_open_question_json"]),
                 "options": json.loads(row["options_json"]),
                 "under": json.loads(under_raw) if under_raw else None,
                 "depends": json.loads(row["depends_json"]),
@@ -177,9 +190,14 @@ def show_node(
                 "kind": n_row["kind"],
                 "statement": n_row["statement"],
                 "scope": json.loads(n_row["scope_json"]),
+                "scope_universal": bool(n_row["scope_universal"]),
                 "review_after": n_row["review_after"],
                 "review_due": _is_review_due(n_row["review_after"], now_iso),
                 "falsifier": n_row["falsifier"],
+                "why_it_matters": n_row["why_it_matters"],
+                "question_status": n_row["question_status"],
+                "answer_node": n_row["answer_node"],
+                "question_note": n_row["question_note"],
                 "tags": json.loads(n_row["tags_json"]),
                 "note": n_row["note"],
                 "selection": n_row["selection"],
@@ -191,6 +209,8 @@ def show_node(
                 "conflict": bool(n_row["conflict"]),
                 "conflicts_with": json.loads(n_row["conflicts_with_json"]),
                 "has_accepted_defeater": bool(n_row["has_accepted_defeater"]),
+                "hearsay_only": bool(n_row["hearsay_only"]),
+                "blocked_by_open_question": json.loads(n_row["blocked_by_open_question_json"]),
                 "state_ts": n_row["state_ts"],
                 "ack_ts": n_row["ack_ts"],
                 "needs_review": bool(n_row["needs_review"]),
@@ -230,6 +250,9 @@ def show_node(
                         "uri": r["uri"],
                         "note": r["note"],
                         "file_sha256": r["file_sha256"],
+                        "basis": r["basis"],
+                        "certainty": r["certainty"],
+                        "told_by": r["told_by"],
                         "retracted": bool(r["retracted"]),
                         "retract_reason": r["retract_reason"],
                         "scope_conflict": bool(r["scope_conflict"]),
@@ -308,9 +331,14 @@ def show_node(
         "kind": node.kind,
         "statement": node.statement,
         "scope": node.scope,
+        "scope_universal": node.scope_universal,
         "review_after": node.review_after,
         "review_due": _is_review_due(node.review_after, now_iso),
         "falsifier": node.falsifier,
+        "why_it_matters": node.why_it_matters,
+        "question_status": node.question_status,
+        "answer_node": node.answer_node,
+        "question_note": node.question_note,
         "tags": node.tags,
         "note": node.note,
         "selection": node.selection,
@@ -322,6 +350,8 @@ def show_node(
         "conflict": node.conflict,
         "conflicts_with": node.conflicts_with,
         "has_accepted_defeater": node.has_accepted_defeater,
+        "hearsay_only": node.hearsay_only,
+        "blocked_by_open_question": list(node.blocked_by_open_question),
         "state_ts": node.state_ts,
         "ack_ts": node.ack_ts,
         "needs_review": node.needs_review,
@@ -856,6 +886,11 @@ def _badges_for_node(node: Any, now_iso: str | None) -> list[str]:
         badges.append("review_due")
     if not node.deprecated and node.confidence != "refuted" and node.validity == "out":
         badges.append("out-unresolved")
+    if getattr(node, "hearsay_only", False):
+        badges.append("hearsay_only")
+    blocked = getattr(node, "blocked_by_open_question", ())
+    if blocked:
+        badges.append(f"blocked_by_open_question({','.join(blocked)})")
     return badges
 
 
@@ -1142,6 +1177,10 @@ def why_node(
             "validity": node.validity,
             "deprecated": node.deprecated,
             "delegated": node.delegated,
+            "question_status": node.question_status,
+            "answer_node": node.answer_node,
+            "hearsay_only": node.hearsay_only,
+            "blocked_by_open_question": list(node.blocked_by_open_question),
             "badges": list(badges_map[nid]),
             "is_out": node.validity == "out",
             "out_marker": _out_marker(nid, via_edge),
@@ -1167,6 +1206,10 @@ def why_node(
         "validity": target.validity,
         "deprecated": target.deprecated,
         "delegated": target.delegated,
+        "question_status": target.question_status,
+        "answer_node": target.answer_node,
+        "hearsay_only": target.hearsay_only,
+        "blocked_by_open_question": list(target.blocked_by_open_question),
         "badges": list(badges_map[target.id]),
         "node_count": len(shown_nodes),
         "max_depth": max_depth,
@@ -1247,6 +1290,10 @@ def get_tree_directed(
             "validity": node.validity,
             "deprecated": node.deprecated,
             "delegated": node.delegated,
+            "question_status": node.question_status,
+            "answer_node": node.answer_node,
+            "hearsay_only": node.hearsay_only,
+            "blocked_by_open_question": list(node.blocked_by_open_question),
             "badges": list(badges_map[nid]),
             "edge": via_edge,
             "see_above": see_above,
@@ -1275,14 +1322,14 @@ def get_tree_layers(
     delegated_only: bool = False,
     now_iso: str | None = None,
 ) -> dict[str, Any]:
-    """Build layered overview grouped by goal -> decision -> conjecture -> fact (read-only)."""
+    """Build layered overview grouped by goal -> decision -> question -> conjecture -> fact (read-only)."""
     state = _load_readonly_graph_state(project_root)
     effective_now = now_iso if now_iso is not None else format_utc_iso_ms(utc_now_ms())
     badges_map: dict[str, list[str]] = {
         nid: _badges_for_node(node, effective_now) for nid, node in state.nodes.items()
     }
 
-    layer_order = ("goal", "decision", "conjecture", "fact")
+    layer_order = ("goal", "decision", "question", "conjecture", "fact")
     layers: list[dict[str, Any]] = []
     total_nodes = 0
 
@@ -1313,6 +1360,10 @@ def get_tree_layers(
                         "validity": node.validity,
                         "deprecated": node.deprecated,
                         "delegated": node.delegated,
+                        "question_status": node.question_status,
+                        "answer_node": node.answer_node,
+                        "hearsay_only": node.hearsay_only,
+                        "blocked_by_open_question": list(node.blocked_by_open_question),
                         "badges": list(badges),
                         "statement": node.statement,
                         "statement_preview": _statement_preview(node.statement),
@@ -1481,6 +1532,10 @@ def get_tree(
             "validity": node.validity,
             "deprecated": node.deprecated,
             "delegated": node.delegated,
+            "question_status": node.question_status,
+            "answer_node": node.answer_node,
+            "hearsay_only": node.hearsay_only,
+            "blocked_by_open_question": list(node.blocked_by_open_question),
             "badges": badges_map[nid],
             "depends": deps,
             "under": under_info,
@@ -1498,4 +1553,48 @@ def get_tree(
         "node_count": len(shown_nodes),
         "root_count": len(forest),
         "roots": forest,
+    }
+
+
+def list_questions(project_root: Path, *, open_only: bool = False) -> dict[str, Any]:
+    """List question nodes, their derived status, and blocked decision IDs (read-only)."""
+    state = _load_readonly_graph_state(project_root)
+    questions: list[dict[str, Any]] = []
+    for nid in sorted(state.nodes):
+        node = state.nodes[nid]
+        if node.kind != "question":
+            continue
+        if open_only and node.question_status != "open":
+            continue
+        dep_decisions = sorted(
+            src
+            for src in state.confirmed_depends_rev.get(nid, ())
+            if (sn := state.nodes.get(src)) is not None and sn.kind == "decision"
+        )
+        dep_nodes = sorted(
+            src for src in state.confirmed_depends_rev.get(nid, ()) if src in state.nodes
+        )
+        is_open = node.question_status == "open" and not node.deprecated
+        questions.append(
+            {
+                "id": node.id,
+                "statement": node.statement,
+                "status": node.question_status,
+                "why_it_matters": node.why_it_matters,
+                "answer_node": node.answer_node,
+                "question_note": node.question_note,
+                "deprecated": node.deprecated,
+                "validity": node.validity,
+                "blocked_decisions": dep_decisions if is_open else [],
+                "blocked_nodes": dep_nodes if is_open else [],
+                "dependent_decisions": dep_decisions,
+                "created_at": node.created_at,
+                "updated_at": node.updated_at,
+            }
+        )
+    return {
+        "read_only": True,
+        "open_only": open_only,
+        "count": len(questions),
+        "questions": questions,
     }

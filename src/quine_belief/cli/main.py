@@ -28,10 +28,12 @@ from quine_belief.core.graph import (
     get_tree,
     get_tree_directed,
     get_tree_layers,
+    list_questions,
     show_node,
     why_node,
 )
 from quine_belief.core.apply import (
+    OP_SPECS,
     apply_operations,
     get_ops_example,
     get_ops_schema,
@@ -48,6 +50,7 @@ from quine_belief.core.store import (
     load_graph_state_from_log,
     require_initialized_data_dir,
 )
+from quine_belief.core.telemetry import compute_stats, record_apply_telemetry
 from quine_belief.core.validate import prepare_and_validate_append_batch
 from quine_belief.i18n import resolve_lang, t
 
@@ -118,8 +121,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_next_id = sub.add_parser("next-id", parents=[common], help="Return next unused node ID for a kind")
     p_next_id.add_argument(
         "kind",
-        choices=("goal", "fact", "conjecture", "decision"),
-        help="Node kind prefix (G, F, C, D)",
+        choices=("goal", "fact", "conjecture", "decision", "question"),
+        help="Node kind prefix (G, F, C, D, Q)",
     )
 
     p_rebuild = sub.add_parser("rebuild", parents=[common], help="Rebuild SQLite projection")
@@ -170,18 +173,23 @@ def _build_parser() -> argparse.ArgumentParser:
         "--view",
         choices=("forest", "layers"),
         default="forest",
-        help="Tree view mode: forest (default) or layers (goal -> decision -> conjecture -> fact)",
+        help="Tree view mode: forest (default) or layers (goal -> decision -> question -> conjecture -> fact)",
     )
     p_tree.add_argument("--depth", type=int, default=None, help="Maximum depth to display (0 = roots only)")
     p_tree.add_argument("--only-issues", action="store_true", help="Show only nodes with issue badges and their ancestors")
     p_tree.add_argument("--delegated", action="store_true", help="Show only delegated decision nodes")
     p_tree.add_argument(
         "--kind",
-        choices=("conjecture", "fact", "goal", "decision"),
+        choices=("conjecture", "fact", "goal", "decision", "question"),
         default=None,
         help="Filter nodes by kind",
     )
     p_tree.add_argument("--now", default=None, help="Override current UTC ISO/date for review_due badge")
+
+    p_questions = sub.add_parser("questions", parents=[common], help="List question nodes and blocked decisions")
+    p_questions.add_argument("--open", dest="open_only", action="store_true", help="Show only open questions")
+
+    sub.add_parser("stats", parents=[common], help="Show quine apply telemetry statistics")
 
     p_check = sub.add_parser("check", parents=[common], help="Verify event log and invariants")
     p_check.add_argument("--now", default=None, help="Override current UTC ISO/date for review_due")
@@ -215,6 +223,8 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
         "card",
         "impact",
         "tree",
+        "questions",
+        "stats",
         "check",
         "render",
         "doctor",
@@ -349,38 +359,49 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
         }
 
     if cmd == "apply":
-        if args.expect_digest is not None and not args.commit:
-            raise UsageError(
-                "INVALID_ARGS",
-                "err.invalid_args",
-                detail="--expect-digest requires --commit",
-            )
-        if args.file_path is not None:
-            in_path = Path(args.file_path)
-            if not in_path.is_file():
-                raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(in_path))
-            try:
-                raw_text = in_path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError) as exc:
-                raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
-        else:
-            try:
-                raw_text = sys.stdin.read()
-            except (OSError, UnicodeDecodeError) as exc:
-                raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
-
-        if raw_text.strip() == "":
-            raise BusinessError("EMPTY_INPUT", "err.empty_input")
         try:
-            ops_doc = json.loads(raw_text)
-        except json.JSONDecodeError as exc:
-            raise BusinessError("INVALID_JSON", "err.apply_invalid_json", detail=str(exc)) from exc
+            if args.expect_digest is not None and not args.commit:
+                raise UsageError(
+                    "INVALID_ARGS",
+                    "err.invalid_args",
+                    detail="--expect-digest requires --commit",
+                )
+            if args.file_path is not None:
+                in_path = Path(args.file_path)
+                if not in_path.is_file():
+                    raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(in_path))
+                try:
+                    raw_text = in_path.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError) as exc:
+                    raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
+            else:
+                try:
+                    raw_text = sys.stdin.read()
+                except (OSError, UnicodeDecodeError) as exc:
+                    raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
 
-        actor, actor_defaulted = resolve_actor(
-            cli_type=args.actor_type,
-            cli_id=args.actor_id,
-            cli_model=args.model,
-        )
+            if raw_text.strip() == "":
+                raise BusinessError("EMPTY_INPUT", "err.empty_input")
+            try:
+                ops_doc = json.loads(raw_text)
+            except json.JSONDecodeError as exc:
+                raise BusinessError("INVALID_JSON", "err.apply_invalid_json", detail=str(exc)) from exc
+
+            actor, actor_defaulted = resolve_actor(
+                cli_type=args.actor_type,
+                cli_id=args.actor_id,
+                cli_model=args.model,
+            )
+        except QuineError as exc:
+            record_apply_telemetry(
+                data_dir,
+                mode="commit" if args.commit else "preview",
+                result="rejected",
+                code=exc.code,
+                ops_doc=None,
+                valid_op_names=OP_SPECS,
+            )
+            raise
         res = apply_operations(
             root,
             data_dir,
@@ -683,6 +704,28 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
                 root_count=tree_data["root_count"],
             ),
             **tree_data,
+        }
+
+    if cmd == "questions":
+        q_data = list_questions(root, open_only=bool(args.open_only))
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "questions",
+            "code": "OK",
+            "message": t("questions.done", lang, count=q_data["count"]),
+            **q_data,
+        }
+
+    if cmd == "stats":
+        st_data = compute_stats(root)
+        return 0, {
+            "schema_version": CLI_SCHEMA_VERSION,
+            "ok": True,
+            "command": "stats",
+            "code": "OK",
+            "message": t("stats.done", lang, total_calls=st_data["total_calls"]),
+            **st_data,
         }
 
     if cmd == "check":

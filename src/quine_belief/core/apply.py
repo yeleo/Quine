@@ -12,10 +12,11 @@ from typing import Any
 
 from quine_belief import EVENT_SCHEMA_V
 from quine_belief.core.derive import apply_event_strict
-from quine_belief.core.errors import BusinessError, UsageError
+from quine_belief.core.errors import BusinessError, QuineError, UsageError
 from quine_belief.core.events import format_utc_iso_ms, generate_event_id, utc_now_ms
 from quine_belief.core.models import (
     ACTOR_TYPES,
+    CONFIRMATION_FIRST_REACTIONS,
     DEFEATER_RESOLUTIONS,
     DECISION_SELECTIONS,
     EDGE_STATES,
@@ -23,8 +24,11 @@ from quine_belief.core.models import (
     EVIDENCE_RESULTS,
     NODE_KINDS,
     OPTION_STATES,
+    QUESTION_STATUSES,
     SEARCH_KINDS,
     SEARCH_OUTCOMES,
+    TESTIMONY_BASES,
+    TESTIMONY_CERTAINTIES,
     GraphState,
 )
 from quine_belief.core.sandbox import verify_evidence_for_append
@@ -34,10 +38,12 @@ from quine_belief.core.store import (
     load_config,
     load_graph_state_from_log,
 )
+from quine_belief.core.telemetry import record_apply_telemetry
 from quine_belief.core.validate import (
     check_event_redaction,
     is_human_gated_event,
     validate_envelope_structure,
+    validate_hedged_fact,
     validate_human_gate,
     validate_payload_structure,
 )
@@ -48,18 +54,66 @@ KIND_ID_PREFIX: dict[str, str] = {
     "fact": "F",
     "conjecture": "C",
     "decision": "D",
+    "question": "Q",
 }
 LINK_EDGE_TYPES = frozenset({"depends", "supports", "contradicts"})
 
 OP_SPECS: dict[str, dict[str, Any]] = {
     "add_node": {
         "required": ("kind", "statement"),
-        "optional": ("id", "scope", "falsifier", "review_after", "tags", "selection", "revisit_if", "note"),
+        "optional": (
+            "id",
+            "scope",
+            "scope_universal",
+            "falsifier",
+            "review_after",
+            "tags",
+            "selection",
+            "revisit_if",
+            "note",
+            "why_it_matters",
+        ),
         "event_type": "node.created",
-        "en_summary": "Create a goal, decision, conjecture, or fact node (auto-generates id if omitted).",
-        "zh_summary": "创建 goal、decision、conjecture 或 fact 节点（缺省 id 时自动按前缀+1分配）。",
-        "notes_en": "conjecture requires falsifier; decision defaults selection='single'.",
-        "notes_zh": "conjecture 必填 falsifier；decision 默认 selection='single'。",
+        "en_summary": "Create a goal, decision, question, conjecture, or fact node (auto-generates id if omitted).",
+        "zh_summary": "创建 goal、decision、question、conjecture 或 fact 节点（缺省 id 时自动按前缀+1分配）。",
+        "notes_en": "conjecture requires falsifier; decision defaults selection='single'; fact with human_utterance rejects hedged wording without explicit certainty.",
+        "notes_zh": "conjecture 必填 falsifier；decision 默认 selection='single'；human_utterance 来源的 fact 含不确定语气时默认拒绝。",
+    },
+    "assert_fact": {
+        "required": ("statement", "basis", "certainty", "observed_at"),
+        "optional": ("id", "scope", "scope_universal", "told_by", "review_after", "note"),
+        "event_type": "node.created + evidence.added",
+        "en_summary": "Create a fact node alongside its initial grounded testimony evidence (requires scope OR scope_universal=true).",
+        "zh_summary": "创建 fact 节点并同时附加带认知框架的初始 testimony 证据（non-empty scope 与 scope_universal=true 二选一必填）。",
+        "notes_en": "source.kind must be human_utterance (with confirmation if actor=ai) or conversation_summary; rejects hedged quotes without certainty and guess/assumed testimony.",
+        "notes_zh": "source.kind 仅限 human_utterance（AI 写入须含 confirmation）或 conversation_summary；拒绝未确认的不确定语气以及 guess/assumed。",
+    },
+    "add_question": {
+        "required": ("statement",),
+        "optional": ("id", "why_it_matters", "blocks", "tags", "review_after"),
+        "event_type": "node.created (+ edge.proposed)",
+        "en_summary": "Create an open question node (Q<n>) and optionally propose depends edges from blocked nodes.",
+        "zh_summary": "创建未决问题节点（Q<n>），并可选通过 blocks 提议阻塞节点的 depends 边（仅提议，不自动确认）。",
+        "notes_en": "Does not require falsifier or scope; open questions keep validity='in' and mark blocked decisions.",
+        "notes_zh": "无需 falsifier 或 scope；open 问题有效性为 in，通过 confirmed depends 阻塞的决策会被标记。",
+    },
+    "answer_question": {
+        "required": ("id", "answer_node", "note"),
+        "optional": (),
+        "event_type": "question.answered",
+        "en_summary": "Resolve an open question by linking to an existing fact, decision, or goal answer node.",
+        "zh_summary": "解答未决问题，并关联到已存在的 fact、decision 或 goal 节点。",
+        "notes_en": "Human-gated (delegated not allowed); marks dependent nodes needs_review.",
+        "notes_zh": "受人工闸门约束（禁止 delegated）；状态变化会触发依赖节点 needs_review。",
+    },
+    "drop_question": {
+        "required": ("id", "reason"),
+        "optional": (),
+        "event_type": "question.dropped",
+        "en_summary": "Close an open question as dropped with a rationale.",
+        "zh_summary": "将未决问题关闭为 dropped 并记录原因。",
+        "notes_en": "Human-gated (delegated not allowed); marks dependent nodes needs_review.",
+        "notes_zh": "受人工闸门约束（禁止 delegated）；状态变化会触发依赖节点 needs_review。",
     },
     "revise_node": {
         "required": ("id", "reason"),
@@ -90,12 +144,12 @@ OP_SPECS: dict[str, dict[str, Any]] = {
     },
     "add_evidence": {
         "required": ("node", "kind", "method", "result", "observed_at", "reproducible"),
-        "optional": ("id", "scope", "excerpt", "path", "uri", "note"),
+        "optional": ("id", "scope", "excerpt", "path", "uri", "note", "basis", "certainty", "told_by"),
         "event_type": "evidence.added",
         "en_summary": "Attach evidence to a node (auto-computes file_sha256 and checks unique excerpt match for path).",
         "zh_summary": "为节点附加证据（提供 path 时自动计算 file_sha256 并校验 excerpt 在文件中唯一命中）。",
-        "notes_en": "testimony evidence is human-gated; delegated is never allowed on evidence.",
-        "notes_zh": "testimony 证据受人工闸门约束；任何证据均禁止 delegated。",
+        "notes_en": "testimony is human-gated and requires basis & certainty on AI apply writes (told_by when basis='told_by'; guess/assumed rejected); delegated never allowed.",
+        "notes_zh": "testimony 受人工闸门约束且 AI 写入必填 basis 与 certainty（basis='told_by' 时必填 told_by；拒绝 guess/assumed）；任何证据禁止 delegated。",
     },
     "retract_evidence": {
         "required": ("id", "reason"),
@@ -312,16 +366,31 @@ def _dedup_causes(state: GraphState, candidates: list[str | None]) -> list[str]:
     return out
 
 
-def _build_event_from_op(
+def _resolve_op_source(op_obj: dict[str, Any], op_name: str, actor: dict[str, Any], ref_hint: str | None = None) -> dict[str, Any]:
+    if "source" in op_obj:
+        raw_source = op_obj.get("source")
+        if not isinstance(raw_source, dict):
+            raise BusinessError("SOURCE_TYPE", "err.source_type", detail=f"got {type(raw_source).__name__}")
+        return copy.deepcopy(raw_source)
+    if actor["type"] == "human":
+        return {"kind": "human_utterance"}
+    if op_name == "add_evidence":
+        src: dict[str, Any] = {"kind": "evidence"}
+        if ref_hint is not None:
+            src["ref"] = ref_hint
+        return src
+    return {"kind": "derivation"}
+
+
+def _build_events_from_op(
     op_obj: dict[str, Any],
     state: GraphState,
     actor: dict[str, Any],
     *,
-    ts_str: str,
-    ev_id: str,
+    next_id_fn: Any,
     project_root: Path,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any] | None]:
-    """Translate a single operation into an unredacted Quine event + canonical normalized op + optional new node info."""
+) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any] | None, str]:
+    """Translate a single operation into 1+ unredacted events, canonical normalized op, optional new node info, and primary subject."""
     if not isinstance(op_obj, dict):
         raise BusinessError("VALIDATION_ERROR", "err.apply_not_object")
     op_name = op_obj.get("op")
@@ -331,12 +400,23 @@ def _build_event_from_op(
     _validate_op_keys(op_obj, op_name)
 
     canon_op: dict[str, Any] = {"op": op_name}
-    payload: dict[str, Any] = {}
-    causes: list[str] = []
-    subject = ""
     new_node_info: dict[str, Any] | None = None
-    has_explicit_source = "source" in op_obj
-    raw_source = op_obj.get("source")
+    events: list[dict[str, Any]] = []
+    primary_subject = ""
+
+    def _make_ev(ev_type: str, subj: str, payload: dict[str, Any], src: dict[str, Any], causes: list[str]) -> dict[str, Any]:
+        ts_str, ev_id = next_id_fn()
+        return {
+            "id": ev_id,
+            "ts": ts_str,
+            "actor": dict(actor),
+            "type": ev_type,
+            "subject": subj,
+            "payload": payload,
+            "source": src,
+            "causes": causes,
+            "schema_v": EVENT_SCHEMA_V,
+        }
 
     if op_name == "add_node":
         kind = _require_non_empty_str(op_obj, "kind")
@@ -347,12 +427,11 @@ def _build_event_from_op(
             nid = _require_non_empty_str(op_obj, "id")
         else:
             nid = next_node_id(state, kind)
-        subject = nid
+        primary_subject = nid
         canon_op["id"] = nid
         canon_op["kind"] = kind
         canon_op["statement"] = statement
-        payload["kind"] = kind
-        payload["statement"] = statement
+        payload: dict[str, Any] = {"kind": kind, "statement": statement}
         if kind == "decision":
             sel = op_obj.get("selection")
             if sel is None:
@@ -364,46 +443,226 @@ def _build_event_from_op(
         elif "selection" in op_obj and op_obj["selection"] is not None:
             payload["selection"] = op_obj["selection"]
             canon_op["selection"] = op_obj["selection"]
-        for opt_k in ("scope", "falsifier", "review_after", "tags", "revisit_if", "note"):
+        for opt_k in ("scope", "scope_universal", "falsifier", "review_after", "tags", "revisit_if", "note", "why_it_matters"):
             if opt_k in op_obj and op_obj[opt_k] is not None:
                 payload[opt_k] = copy.deepcopy(op_obj[opt_k])
                 canon_op[opt_k] = copy.deepcopy(op_obj[opt_k])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev("node.created", nid, payload, resolved_source, []))
         new_node_info = {"id": nid, "kind": kind, "statement": statement}
+
+    elif op_name == "assert_fact":
+        statement = _require_non_empty_str(op_obj, "statement")
+        basis = _require_non_empty_str(op_obj, "basis")
+        certainty = _require_non_empty_str(op_obj, "certainty")
+        observed_at = _require_non_empty_str(op_obj, "observed_at")
+        has_scope = "scope" in op_obj and op_obj["scope"] is not None
+        raw_su = op_obj.get("scope_universal")
+        if "scope_universal" in op_obj and raw_su is not None and type(raw_su) is not bool:
+            raise BusinessError("VALIDATION_ERROR", "err.apply_field_invalid", field="scope_universal", detail="must be a boolean")
+        has_su_true = raw_su is True
+        if has_scope:
+            sc_val = op_obj["scope"]
+            if not isinstance(sc_val, dict) or len(sc_val) == 0:
+                raise BusinessError("VALIDATION_ERROR", "err.assert_fact_scope_required")
+        if has_scope == has_su_true:
+            raise BusinessError("VALIDATION_ERROR", "err.assert_fact_scope_required")
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        if resolved_source.get("kind") not in ("human_utterance", "conversation_summary"):
+            raise BusinessError("VALIDATION_ERROR", "err.assert_fact_source_kind")
+
+        if "id" in op_obj and op_obj["id"] is not None:
+            nid = _require_non_empty_str(op_obj, "id")
+        else:
+            nid = next_node_id(state, "fact")
+        eid = next_evidence_id(state)
+        primary_subject = nid
+        canon_op.update(
+            {
+                "id": nid,
+                "evidence_id": eid,
+                "statement": statement,
+                "basis": basis,
+                "certainty": certainty,
+                "observed_at": observed_at,
+            }
+        )
+        node_payload: dict[str, Any] = {"kind": "fact", "statement": statement}
+        if has_scope:
+            node_payload["scope"] = copy.deepcopy(op_obj["scope"])
+            canon_op["scope"] = copy.deepcopy(op_obj["scope"])
+        else:
+            node_payload["scope_universal"] = True
+            canon_op["scope_universal"] = True
+        for opt_k in ("review_after", "note"):
+            if opt_k in op_obj and op_obj[opt_k] is not None:
+                node_payload[opt_k] = op_obj[opt_k]
+                canon_op[opt_k] = op_obj[opt_k]
+
+        ev_payload: dict[str, Any] = {
+            "evidence_id": eid,
+            "kind": "testimony",
+            "method": f"assert_fact ({basis})",
+            "result": "supports",
+            "observed_at": observed_at,
+            "reproducible": False,
+            "basis": basis,
+            "certainty": certainty,
+        }
+        if "told_by" in op_obj and op_obj["told_by"] is not None:
+            ev_payload["told_by"] = op_obj["told_by"]
+            canon_op["told_by"] = op_obj["told_by"]
+        if "note" in op_obj and op_obj["note"] is not None:
+            ev_payload["note"] = op_obj["note"]
+
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        ev1 = _make_ev("node.created", nid, node_payload, resolved_source, [])
+        ev2 = _make_ev(
+            "evidence.added",
+            nid,
+            ev_payload,
+            copy.deepcopy(resolved_source),
+            [ev1["id"]],
+        )
+        events.extend([ev1, ev2])
+        new_node_info = {"id": nid, "kind": "fact", "statement": statement}
+
+    elif op_name == "add_question":
+        statement = _require_non_empty_str(op_obj, "statement")
+        if "id" in op_obj and op_obj["id"] is not None:
+            qid = _require_non_empty_str(op_obj, "id")
+        else:
+            qid = next_node_id(state, "question")
+        primary_subject = qid
+        canon_op.update({"id": qid, "statement": statement})
+        q_payload: dict[str, Any] = {"kind": "question", "statement": statement}
+        for opt_k in ("why_it_matters", "tags", "review_after"):
+            if opt_k in op_obj and op_obj[opt_k] is not None:
+                q_payload[opt_k] = copy.deepcopy(op_obj[opt_k])
+                canon_op[opt_k] = copy.deepcopy(op_obj[opt_k])
+
+        blocks_raw = op_obj.get("blocks")
+        blocks_clean: list[str] = []
+        if "blocks" in op_obj and blocks_raw is not None:
+            if not isinstance(blocks_raw, list) or not all(isinstance(x, str) and x.strip() != "" for x in blocks_raw):
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.apply_field_invalid",
+                    field="blocks",
+                    detail="must be a list of non-empty node IDs",
+                )
+            seen_blk: set[str] = set()
+            for blk_id in blocks_raw:
+                if blk_id not in seen_blk:
+                    seen_blk.add(blk_id)
+                    blocks_clean.append(blk_id)
+            canon_op["blocks"] = list(blocks_clean)
+
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        ev1 = _make_ev("node.created", qid, q_payload, resolved_source, [])
+        events.append(ev1)
+        for blk_id in blocks_clean:
+            bnode = state.nodes.get(blk_id)
+            blk_causes = [ev1["id"]]
+            if bnode is not None and bnode.last_event_id:
+                blk_causes.append(bnode.last_event_id)
+            events.append(
+                _make_ev(
+                    "edge.proposed",
+                    f"{blk_id}->depends->{qid}",
+                    {
+                        "edge": {"src": blk_id, "type": "depends", "dst": qid},
+                        "rationale": f"Blocked pending open question {qid}",
+                    },
+                    {"kind": "derivation", "ref": f"add_question:{qid}"},
+                    blk_causes,
+                )
+            )
+        new_node_info = {"id": qid, "kind": "question", "statement": statement}
+
+    elif op_name == "answer_question":
+        qid = _require_non_empty_str(op_obj, "id")
+        answer_node = _require_non_empty_str(op_obj, "answer_node")
+        note = _require_non_empty_str(op_obj, "note")
+        primary_subject = qid
+        canon_op.update({"id": qid, "answer_node": answer_node, "note": note})
+        q_node = state.nodes.get(qid)
+        a_node = state.nodes.get(answer_node)
+        causes = _dedup_causes(
+            state,
+            [
+                q_node.last_event_id if q_node else None,
+                a_node.last_event_id if a_node else None,
+            ],
+        )
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(
+            _make_ev(
+                "question.answered",
+                qid,
+                {"answer_node": answer_node, "note": note},
+                resolved_source,
+                causes,
+            )
+        )
+
+    elif op_name == "drop_question":
+        qid = _require_non_empty_str(op_obj, "id")
+        reason = _require_non_empty_str(op_obj, "reason")
+        primary_subject = qid
+        canon_op.update({"id": qid, "reason": reason})
+        q_node = state.nodes.get(qid)
+        causes = _dedup_causes(state, [q_node.last_event_id if q_node else None])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev("question.dropped", qid, {"reason": reason}, resolved_source, causes))
 
     elif op_name == "revise_node":
         nid = _require_non_empty_str(op_obj, "id")
         reason = _require_non_empty_str(op_obj, "reason")
-        subject = nid
+        primary_subject = nid
         canon_op["id"] = nid
         canon_op["reason"] = reason
-        payload["reason"] = reason
+        payload = {"reason": reason}
         for opt_k in ("statement", "scope", "review_after", "falsifier", "revisit_if", "note"):
             if opt_k in op_obj and op_obj[opt_k] is not None:
                 payload[opt_k] = copy.deepcopy(op_obj[opt_k])
                 canon_op[opt_k] = copy.deepcopy(op_obj[opt_k])
         node = state.nodes.get(nid)
         causes = _dedup_causes(state, [node.last_event_id if node else None])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev("node.revised", nid, payload, resolved_source, causes))
 
     elif op_name == "promote":
         nid = _require_non_empty_str(op_obj, "id")
         reason = _require_non_empty_str(op_obj, "reason")
-        subject = nid
+        primary_subject = nid
         canon_op["id"] = nid
         canon_op["reason"] = reason
         payload = {"kind": "fact", "reason": reason}
         node = state.nodes.get(nid)
         causes = _dedup_causes(state, [node.last_event_id if node else None])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev("node.revised", nid, payload, resolved_source, causes))
 
     elif op_name in ("deprecate_node", "reaffirm"):
         nid = _require_non_empty_str(op_obj, "id")
         text_k = "reason" if op_name == "deprecate_node" else "note"
         text_v = _require_non_empty_str(op_obj, text_k)
-        subject = nid
+        primary_subject = nid
         canon_op["id"] = nid
         canon_op[text_k] = text_v
         payload = {text_k: text_v}
         node = state.nodes.get(nid)
         causes = _dedup_causes(state, [node.last_event_id if node else None])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev(OP_SPECS[op_name]["event_type"], nid, payload, resolved_source, causes))
 
     elif op_name == "add_evidence":
         nid = _require_non_empty_str(op_obj, "node")
@@ -418,7 +677,7 @@ def _build_event_from_op(
             eid = _require_non_empty_str(op_obj, "id")
         else:
             eid = next_evidence_id(state)
-        subject = nid
+        primary_subject = nid
         canon_op.update(
             {
                 "id": eid,
@@ -438,10 +697,15 @@ def _build_event_from_op(
             "observed_at": observed_at,
             "reproducible": reproducible,
         }
-        for opt_k in ("scope", "excerpt", "path", "uri", "note"):
+        for opt_k in ("scope", "excerpt", "path", "uri", "note", "basis", "certainty", "told_by"):
             if opt_k in op_obj and op_obj[opt_k] is not None:
                 payload[opt_k] = copy.deepcopy(op_obj[opt_k])
                 canon_op[opt_k] = copy.deepcopy(op_obj[opt_k])
+        if ev_kind == "testimony" and actor.get("type") == "ai":
+            if "basis" not in op_obj or op_obj["basis"] is None:
+                raise BusinessError("PAYLOAD_MISSING_FIELD", "err.apply_missing_field", field="basis")
+            if "certainty" not in op_obj or op_obj["certainty"] is None:
+                raise BusinessError("PAYLOAD_MISSING_FIELD", "err.apply_missing_field", field="certainty")
         if "path" in payload and payload["path"] is not None:
             if not isinstance(payload["path"], str) or payload["path"].strip() == "":
                 raise BusinessError("VALIDATION_ERROR", "err.apply_field_invalid", field="path", detail="must be non-empty string")
@@ -455,6 +719,10 @@ def _build_event_from_op(
             canon_op["file_sha256"] = sha
         node = state.nodes.get(nid)
         causes = _dedup_causes(state, [node.last_event_id if node else None])
+        ref_hint = payload.get("path") or payload.get("uri")
+        resolved_source = _resolve_op_source(op_obj, op_name, actor, ref_hint=ref_hint)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev("evidence.added", nid, payload, resolved_source, causes))
 
     elif op_name == "retract_evidence":
         eid = _require_non_empty_str(op_obj, "id")
@@ -462,10 +730,13 @@ def _build_event_from_op(
         ev_obj = state.evidence.get(eid)
         if ev_obj is None:
             raise BusinessError("EVIDENCE_NOT_FOUND", "err.apply_evidence_not_found", evidence_id=eid)
-        subject = ev_obj.node_id
+        primary_subject = ev_obj.node_id
         canon_op.update({"id": eid, "reason": reason})
         payload = {"evidence_id": eid, "reason": reason}
         causes = _dedup_causes(state, [ev_obj.event_id])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev("evidence.retracted", ev_obj.node_id, payload, resolved_source, causes))
 
     elif op_name == "raise_defeater":
         nid = _require_non_empty_str(op_obj, "node")
@@ -474,11 +745,14 @@ def _build_event_from_op(
             did = _require_non_empty_str(op_obj, "id")
         else:
             did = next_defeater_id(state)
-        subject = nid
+        primary_subject = nid
         canon_op.update({"id": did, "node": nid, "statement": statement})
         payload = {"defeater_id": did, "statement": statement}
         node = state.nodes.get(nid)
         causes = _dedup_causes(state, [node.last_event_id if node else None])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev("defeater.raised", nid, payload, resolved_source, causes))
 
     elif op_name == "resolve_defeater":
         did = _require_non_empty_str(op_obj, "id")
@@ -487,10 +761,13 @@ def _build_event_from_op(
         d_obj = state.defeaters.get(did)
         if d_obj is None:
             raise BusinessError("DEFEATER_NOT_FOUND", "err.apply_defeater_not_found", defeater_id=did)
-        subject = d_obj.node_id
+        primary_subject = d_obj.node_id
         canon_op.update({"id": did, "resolution": resolution, "note": note})
         payload = {"defeater_id": did, "resolution": resolution, "note": note}
         causes = _dedup_causes(state, [d_obj.raised_event_id])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev("defeater.resolved", d_obj.node_id, payload, resolved_source, causes))
 
     elif op_name == "record_search":
         nid = _require_non_empty_str(op_obj, "node")
@@ -501,7 +778,7 @@ def _build_event_from_op(
         skind = op_obj.get("search_kind", "defeater_search")
         if not isinstance(skind, str) or skind not in SEARCH_KINDS:
             raise BusinessError("VALIDATION_ERROR", "err.apply_field_invalid", field="search_kind", detail=f"got {skind!r}")
-        subject = nid
+        primary_subject = nid
         canon_op.update(
             {
                 "node": nid,
@@ -521,6 +798,9 @@ def _build_event_from_op(
         }
         node = state.nodes.get(nid)
         causes = _dedup_causes(state, [node.last_event_id if node else None])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev("search.recorded", nid, payload, resolved_source, causes))
 
     elif op_name in ("link", "resolve_edge"):
         src = _require_non_empty_str(op_obj, "src")
@@ -535,7 +815,7 @@ def _build_event_from_op(
             )
         if etype not in LINK_EDGE_TYPES:
             raise BusinessError("VALIDATION_ERROR", "err.apply_field_invalid", field="type", detail=f"got {etype!r}")
-        subject = f"{src}->{etype}->{dst}"
+        primary_subject = f"{src}->{etype}->{dst}"
         canon_op.update({"src": src, "dst": dst, "type": etype})
         edge_ref = {"src": src, "type": etype, "dst": dst}
         if op_name == "link":
@@ -558,12 +838,15 @@ def _build_event_from_op(
             sn = state.nodes.get(src)
             dn = state.nodes.get(dst)
             causes = _dedup_causes(state, [sn.last_event_id if sn else None, dn.last_event_id if dn else None])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev(OP_SPECS[op_name]["event_type"], primary_subject, payload, resolved_source, causes))
 
     elif op_name in ("link_under", "resolve_under"):
         child = _require_non_empty_str(op_obj, "child")
         decision = _require_non_empty_str(op_obj, "decision")
         option = _require_non_empty_str(op_obj, "option")
-        subject = f"{child}->under->{decision}[{option}]"
+        primary_subject = f"{child}->under->{decision}[{option}]"
         canon_op.update({"child": child, "decision": decision, "option": option})
         edge_ref = {"src": child, "type": "under", "dst": decision, "option": option}
         if op_name == "link_under":
@@ -586,12 +869,15 @@ def _build_event_from_op(
             cn = state.nodes.get(child)
             dn = state.nodes.get(decision)
             causes = _dedup_causes(state, [cn.last_event_id if cn else None, dn.last_event_id if dn else None])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev(OP_SPECS[op_name]["event_type"], primary_subject, payload, resolved_source, causes))
 
     elif op_name in ("define_option", "set_option_state"):
         decision = _require_non_empty_str(op_obj, "decision")
         key = _require_non_empty_str(op_obj, "key")
         estate = _require_non_empty_str(op_obj, "state")
-        subject = decision
+        primary_subject = decision
         canon_op.update({"decision": decision, "key": key, "state": estate})
         if op_name == "define_option":
             summary = _require_non_empty_str(op_obj, "summary")
@@ -612,38 +898,11 @@ def _build_event_from_op(
                 canon_op["reopen_reason"] = rr
         dn = state.nodes.get(decision)
         causes = _dedup_causes(state, [dn.last_event_id if dn else None])
+        resolved_source = _resolve_op_source(op_obj, op_name, actor)
+        canon_op["source"] = copy.deepcopy(resolved_source)
+        events.append(_make_ev(OP_SPECS[op_name]["event_type"], primary_subject, payload, resolved_source, causes))
 
-    ev_type = OP_SPECS[op_name]["event_type"]
-    if has_explicit_source:
-        if not isinstance(raw_source, dict):
-            raise BusinessError("SOURCE_TYPE", "err.source_type", detail=f"got {type(raw_source).__name__}")
-        resolved_source = copy.deepcopy(raw_source)
-    else:
-        if actor["type"] == "human":
-            resolved_source = {"kind": "human_utterance"}
-        elif op_name == "add_evidence":
-            resolved_source = {"kind": "evidence"}
-            if "path" in payload:
-                resolved_source["ref"] = payload["path"]
-            elif "uri" in payload:
-                resolved_source["ref"] = payload["uri"]
-        else:
-            resolved_source = {"kind": "derivation"}
-
-    canon_op["source"] = copy.deepcopy(resolved_source)
-
-    ev: dict[str, Any] = {
-        "id": ev_id,
-        "ts": ts_str,
-        "actor": dict(actor),
-        "type": ev_type,
-        "subject": subject,
-        "payload": payload,
-        "source": resolved_source,
-        "causes": causes,
-        "schema_v": EVENT_SCHEMA_V,
-    }
-    return ev, canon_op, new_node_info
+    return events, canon_op, new_node_info, primary_subject
 
 
 def _compile_batch(
@@ -685,37 +944,47 @@ def _compile_batch(
     op_summaries: list[dict[str, Any]] = []
     redaction_warnings: list[dict[str, str]] = []
     base_ms = utc_now_ms()
+    event_seq = 0
+
+    def _next_id_pair() -> tuple[str, str]:
+        nonlocal event_seq
+        ts_ms = base_ms + event_seq
+        event_seq += 1
+        return format_utc_iso_ms(ts_ms), generate_event_id(ts_ms)
 
     for idx, raw_op in enumerate(ops_list):
         op_no = idx + 1
         op_label = raw_op.get("op") if isinstance(raw_op, dict) and isinstance(raw_op.get("op"), str) else "<invalid>"
-        ts_ms = base_ms + idx
-        ts_str = format_utc_iso_ms(ts_ms)
-        ev_id = generate_event_id(ts_ms)
 
         try:
-            ev, canon_op, new_node = _build_event_from_op(
+            op_events, canon_op, new_node, primary_subject = _build_events_from_op(
                 raw_op,
                 working_state,
                 actor,
-                ts_str=ts_str,
-                ev_id=ev_id,
+                next_id_fn=_next_id_pair,
                 project_root=project_root,
             )
-            validate_envelope_structure(ev, require_id_ts=True)
-            validate_payload_structure(ev)
-            validate_human_gate(ev, working_state)
-            check_event_redaction(
-                ev,
-                redaction_mode=redaction_mode,
-                allow_sensitive=allow_sensitive,
-                warnings_out=redaction_warnings,
-            )
-            # Reflect any redaction_override added onto ev["source"] into canonical_op
-            if "redaction_override" in ev["source"]:
-                canon_op["source"] = copy.deepcopy(ev["source"])
+            for ev_idx, ev in enumerate(op_events):
+                validate_envelope_structure(ev, require_id_ts=True)
+                validate_payload_structure(ev)
+                validate_human_gate(ev, working_state)
+                if ev_idx == 0:
+                    if op_label == "assert_fact" or (
+                        op_label == "add_node"
+                        and ev["payload"].get("kind") == "fact"
+                        and ev["source"].get("kind") == "human_utterance"
+                    ):
+                        validate_hedged_fact(ev["source"])
+                check_event_redaction(
+                    ev,
+                    redaction_mode=redaction_mode,
+                    allow_sensitive=allow_sensitive,
+                    warnings_out=redaction_warnings,
+                )
+                if ev_idx == 0 and "redaction_override" in ev["source"]:
+                    canon_op["source"] = copy.deepcopy(ev["source"])
 
-            apply_event_strict(working_state, ev)
+                apply_event_strict(working_state, ev)
         except BusinessError as exc:
             raise BusinessError(
                 exc.code,
@@ -726,20 +995,21 @@ def _compile_batch(
                 inner_params=exc.params,
             ) from exc
 
-        prepared_events.append(ev)
+        prepared_events.extend(op_events)
         canonical_ops.append(canon_op)
         if new_node is not None:
             new_nodes.append(new_node)
-        gated = is_human_gated_event(ev)
+        gated = any(is_human_gated_event(ev) for ev in op_events)
+        first_src = op_events[0]["source"]
         op_summaries.append(
             {
                 "index": op_no,
                 "op": op_label,
-                "event_type": ev["type"],
-                "subject": ev["subject"],
+                "event_type": OP_SPECS[op_label]["event_type"],
+                "subject": primary_subject,
                 "gated": gated,
-                "delegated": ev["source"].get("kind") == "delegated",
-                "source": ev["source"],
+                "delegated": first_src.get("kind") == "delegated",
+                "source": first_src,
             }
         )
 
@@ -777,77 +1047,105 @@ def apply_operations(
     allow_sensitive: str | None = None,
 ) -> dict[str, Any]:
     """Validate an operations batch in preview mode or atomically commit when digest matches."""
-    if allow_sensitive is not None and (not isinstance(allow_sensitive, str) or allow_sensitive.strip() == ""):
-        raise BusinessError("VALIDATION_ERROR", "err.allow_sensitive_empty")
+    mode = "commit" if commit else "preview"
+    try:
+        if allow_sensitive is not None and (not isinstance(allow_sensitive, str) or allow_sensitive.strip() == ""):
+            raise BusinessError("VALIDATION_ERROR", "err.allow_sensitive_empty")
 
-    if not commit:
-        cfg = load_config(data_dir)
-        base_state, _ = load_graph_state_from_log(data_dir)
-        compiled = _compile_batch(
+        if not commit:
+            cfg = load_config(data_dir)
+            base_state, _ = load_graph_state_from_log(data_dir)
+            compiled = _compile_batch(
+                ops_doc,
+                base_state,
+                actor,
+                project_root,
+                redaction_mode=cfg["redaction"],
+                allow_sensitive=allow_sensitive,
+            )
+            compiled.pop("prepared_events", None)
+            compiled["committed"] = False
+            record_apply_telemetry(
+                data_dir,
+                mode=mode,
+                result="ok",
+                code=None,
+                ops_doc=ops_doc,
+                valid_op_names=OP_SPECS,
+            )
+            return compiled
+
+        if not expect_digest or not isinstance(expect_digest, str) or expect_digest.strip() == "":
+            raise UsageError(
+                "INVALID_ARGS",
+                "err.invalid_args",
+                detail="--commit requires --expect-digest <digest>",
+            )
+        expected = expect_digest.strip()
+
+        # Fast-fail mismatched digest before even touching .cache/write.lock
+        pre_cfg = load_config(data_dir)
+        pre_state, _ = load_graph_state_from_log(data_dir)
+        pre_compiled = _compile_batch(
             ops_doc,
-            base_state,
+            pre_state,
             actor,
             project_root,
-            redaction_mode=cfg["redaction"],
+            redaction_mode=pre_cfg["redaction"],
             allow_sensitive=allow_sensitive,
         )
-        compiled.pop("prepared_events", None)
-        compiled["committed"] = False
-        return compiled
-
-    if not expect_digest or not isinstance(expect_digest, str) or expect_digest.strip() == "":
-        raise UsageError(
-            "INVALID_ARGS",
-            "err.invalid_args",
-            detail="--commit requires --expect-digest <digest>",
-        )
-    expected = expect_digest.strip()
-
-    # Fast-fail mismatched digest before even touching .cache/write.lock
-    pre_cfg = load_config(data_dir)
-    pre_state, _ = load_graph_state_from_log(data_dir)
-    pre_compiled = _compile_batch(
-        ops_doc,
-        pre_state,
-        actor,
-        project_root,
-        redaction_mode=pre_cfg["redaction"],
-        allow_sensitive=allow_sensitive,
-    )
-    if pre_compiled["digest"] != expected:
-        raise BusinessError(
-            "DIGEST_MISMATCH",
-            "err.apply_digest_mismatch",
-            expected=expected,
-            actual=pre_compiled["digest"],
-        )
-
-    with acquire_write_lock(data_dir):
-        cfg = load_config(data_dir)
-        base_state, _ = load_graph_state_from_log(data_dir)
-        compiled = _compile_batch(
-            ops_doc,
-            base_state,
-            actor,
-            project_root,
-            redaction_mode=cfg["redaction"],
-            allow_sensitive=allow_sensitive,
-        )
-        if compiled["digest"] != expected:
+        if pre_compiled["digest"] != expected:
             raise BusinessError(
                 "DIGEST_MISMATCH",
                 "err.apply_digest_mismatch",
                 expected=expected,
-                actual=compiled["digest"],
+                actual=pre_compiled["digest"],
             )
-        prepared = compiled.pop("prepared_events")
-        written_files = append_prepared_events(data_dir, prepared)
 
-    compiled["committed"] = True
-    compiled["appended_count"] = len(prepared)
-    compiled["event_ids"] = [e["id"] for e in prepared]
-    compiled["files"] = written_files
-    return compiled
+        with acquire_write_lock(data_dir):
+            cfg = load_config(data_dir)
+            base_state, _ = load_graph_state_from_log(data_dir)
+            compiled = _compile_batch(
+                ops_doc,
+                base_state,
+                actor,
+                project_root,
+                redaction_mode=cfg["redaction"],
+                allow_sensitive=allow_sensitive,
+            )
+            if compiled["digest"] != expected:
+                raise BusinessError(
+                    "DIGEST_MISMATCH",
+                    "err.apply_digest_mismatch",
+                    expected=expected,
+                    actual=compiled["digest"],
+                )
+            prepared = compiled.pop("prepared_events")
+            written_files = append_prepared_events(data_dir, prepared)
+
+        compiled["committed"] = True
+        compiled["appended_count"] = len(prepared)
+        compiled["event_ids"] = [e["id"] for e in prepared]
+        compiled["files"] = written_files
+        record_apply_telemetry(
+            data_dir,
+            mode=mode,
+            result="ok",
+            code=None,
+            ops_doc=ops_doc,
+            valid_op_names=OP_SPECS,
+        )
+        return compiled
+    except QuineError as exc:
+        record_apply_telemetry(
+            data_dir,
+            mode=mode,
+            result="rejected",
+            code=exc.code,
+            ops_doc=ops_doc,
+            valid_op_names=OP_SPECS,
+        )
+        raise
 
 
 def get_ops_schema(lang: str) -> dict[str, Any]:
@@ -870,16 +1168,26 @@ def get_ops_schema(lang: str) -> dict[str, Any]:
         },
         "source_schema": {
             "kind": sorted({"human_utterance", "conversation_summary", "evidence", "derivation", "delegated"}),
-            "quote": "Optional verbatim quote (required for human_utterance on gated events, promote, and delegated)",
+            "quote": "Optional verbatim quote (required for human_utterance authored by ai or on gated events, promote, and delegated)",
+            "confirmation": {
+                "quote": "Human reply confirming the AI read-back paraphrase (required when actor.type='ai' and source.kind='human_utterance'; optional if same_as_quote=true)",
+                "readback": "Exact paraphrase text shown to the human (may be omitted when same_as_quote=true)",
+                "same_as_quote": "Boolean (default false); true iff source.quote directly answers an AI option list or read-back",
+                "first_reaction": sorted(CONFIRMATION_FIRST_REACTIONS),
+                "rounds": "Optional integer >= 1",
+            },
             "ref": "Optional dialogue ref or repo-relative file path",
             "rationale": "Required for source.kind='delegated'; explanation of AI recommendation",
         },
         "enums": {
             "node.kind": sorted(NODE_KINDS),
+            "question.status": sorted(QUESTION_STATUSES),
             "decision.selection": sorted(DECISION_SELECTIONS),
             "option.state": sorted(OPTION_STATES),
             "evidence.kind": sorted(EVIDENCE_KINDS),
             "evidence.result": sorted(EVIDENCE_RESULTS),
+            "testimony.basis": sorted(TESTIMONY_BASES),
+            "testimony.certainty": sorted(TESTIMONY_CERTAINTIES),
             "defeater.resolution": sorted(DEFEATER_RESOLUTIONS),
             "search.kind": sorted(SEARCH_KINDS),
             "search.outcome": sorted(SEARCH_OUTCOMES),
@@ -896,7 +1204,70 @@ _SINGLE_OP_EXAMPLES: dict[str, dict[str, Any]] = {
         "kind": "conjecture",
         "statement": "Cache hits remain above 90% under burst traffic",
         "falsifier": "Benchmark hit rate drops below 90% in tests",
-        "source": {"kind": "human_utterance", "quote": "Let's test whether cache hits stay above 90%"},
+        "source": {
+            "kind": "human_utterance",
+            "quote": "Let's test whether cache hits stay above 90%",
+            "confirmation": {
+                "quote": "Confirmed, record as conjecture",
+                "readback": "Goal to test whether cache hits exceed 90% under burst traffic (conjecture)",
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
+    },
+    "assert_fact": {
+        "op": "assert_fact",
+        "statement": "Service requires Python >= 3.12 at runtime",
+        "scope": {"runtime": "python>=3.12"},
+        "basis": "observed_firsthand",
+        "certainty": "sure",
+        "observed_at": "2026-11-28T10:00:00Z",
+        "source": {
+            "kind": "human_utterance",
+            "quote": "I verified on the host that Python 3.12+ is required",
+            "confirmation": {
+                "quote": "Yes, that read-back is accurate",
+                "readback": "Fact (scope: runtime=python>=3.12): Python >= 3.12 is required, observed firsthand.",
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
+    },
+    "add_question": {
+        "op": "add_question",
+        "statement": "Which cloud region will host the staging cluster?",
+        "why_it_matters": "Blocks finalizing deployment latency SLOs",
+        "blocks": ["D1"],
+        "source": {"kind": "derivation"},
+    },
+    "answer_question": {
+        "op": "answer_question",
+        "id": "Q1",
+        "answer_node": "F1",
+        "note": "Human confirmed staging runs in ap-northeast-1",
+        "source": {
+            "kind": "human_utterance",
+            "quote": "Use F1 as the confirmed answer for Q1",
+            "confirmation": {
+                "same_as_quote": True,
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
+    },
+    "drop_question": {
+        "op": "drop_question",
+        "id": "Q1",
+        "reason": "Staging environment deferred out of current release scope",
+        "source": {
+            "kind": "human_utterance",
+            "quote": "Drop Q1 for this release",
+            "confirmation": {
+                "same_as_quote": True,
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
     },
     "revise_node": {
         "op": "revise_node",
@@ -909,13 +1280,29 @@ _SINGLE_OP_EXAMPLES: dict[str, dict[str, Any]] = {
         "op": "promote",
         "id": "C1",
         "reason": "Verified by reproducible benchmark evidence E1 with no open defeaters",
-        "source": {"kind": "human_utterance", "quote": "Confirm C1 as fact based on E1"},
+        "source": {
+            "kind": "human_utterance",
+            "quote": "Confirm C1 as fact based on E1",
+            "confirmation": {
+                "same_as_quote": True,
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
     },
     "deprecate_node": {
         "op": "deprecate_node",
         "id": "C1",
         "reason": "Superseded by stateless architecture decision",
-        "source": {"kind": "human_utterance", "quote": "Drop C1, we chose stateless"},
+        "source": {
+            "kind": "human_utterance",
+            "quote": "Drop C1, we chose stateless",
+            "confirmation": {
+                "same_as_quote": True,
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
     },
     "add_evidence": {
         "op": "add_evidence",
@@ -972,7 +1359,15 @@ _SINGLE_OP_EXAMPLES: dict[str, dict[str, Any]] = {
         "type": "supports",
         "state": "confirmed",
         "note": "Confirmed with user",
-        "source": {"kind": "human_utterance", "quote": "Yes, link D1 supporting G1"},
+        "source": {
+            "kind": "human_utterance",
+            "quote": "Yes, link D1 supporting G1",
+            "confirmation": {
+                "same_as_quote": True,
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
     },
     "link_under": {
         "op": "link_under",
@@ -1001,7 +1396,15 @@ _SINGLE_OP_EXAMPLES: dict[str, dict[str, Any]] = {
         "key": "sqlite",
         "summary": "Use stdlib sqlite3 local projection",
         "state": "chosen",
-        "source": {"kind": "human_utterance", "quote": "Go with sqlite"},
+        "source": {
+            "kind": "human_utterance",
+            "quote": "Go with sqlite",
+            "confirmation": {
+                "same_as_quote": True,
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
     },
     "set_option_state": {
         "op": "set_option_state",
@@ -1009,13 +1412,29 @@ _SINGLE_OP_EXAMPLES: dict[str, dict[str, Any]] = {
         "key": "sqlite",
         "state": "rejected",
         "reason": "Concurrent write throughput exceeded single-file budget",
-        "source": {"kind": "human_utterance", "quote": "Reject sqlite and switch"},
+        "source": {
+            "kind": "human_utterance",
+            "quote": "Reject sqlite and switch",
+            "confirmation": {
+                "same_as_quote": True,
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
     },
     "reaffirm": {
         "op": "reaffirm",
         "id": "D1",
         "note": "Reviewed delegated decision and confirmed",
-        "source": {"kind": "human_utterance", "quote": "Looks good, keep D1"},
+        "source": {
+            "kind": "human_utterance",
+            "quote": "Looks good, keep D1",
+            "confirmation": {
+                "same_as_quote": True,
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
+            },
+        },
     },
 }
 
@@ -1036,14 +1455,32 @@ def get_ops_example(op_name: str | None = None) -> dict[str, Any]:
                 "op": "add_node",
                 "kind": "goal",
                 "statement": "Build CLI tool with zero external runtime dependencies",
-                "source": {"kind": "human_utterance", "quote": "Build a stdlib-only CLI tool"},
+                "source": {
+                    "kind": "human_utterance",
+                    "quote": "Build a stdlib-only CLI tool",
+                    "confirmation": {
+                        "quote": "Yes, stdlib only",
+                        "readback": "Goal: CLI tool using only Python standard library",
+                        "first_reaction": "accepted_as_is",
+                        "rounds": 1,
+                    },
+                },
             },
             {
                 "op": "add_node",
                 "kind": "decision",
                 "statement": "Choose storage format",
                 "selection": "single",
-                "source": {"kind": "human_utterance", "quote": "How should we store state?"},
+                "source": {
+                    "kind": "human_utterance",
+                    "quote": "How should we store state?",
+                    "confirmation": {
+                        "quote": "Confirmed as decision point",
+                        "readback": "Decision: choose local persistence storage format",
+                        "first_reaction": "accepted_as_is",
+                        "rounds": 1,
+                    },
+                },
             },
             {
                 "op": "define_option",
@@ -1051,7 +1488,11 @@ def get_ops_example(op_name: str | None = None) -> dict[str, Any]:
                 "key": "jsonl",
                 "summary": "Append-only UTF-8 JSONL event log",
                 "state": "chosen",
-                "source": {"kind": "human_utterance", "quote": "Use append-only JSONL"},
+                "source": {
+                    "kind": "human_utterance",
+                    "quote": "Use append-only JSONL",
+                    "confirmation": {"same_as_quote": True, "first_reaction": "accepted_as_is", "rounds": 1},
+                },
             },
             {
                 "op": "link",
@@ -1068,7 +1509,11 @@ def get_ops_example(op_name: str | None = None) -> dict[str, Any]:
                 "type": "supports",
                 "state": "confirmed",
                 "note": "User confirmed storage choice supports goal",
-                "source": {"kind": "human_utterance", "quote": "Confirmed"},
+                "source": {
+                    "kind": "human_utterance",
+                    "quote": "Confirmed",
+                    "confirmation": {"same_as_quote": True, "first_reaction": "accepted_as_is", "rounds": 1},
+                },
             },
         ],
     }

@@ -497,7 +497,7 @@ class TestP1OptionsTreeReviewAndGates(unittest.TestCase):
             {"key": "k1", "summary": "s", "state": "chosen"},
             ts_offset_ms=20,
             actor=ai_actor,
-            source={"kind": "human_utterance", "quote": "choose k1"},
+            source={"kind": "human_utterance", "quote": "choose k1", "confirmation": {"same_as_quote": True}},
         )
         self.assertEqual(append_events_cli(self.root, [opt_def_ok])[0], 0)
         bad_opt_set = make_event(
@@ -537,7 +537,12 @@ class TestP1OptionsTreeReviewAndGates(unittest.TestCase):
             {"note": "unique quote"},
             ts_offset_ms=23,
             actor=ai_actor,
-            source={"kind": "human_utterance", "quote": "Keep this exact phrase.", "ref": "notes/session.md"},
+            source={
+                "kind": "human_utterance",
+                "quote": "Keep this exact phrase.",
+                "ref": "notes/session.md",
+                "confirmation": {"same_as_quote": True},
+            },
         )
         quote_missing = make_event(
             "node.reaffirmed",
@@ -545,7 +550,12 @@ class TestP1OptionsTreeReviewAndGates(unittest.TestCase):
             {"note": "missing quote"},
             ts_offset_ms=24,
             actor=ai_actor,
-            source={"kind": "human_utterance", "quote": "Never said this", "ref": "notes/session.md"},
+            source={
+                "kind": "human_utterance",
+                "quote": "Never said this",
+                "ref": "notes/session.md",
+                "confirmation": {"same_as_quote": True},
+            },
         )
         quote_dup = make_event(
             "node.reaffirmed",
@@ -553,7 +563,12 @@ class TestP1OptionsTreeReviewAndGates(unittest.TestCase):
             {"note": "dup quote"},
             ts_offset_ms=25,
             actor=ai_actor,
-            source={"kind": "human_utterance", "quote": "Repeated quote.", "ref": "notes/session.md"},
+            source={
+                "kind": "human_utterance",
+                "quote": "Repeated quote.",
+                "ref": "notes/session.md",
+                "confirmation": {"same_as_quote": True},
+            },
         )
         self.assertEqual(append_events_cli(self.root, [quote_ok, quote_missing, quote_dup])[0], 0)
 

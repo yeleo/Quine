@@ -21,7 +21,7 @@ class TestT4GatesAndRedaction(unittest.TestCase):
         self.assertTrue(cfg_path.is_file())
         raw = cfg_path.read_bytes()
         self.assertNotIn(b"\r\n", raw)
-        self.assertEqual(json.loads(raw.decode("utf-8")), {"redaction": "on"})
+        self.assertEqual(json.loads(raw.decode("utf-8")), {"redaction": "on", "telemetry": "on"})
         return root
 
     def _seed_base(self, root: Path) -> None:
@@ -435,7 +435,11 @@ class TestT4GatesAndRedaction(unittest.TestCase):
                         f"D_OK_{idx}",
                         {"kind": "decision", "statement": f"Accepted confirmation {idx}", "selection": "single"},
                         actor=ai_actor,
-                        source={"kind": "human_utterance", "quote": q},
+                        source={
+                            "kind": "human_utterance",
+                            "quote": q,
+                            "confirmation": {"same_as_quote": True},
+                        },
                         ts_offset_ms=600 + idx,
                     )
                 ],

@@ -292,22 +292,87 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
         )
 
     # WARN: QUOTE_NOT_FOUND when source.ref is a repo-relative file path
-    for ev_id, subj, skind, quote, ref_path in state.quote_source_events:
-        if skind == "conversation_summary" and quote is None:
-            continue
+    for ev_id, subj, skind, quote, conf_quote, ref_path in state.quote_source_events:
         if is_repo_relative_ref(project_root, ref_path):
-            ok_quote, matches = check_quote_in_repo_file(project_root, ref_path, quote)
-            if not ok_quote:
-                issues.append(
-                    ReplayIssue(
-                        severity="WARN",
-                        code="QUOTE_NOT_FOUND",
-                        msg_key="warn.quote_not_found",
-                        params={"event_id": ev_id, "ref": ref_path, "matches": matches},
-                        event_id=ev_id,
-                        subject=subj,
+            if not (skind == "conversation_summary" and quote is None):
+                ok_quote, matches = check_quote_in_repo_file(project_root, ref_path, quote)
+                if not ok_quote:
+                    issues.append(
+                        ReplayIssue(
+                            severity="WARN",
+                            code="QUOTE_NOT_FOUND",
+                            msg_key="warn.quote_not_found",
+                            params={"event_id": ev_id, "ref": ref_path, "matches": matches},
+                            event_id=ev_id,
+                            subject=subj,
+                        )
                     )
+            if conf_quote is not None and conf_quote != quote:
+                ok_conf, conf_matches = check_quote_in_repo_file(project_root, ref_path, conf_quote)
+                if not ok_conf:
+                    issues.append(
+                        ReplayIssue(
+                            severity="WARN",
+                            code="QUOTE_NOT_FOUND",
+                            msg_key="warn.confirmation_quote_not_found",
+                            params={"event_id": ev_id, "ref": ref_path, "matches": conf_matches},
+                            event_id=ev_id,
+                            subject=subj,
+                        )
+                    )
+
+    # WARN: AI human_utterance events missing source.confirmation (legacy events)
+    for ev_id in state.no_confirmation_events:
+        issues.append(
+            ReplayIssue(
+                severity="WARN",
+                code="NO_CONFIRMATION",
+                msg_key="warn.no_confirmation",
+                params={"event_id": ev_id},
+                event_id=ev_id,
+            )
+        )
+
+    # WARN: testimony evidence missing basis or certainty (legacy events)
+    for ev_id in state.testimony_no_basis_events:
+        issues.append(
+            ReplayIssue(
+                severity="WARN",
+                code="TESTIMONY_NO_BASIS",
+                msg_key="warn.testimony_no_basis",
+                params={"event_id": ev_id},
+                event_id=ev_id,
+            )
+        )
+
+    # WARN: hearsay_only facts (all active supports evidence is told_by testimony)
+    for nid, node in sorted(state.nodes.items()):
+        if node.hearsay_only:
+            issues.append(
+                ReplayIssue(
+                    severity="WARN",
+                    code="HEARSAY_ONLY",
+                    msg_key="warn.hearsay_only",
+                    params={"node_id": nid},
+                    subject=nid,
                 )
+            )
+
+    # WARN: decision nodes blocked by open question(s)
+    for nid, node in sorted(state.nodes.items()):
+        if node.kind == "decision" and node.blocked_by_open_question:
+            issues.append(
+                ReplayIssue(
+                    severity="WARN",
+                    code="OPEN_QUESTION_BLOCKS",
+                    msg_key="warn.open_question_blocks",
+                    params={
+                        "node_id": nid,
+                        "questions": ", ".join(node.blocked_by_open_question),
+                    },
+                    subject=nid,
+                )
+            )
 
     # WARN: SENSITIVE_PATTERN in existing logs (only event_id and pattern name; never echo secret content)
     for ev_id, pat_name in state.sensitive_pattern_hits:

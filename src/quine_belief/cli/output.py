@@ -149,11 +149,21 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
             lines.append(f"  falsifier: {data['falsifier']}")
         if data.get("note"):
             lines.append(f"  note: {data['note']}")
+        if data.get("why_it_matters"):
+            lines.append(f"  why_it_matters: {data['why_it_matters']}")
+        if data.get("question_status"):
+            ans_s = f" -> {data['answer_node']}" if data.get("answer_node") else ""
+            qnote_s = f" ({data['question_note']})" if data.get("question_note") else ""
+            lines.append(f"  question_status: {data['question_status']}{ans_s}{qnote_s}")
+        if data.get("scope_universal"):
+            lines.append("  scope_universal: True")
         if data.get("review_after"):
             lines.append(f"  review_after: {data['review_after']} (due={data['review_due']})")
         lines.append(
-            f"  deprecated: {data['deprecated']} | conflict: {data['conflict']} | needs_review: {data.get('needs_review', False)} | delegated: {data.get('delegated', False)} | digest: {data['status_digest']}"
+            f"  deprecated: {data['deprecated']} | conflict: {data['conflict']} | needs_review: {data.get('needs_review', False)} | delegated: {data.get('delegated', False)} | hearsay_only: {data.get('hearsay_only', False)} | digest: {data['status_digest']}"
         )
+        if data.get("blocked_by_open_question"):
+            lines.append(f"  blocked_by_open_question: {', '.join(data['blocked_by_open_question'])}")
         if data.get("under"):
             u = data["under"]
             lines.append(
@@ -172,8 +182,12 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
             if ev["scope_conflict"]:
                 flags.append("scope_conflict")
             flag_s = f" [{', '.join(flags)}]" if flags else ""
+            basis_s = ""
+            if ev.get("basis") or ev.get("certainty"):
+                tb_s = f" told_by={ev['told_by']}" if ev.get("told_by") else ""
+                basis_s = f" (basis={ev.get('basis')}, certainty={ev.get('certainty')}{tb_s})"
             lines.append(
-                f"    - {ev['evidence_id']}: kind={ev['kind']} result={ev['result']} reproducible={ev['reproducible']}{flag_s}"
+                f"    - {ev['evidence_id']}: kind={ev['kind']} result={ev['result']} reproducible={ev['reproducible']}{basis_s}{flag_s}"
             )
         out_edges = data["edges"]["outgoing"]
         in_edges = data["edges"]["incoming"]
@@ -192,9 +206,16 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         lines.append(f"  id: {data['id']} ({data['kind']})")
         lines.append(f"  statement: {data['statement']}")
         lines.append(
-            f"  confidence: {data['confidence']} | validity: {data['validity']} | needs_review: {data.get('needs_review', False)} | delegated: {data.get('delegated', False)}"
+            f"  confidence: {data['confidence']} | validity: {data['validity']} | needs_review: {data.get('needs_review', False)} | delegated: {data.get('delegated', False)} | hearsay_only: {data.get('hearsay_only', False)}"
         )
-        lines.append(f"  scope: {json.dumps(data['scope'], ensure_ascii=False, sort_keys=True)}")
+        lines.append(
+            f"  scope: {json.dumps(data['scope'], ensure_ascii=False, sort_keys=True)} | scope_universal: {data.get('scope_universal', False)}"
+        )
+        if data.get("question_status"):
+            ans_s = f" -> {data['answer_node']}" if data.get("answer_node") else ""
+            lines.append(f"  question_status: {data['question_status']}{ans_s}")
+        if data.get("blocked_by_open_question"):
+            lines.append(f"  blocked_by_open_question: {', '.join(data['blocked_by_open_question'])}")
         if data.get("options"):
             opts = ", ".join(f"{o['key']}[{o['state']}]" for o in data["options"])
             lines.append(f"  options: {opts}")
@@ -243,6 +264,8 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         def _format_why_node(node: dict[str, Any], indent: str, is_root: bool = False) -> None:
             conf_s = node["confidence"] if node["confidence"] is not None else "null"
             badges = list(node.get("badges", []))
+            if node.get("question_status"):
+                badges.append(f"status={node['question_status']}")
             if node.get("deprecated"):
                 badges.append("deprecated")
             if node.get("delegated"):
@@ -276,6 +299,8 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
             for item in nodes_in_layer:
                 conf_s = item["confidence"] if item["confidence"] is not None else "null"
                 badges = list(item.get("badges", []))
+                if item.get("question_status"):
+                    badges.append(f"status={item['question_status']}")
                 if item.get("deprecated"):
                     badges.append("deprecated")
                 if item.get("delegated"):
@@ -297,6 +322,8 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         def _render_directed_node(node: dict[str, Any], indent: str, is_root: bool = False) -> None:
             conf_s = node["confidence"] if node["confidence"] is not None else "null"
             badges = list(node.get("badges", []))
+            if node.get("question_status"):
+                badges.append(f"status={node['question_status']}")
             if node.get("deprecated"):
                 badges.append("deprecated")
             if node.get("delegated"):
@@ -324,6 +351,8 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         def _render_tree_node(node: dict[str, Any], indent: str) -> None:
             conf_s = node["confidence"] if node["confidence"] is not None else "null"
             badges = list(node.get("badges", []))
+            if node.get("question_status"):
+                badges.append(f"status={node['question_status']}")
             if node.get("deprecated"):
                 badges.append("deprecated")
             if node.get("delegated"):
@@ -342,6 +371,37 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
 
         for root_node in data.get("roots", []):
             _render_tree_node(root_node, "")
+
+    elif command == "questions":
+        for q in data.get("questions", []):
+            blk_s = ", ".join(q["blocked_decisions"]) if q["blocked_decisions"] else "-"
+            ans_s = f" -> {q['answer_node']}" if q.get("answer_node") else ""
+            lines.append(
+                f"  [{q['id']}] status={q['status']}{ans_s} | blocked_decisions={blk_s} | {q['statement']}"
+            )
+            if q.get("why_it_matters"):
+                lines.append(f"    why_it_matters: {q['why_it_matters']}")
+
+    elif command == "stats":
+        rb = data["readback"]
+        acc_pct = f"{rb['accepted_ratio'] * 100:.1f}%" if rb["accepted_ratio"] is not None else "N/A"
+        ed_pct = f"{rb['edited_ratio'] * 100:.1f}%" if rb["edited_ratio"] is not None else "N/A"
+        if lang == "zh":
+            lines.append(
+                f"  预览次数: {data['preview_count']}（成功 {data['preview_ok_count']}，被拒 {data['preview_rejected_count']}） | 提交次数: {data['commit_count']}（成功 {data['commit_ok_count']}，被拒 {data['commit_rejected_count']}）"
+            )
+            lines.append(f"  被拒总数: {data['rejected_count']} | 错误码分布: {json.dumps(data['rejected_by_code'], ensure_ascii=False, sort_keys=True)}")
+            lines.append(
+                f"  复述首次反应 (已提交带 first_reaction 分母={rb['total_with_reaction']}): accepted_as_is={rb['accepted_as_is']} ({acc_pct}), edited={rb['edited']} ({ed_pct})"
+            )
+        else:
+            lines.append(
+                f"  previews: {data['preview_count']} (ok={data['preview_ok_count']}, rejected={data['preview_rejected_count']}) | commits: {data['commit_count']} (ok={data['commit_ok_count']}, rejected={data['commit_rejected_count']})"
+            )
+            lines.append(f"  rejected_total: {data['rejected_count']} | by_code: {json.dumps(data['rejected_by_code'], ensure_ascii=False, sort_keys=True)}")
+            lines.append(
+                f"  readback_first_reaction (committed denom={rb['total_with_reaction']}): accepted_as_is={rb['accepted_as_is']} ({acc_pct}), edited={rb['edited']} ({ed_pct})"
+            )
 
     elif command == "check":
         if data.get("verbose"):

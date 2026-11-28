@@ -9,6 +9,7 @@ from typing import Any
 
 from quine_belief.core.errors import BusinessError
 from quine_belief.core.models import (
+    ANSWER_NODE_KINDS,
     CONFIDENCE_RANK,
     EPISTEMIC_KINDS,
     VERIFIABLE_EVIDENCE_KINDS,
@@ -303,6 +304,24 @@ def compute_node_needs_review(state: GraphState, node: NodeState) -> bool:
     return False
 
 
+def compute_hearsay_only(node: NodeState, evidence_list: list[EvidenceState]) -> bool:
+    """Return True iff fact node has >=1 un-retracted supports evidence and all are told_by testimony."""
+    if node.kind != "fact":
+        return False
+    sup = [e for e in evidence_list if not e.retracted and e.result == "supports"]
+    return len(sup) > 0 and all(e.kind == "testimony" and e.basis == "told_by" for e in sup)
+
+
+def compute_blocked_by_open_question(state: GraphState, node: NodeState) -> list[str]:
+    """Return sorted open question IDs connected via confirmed depends edges from node."""
+    blocked: list[str] = []
+    for dst in sorted(state.confirmed_depends_adj.get(node.id, ())):
+        u = state.nodes.get(dst)
+        if u is not None and u.kind == "question" and u.question_status == "open":
+            blocked.append(dst)
+    return blocked
+
+
 def compute_card_digest(
     validity: str,
     confidence: str | None,
@@ -313,6 +332,8 @@ def compute_card_digest(
     options_summary: list[tuple[str, str]] | None = None,
     under_ref: tuple[str, str] | None = None,
     delegated: bool = False,
+    hearsay_only: bool = False,
+    blocked_by_open_question: list[str] | None = None,
 ) -> str:
     """Compute SHA-256 status_digest for a node conclusion card."""
     payload: dict[str, object] = {
@@ -327,15 +348,22 @@ def compute_card_digest(
         payload["options"] = [[k, st] for k, st in sorted(options_summary)]
     if under_ref is not None:
         payload["under"] = [under_ref[0], under_ref[1]]
+    if hearsay_only:
+        payload["hearsay_only"] = True
+    if blocked_by_open_question:
+        payload["blocked_by_open_question"] = sorted(blocked_by_open_question)
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
 def derive_all(state: GraphState) -> None:
-    """Recompute needs_review, conflicts, and card status_digests across GraphState."""
-    # 1. needs_review per node
-    for node in state.nodes.values():
+    """Recompute needs_review, hearsay_only, question blocks, conflicts, and card status_digests across GraphState."""
+    # 1. needs_review, hearsay_only, and blocked_by_open_question per node
+    for nid, node in state.nodes.items():
         node.needs_review = compute_node_needs_review(state, node)
+        ev_list = [state.evidence[eid] for eid in state.node_evidence.get(nid, []) if eid in state.evidence]
+        node.hearsay_only = compute_hearsay_only(node, ev_list)
+        node.blocked_by_open_question = compute_blocked_by_open_question(state, node)
 
     # 2. Conflicts: confirmed contradicts between two validity=in and non-deprecated nodes
     for node in state.nodes.values():
@@ -415,6 +443,8 @@ def derive_all(state: GraphState) -> None:
             options_summary=opts_summary,
             under_ref=under_ref,
             delegated=node.delegated,
+            hearsay_only=node.hearsay_only,
+            blocked_by_open_question=node.blocked_by_open_question,
         )
 
     while topo_q:
@@ -468,11 +498,23 @@ def _apply_event_impl(
 
     if source.get("kind") == "conversation_summary":
         state.conversation_summary_events.append(ev_id)
+    actor = event.get("actor", {})
+    if actor.get("type") == "ai" and source.get("kind") == "human_utterance":
+        if not isinstance(source.get("confirmation"), dict):
+            state.no_confirmation_events.append(ev_id)
     ref_val = source.get("ref")
+    conf_obj = source.get("confirmation")
+    conf_quote = conf_obj.get("quote") if isinstance(conf_obj, dict) else None
     if isinstance(ref_val, str) and ref_val.strip() != "" and "://" not in ref_val:
-        if "/" in ref_val or "\\" in ref_val or "." in ref_val or source.get("quote") is not None:
+        if (
+            "/" in ref_val
+            or "\\" in ref_val
+            or "." in ref_val
+            or source.get("quote") is not None
+            or conf_quote is not None
+        ):
             state.quote_source_events.append(
-                (ev_id, subject, source.get("kind"), source.get("quote"), ref_val)
+                (ev_id, subject, source.get("kind"), source.get("quote"), conf_quote, ref_val)
             )
 
     if ev_type == "node.created":
@@ -487,8 +529,11 @@ def _apply_event_impl(
             kind=kind,
             statement=payload["statement"],
             scope=dict(payload.get("scope") or {}),
+            scope_universal=bool(payload.get("scope_universal", False)) if kind == "fact" else False,
             review_after=payload.get("review_after"),
             falsifier=payload.get("falsifier"),
+            why_it_matters=payload.get("why_it_matters") if kind == "question" else None,
+            question_status="open" if kind == "question" else None,
             tags=list(payload.get("tags") or []),
             note=payload.get("note"),
             selection=selection,
@@ -742,9 +787,16 @@ def _apply_event_impl(
             uri=payload.get("uri"),
             note=payload.get("note"),
             file_sha256=payload.get("file_sha256"),
+            basis=payload.get("basis"),
+            certainty=payload.get("certainty"),
+            told_by=payload.get("told_by"),
             scope_conflict=scopes_conflict(node.scope, ev_scope),
             event_id=ev_id,
         )
+        if payload["kind"] == "testimony" and (
+            payload.get("basis") is None or payload.get("certainty") is None
+        ):
+            state.testimony_no_basis_events.append(ev_id)
         state.evidence[evidence_id] = ev_obj
         state.node_evidence.setdefault(subject, []).append(evidence_id)
         node.last_event_id = ev_id
@@ -902,6 +954,75 @@ def _apply_event_impl(
         )
         if is_confidence_downgrade(old_conf, node.confidence):
             node.state_ts = ts
+
+    elif ev_type == "question.answered":
+        node = state.nodes.get(subject)
+        if node is None:
+            record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
+            return
+        if node.kind != "question":
+            record_or_raise(
+                "NOT_A_QUESTION",
+                "err.not_a_question",
+                node_id=subject,
+                kind=node.kind,
+            )
+            return
+        if node.question_status != "open":
+            record_or_raise(
+                "QUESTION_ALREADY_CLOSED",
+                "err.question_already_closed",
+                node_id=subject,
+                status=node.question_status,
+            )
+            return
+        ans_id = payload["answer_node"]
+        ans_node = state.nodes.get(ans_id)
+        if ans_node is None:
+            record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=ans_id)
+            return
+        if ans_node.kind not in ANSWER_NODE_KINDS:
+            record_or_raise(
+                "INVALID_ANSWER_NODE",
+                "err.invalid_answer_node",
+                node_id=subject,
+                answer_node=ans_id,
+                kind=ans_node.kind,
+            )
+            return
+        node.question_status = "answered"
+        node.answer_node = ans_id
+        node.question_note = payload["note"]
+        node.state_ts = ts
+        node.last_event_id = ev_id
+        node.updated_at = ts
+
+    elif ev_type == "question.dropped":
+        node = state.nodes.get(subject)
+        if node is None:
+            record_or_raise("NODE_NOT_FOUND", "err.node_not_found", node_id=subject)
+            return
+        if node.kind != "question":
+            record_or_raise(
+                "NOT_A_QUESTION",
+                "err.not_a_question",
+                node_id=subject,
+                kind=node.kind,
+            )
+            return
+        if node.question_status != "open":
+            record_or_raise(
+                "QUESTION_ALREADY_CLOSED",
+                "err.question_already_closed",
+                node_id=subject,
+                status=node.question_status,
+            )
+            return
+        node.question_status = "dropped"
+        node.question_note = payload["reason"]
+        node.state_ts = ts
+        node.last_event_id = ev_id
+        node.updated_at = ts
 
     elif ev_type in ("edge.proposed", "edge.resolved"):
         e_ref = payload["edge"]

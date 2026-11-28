@@ -32,7 +32,8 @@ def run_doctor(project_root: Path) -> dict[str, Any]:
     gitignore_ok = False
     if gitignore_path.is_file():
         try:
-            gitignore_ok = ".cache/" in gitignore_path.read_text(encoding="utf-8")
+            gi_text = gitignore_path.read_text(encoding="utf-8")
+            gitignore_ok = ".cache/" in gi_text and "telemetry/" in gi_text
         except OSError:
             gitignore_ok = False
 

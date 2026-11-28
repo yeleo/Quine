@@ -21,6 +21,10 @@ from quine_belief.core.models import (
     ACTOR_REQUIRED,
     ACTOR_TYPES,
     AMBIGUOUS_CONFIRMATION_PHRASES,
+    CERTAINTY_MARKERS_EN,
+    CERTAINTY_MARKERS_ZH,
+    CONFIRMATION_ALLOWED,
+    CONFIRMATION_FIRST_REACTIONS,
     DECISION_SELECTIONS,
     DEFEATER_RESOLUTIONS,
     EDGE_REF_FIELDS,
@@ -31,15 +35,22 @@ from quine_belief.core.models import (
     EVIDENCE_KINDS,
     EVIDENCE_RESULTS,
     EVENT_TYPES,
+    HEDGING_MARKERS_EN,
+    HEDGING_MARKERS_ZH,
+    HEDGING_NEGATIONS,
     HUMAN_GATED_ALWAYS,
     NODE_KINDS,
     OPTION_STATES,
     PAYLOAD_ALLOWED,
+    REJECTED_TESTIMONY_BASES,
+    REJECTED_TESTIMONY_CERTAINTIES,
     SEARCH_KINDS,
     SEARCH_OUTCOMES,
     SOURCE_ALLOWED,
     SOURCE_KINDS,
     SOURCE_REQUIRED,
+    TESTIMONY_BASES,
+    TESTIMONY_CERTAINTIES,
     UNDER_EDGE_REF_FIELDS,
     GraphState,
 )
@@ -49,6 +60,145 @@ from quine_belief.core.sandbox import verify_evidence_for_append
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 ENVELOPE_REQUIRED_OPTIONAL_ID_TS = ENVELOPE_REQUIRED - {"id", "ts"}
 EDGE_RESOLVED_STATES = EDGE_STATES - {"proposed"}
+
+
+def _compile_marker_pattern(markers_zh: tuple[str, ...], markers_en: tuple[str, ...]) -> re.Pattern[str]:
+    parts: list[str] = []
+    for phrase in sorted(markers_zh, key=len, reverse=True):
+        parts.append(re.escape(phrase))
+    for phrase in sorted(markers_en, key=len, reverse=True):
+        tokens = phrase.split()
+        joined = r"\s+".join(re.escape(t) for t in tokens)
+        parts.append(rf"(?<![A-Za-z0-9_]){joined}(?![A-Za-z0-9_])")
+    return re.compile("|".join(parts), re.IGNORECASE)
+
+
+_HEDGING_NEG_RE = _compile_marker_pattern(
+    tuple(m for m in HEDGING_NEGATIONS if not m.isascii()),
+    tuple(m for m in HEDGING_NEGATIONS if m.isascii()),
+)
+_HEDGING_POS_RE = _compile_marker_pattern(HEDGING_MARKERS_ZH, HEDGING_MARKERS_EN)
+_CERTAINTY_POS_RE = _compile_marker_pattern(CERTAINTY_MARKERS_ZH, CERTAINTY_MARKERS_EN)
+
+
+def _normalize_hedging_text(text: str) -> str:
+    return text.replace("’", "'").replace("‘", "'")
+
+
+def contains_hedging(text: str) -> bool:
+    """Return True if text contains heuristic hedging or uncertainty negation markers."""
+    norm = _normalize_hedging_text(text)
+    return bool(_HEDGING_NEG_RE.search(norm) or _HEDGING_POS_RE.search(norm))
+
+
+def contains_certainty(text: str) -> bool:
+    """Return True if text contains certainty markers after masking uncertainty negations."""
+    norm = _normalize_hedging_text(text)
+    masked = _HEDGING_NEG_RE.sub(" ", norm)
+    return bool(_CERTAINTY_POS_RE.search(masked))
+
+
+def validate_hedged_fact(source: dict[str, Any]) -> None:
+    """Reject hedged fact quotes unless source.quote or confirmation.quote asserts certainty."""
+    quote = source.get("quote")
+    if not isinstance(quote, str) or not quote.strip():
+        return
+    if not contains_hedging(quote):
+        return
+    if contains_certainty(quote):
+        return
+    confirmation = source.get("confirmation")
+    conf_quote = confirmation.get("quote") if isinstance(confirmation, dict) else None
+    if isinstance(conf_quote, str) and conf_quote.strip() and contains_certainty(conf_quote):
+        return
+    raise BusinessError("HEDGED_FACT", "err.hedged_fact")
+
+
+def _validate_source_confirmation(conf: object, source: dict[str, Any]) -> None:
+    if not isinstance(conf, dict):
+        raise BusinessError(
+            "VALIDATION_ERROR",
+            "err.invalid_source",
+            detail="source.confirmation must be an object",
+        )
+    keys = set(conf.keys())
+    unknown = sorted(keys - CONFIRMATION_ALLOWED)
+    if unknown:
+        raise BusinessError(
+            "UNKNOWN_FIELD",
+            "err.invalid_source",
+            detail=f"unknown confirmation field(s): {', '.join(unknown)}",
+        )
+    raw_saq = conf.get("same_as_quote")
+    if "same_as_quote" in conf and raw_saq is not None and type(raw_saq) is not bool:
+        raise BusinessError(
+            "VALIDATION_ERROR",
+            "err.invalid_source",
+            detail="source.confirmation.same_as_quote must be a boolean",
+        )
+    same_as_quote = bool(raw_saq) if raw_saq is not None else False
+
+    if same_as_quote:
+        if "quote" in conf and conf["quote"] is not None and not _is_non_empty_str(conf["quote"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.invalid_source",
+                detail="source.confirmation.quote must be a non-empty string",
+            )
+        if ("quote" not in conf or conf["quote"] is None) and not _is_non_empty_str(source.get("quote")):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.invalid_source",
+                detail="source.confirmation.same_as_quote=true requires non-empty source.quote",
+            )
+        if "readback" in conf and conf["readback"] is not None and not _is_non_empty_str(conf["readback"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.invalid_source",
+                detail="source.confirmation.readback must be a non-empty string",
+            )
+    else:
+        if "quote" not in conf or conf["quote"] is None:
+            raise BusinessError(
+                "MISSING_FIELD",
+                "err.invalid_source",
+                detail="missing source.confirmation.quote",
+            )
+        if not _is_non_empty_str(conf["quote"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.invalid_source",
+                detail="source.confirmation.quote must be a non-empty string",
+            )
+        if "readback" not in conf or conf["readback"] is None:
+            raise BusinessError(
+                "MISSING_FIELD",
+                "err.invalid_source",
+                detail="missing source.confirmation.readback",
+            )
+        if not _is_non_empty_str(conf["readback"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.invalid_source",
+                detail="source.confirmation.readback must be a non-empty string",
+            )
+
+    if "first_reaction" in conf and conf["first_reaction"] is not None:
+        fr = conf["first_reaction"]
+        if not isinstance(fr, str) or fr not in CONFIRMATION_FIRST_REACTIONS:
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.invalid_source",
+                detail="source.confirmation.first_reaction must be 'accepted_as_is' or 'edited'",
+            )
+    if "rounds" in conf and conf["rounds"] is not None:
+        rounds = conf["rounds"]
+        if type(rounds) is not int or rounds < 1:
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.invalid_source",
+                detail="source.confirmation.rounds must be an integer >= 1",
+            )
 
 
 def _is_non_empty_str(val: object) -> bool:
@@ -269,6 +419,8 @@ def validate_envelope_structure(event: dict[str, Any], *, require_id_ts: bool = 
                 "err.invalid_source",
                 detail="source.kind='delegated' requires non-empty quote and rationale",
             )
+    if "confirmation" in source and source["confirmation"] is not None:
+        _validate_source_confirmation(source["confirmation"], source)
 
     causes = event["causes"]
     if not isinstance(causes, list) or not all(_is_non_empty_str(c) for c in causes):
@@ -408,6 +560,48 @@ def validate_payload_structure(event: dict[str, Any]) -> None:
                     event_type=ev_type,
                     field="revisit_if",
                     detail="must be a string",
+                )
+        if "scope_universal" in payload and payload["scope_universal"] is not None:
+            if type(payload["scope_universal"]) is not bool:
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="scope_universal",
+                    detail="must be a boolean",
+                )
+            if kind != "fact":
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="scope_universal",
+                    detail="only allowed when kind is 'fact'",
+                )
+            if payload["scope_universal"] is True and isinstance(payload.get("scope"), dict) and len(payload["scope"]) > 0:
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="scope_universal",
+                    detail="cannot set scope_universal=true together with non-empty scope",
+                )
+        if "why_it_matters" in payload and payload["why_it_matters"] is not None:
+            if kind != "question":
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="why_it_matters",
+                    detail="only allowed when kind is 'question'",
+                )
+            if not _is_non_empty_str(payload["why_it_matters"]):
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="why_it_matters",
+                    detail="must be a non-empty string",
                 )
 
     elif ev_type == "node.revised":
@@ -678,6 +872,82 @@ def validate_payload_structure(event: dict[str, Any]) -> None:
                     "err.excerpt_required",
                     path=payload["path"],
                 )
+        ev_kind = payload["kind"]
+        if ev_kind != "testimony":
+            for tf in ("basis", "certainty", "told_by"):
+                if tf in payload and payload[tf] is not None:
+                    raise BusinessError(
+                        "VALIDATION_ERROR",
+                        "err.payload_field",
+                        event_type=ev_type,
+                        field=tf,
+                        detail="only allowed when kind is 'testimony'",
+                    )
+        else:
+            basis_val = payload.get("basis")
+            if "basis" in payload and basis_val is not None:
+                if not isinstance(basis_val, str):
+                    raise BusinessError(
+                        "VALIDATION_ERROR",
+                        "err.payload_field",
+                        event_type=ev_type,
+                        field="basis",
+                        detail="must be a string",
+                    )
+                if basis_val in REJECTED_TESTIMONY_BASES:
+                    raise BusinessError(
+                        "TESTIMONY_REQUIRES_CONJECTURE",
+                        "err.testimony_guess_or_assumed",
+                        field="basis",
+                        value=basis_val,
+                    )
+                if basis_val not in TESTIMONY_BASES:
+                    raise BusinessError(
+                        "VALIDATION_ERROR",
+                        "err.payload_field",
+                        event_type=ev_type,
+                        field="basis",
+                        detail=f"unsupported testimony basis {basis_val!r}",
+                    )
+            cert_val = payload.get("certainty")
+            if "certainty" in payload and cert_val is not None:
+                if not isinstance(cert_val, str):
+                    raise BusinessError(
+                        "VALIDATION_ERROR",
+                        "err.payload_field",
+                        event_type=ev_type,
+                        field="certainty",
+                        detail="must be a string",
+                    )
+                if cert_val in REJECTED_TESTIMONY_CERTAINTIES:
+                    raise BusinessError(
+                        "TESTIMONY_REQUIRES_CONJECTURE",
+                        "err.testimony_guess_or_assumed",
+                        field="certainty",
+                        value=cert_val,
+                    )
+                if cert_val not in TESTIMONY_CERTAINTIES:
+                    raise BusinessError(
+                        "VALIDATION_ERROR",
+                        "err.payload_field",
+                        event_type=ev_type,
+                        field="certainty",
+                        detail=f"unsupported testimony certainty {cert_val!r}",
+                    )
+            if basis_val == "told_by":
+                if not _is_non_empty_str(payload.get("told_by")):
+                    raise BusinessError(
+                        "TESTIMONY_TOLD_BY_REQUIRED",
+                        "err.testimony_told_by_required",
+                    )
+            elif "told_by" in payload and payload["told_by"] is not None:
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field="told_by",
+                    detail="only allowed when basis is 'told_by'",
+                )
 
     elif ev_type == "evidence.retracted":
         require(("evidence_id", "reason"))
@@ -813,6 +1083,36 @@ def validate_payload_structure(event: dict[str, Any]) -> None:
                 detail="must be a non-empty string",
             )
 
+    elif ev_type == "question.answered":
+        require(("answer_node", "note"))
+        if not _is_non_empty_str(payload["answer_node"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="answer_node",
+                detail="must be a non-empty string",
+            )
+        if not _is_non_empty_str(payload["note"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="note",
+                detail="must be a non-empty string",
+            )
+
+    elif ev_type == "question.dropped":
+        require(("reason",))
+        if not _is_non_empty_str(payload["reason"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.payload_field",
+                event_type=ev_type,
+                field="reason",
+                detail="must be a non-empty string",
+            )
+
 
 def is_human_gated_event(event: dict[str, Any]) -> bool:
     """Return True if event requires human approval / quote verification when actor.type == 'ai'."""
@@ -945,10 +1245,11 @@ def validate_delegated_target(event: dict[str, Any], state: GraphState | None = 
 
 
 def validate_human_gate(event: dict[str, Any], state: GraphState | None = None) -> None:
-    """Enforce human approval / quote verification, ambiguous-reply rejection, and delegation boundaries."""
+    """Enforce human approval / quote verification, source.confirmation, ambiguous-reply rejection, and delegation."""
     source = event.get("source", {})
     skind = source.get("kind")
     quote = source.get("quote")
+    actor = event.get("actor", {})
 
     if skind == "human_utterance" and isinstance(quote, str) and _is_non_empty_str(quote):
         if is_ambiguous_confirmation(quote):
@@ -957,23 +1258,40 @@ def validate_human_gate(event: dict[str, Any], state: GraphState | None = None) 
     if skind == "delegated":
         validate_delegated_target(event, state)
 
-    if not is_human_gated_event(event):
-        return
-    actor = event.get("actor", {})
-    if actor.get("type") != "ai":
-        return
-    if skind == "conversation_summary":
-        return
-    if skind == "delegated" and _is_non_empty_str(quote) and _is_non_empty_str(source.get("rationale")):
-        return
-    if skind == "human_utterance" and _is_non_empty_str(quote):
-        return
-    raise BusinessError(
-        "HUMAN_GATE_VIOLATION",
-        "err.human_gate_violation",
-        event_type=str(event.get("type")),
-        subject=str(event.get("subject")),
-    )
+    is_gated = is_human_gated_event(event)
+    if is_gated and actor.get("type") == "ai":
+        if skind == "conversation_summary":
+            return
+        if skind == "delegated" and _is_non_empty_str(quote) and _is_non_empty_str(source.get("rationale")):
+            return
+        if skind != "human_utterance" or not _is_non_empty_str(quote):
+            raise BusinessError(
+                "HUMAN_GATE_VIOLATION",
+                "err.human_gate_violation",
+                event_type=str(event.get("type")),
+                subject=str(event.get("subject")),
+            )
+
+    if actor.get("type") == "ai" and skind == "human_utterance":
+        if not _is_non_empty_str(quote):
+            raise BusinessError(
+                "HUMAN_GATE_VIOLATION",
+                "err.human_gate_violation",
+                event_type=str(event.get("type")),
+                subject=str(event.get("subject")),
+            )
+        confirmation = source.get("confirmation")
+        if not isinstance(confirmation, dict):
+            raise BusinessError(
+                "CONFIRMATION_REQUIRED",
+                "err.confirmation_required",
+                event_type=str(event.get("type")),
+                subject=str(event.get("subject")),
+            )
+        conf_quote = confirmation.get("quote")
+        if isinstance(conf_quote, str) and _is_non_empty_str(conf_quote):
+            if is_ambiguous_confirmation(conf_quote):
+                raise BusinessError("AMBIGUOUS_CONFIRMATION", "err.ambiguous_confirmation")
 
 
 def check_event_redaction(

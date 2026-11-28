@@ -18,6 +18,23 @@ SRC_DIR = str(REPO_ROOT / "src")
 
 
 class TestT4ApplyAndAuxCommands(unittest.TestCase):
+    @staticmethod
+    def _conf(quote: str = "Confirmed", readback: str = "Readback confirmed") -> dict[str, object]:
+        return {
+            "quote": quote,
+            "readback": readback,
+            "first_reaction": "accepted_as_is",
+            "rounds": 1,
+        }
+
+    @staticmethod
+    def _snap_no_telemetry(root: Path) -> dict[str, bytes]:
+        return {
+            k: v
+            for k, v in snapshot_tree_bytes(root / "quine-data").items()
+            if not k.startswith("telemetry/") and k != ".cache/write.lock"
+        }
+
     def _init_workspace(self) -> Path:
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -50,14 +67,22 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "op": "add_node",
                     "kind": "goal",
                     "statement": "Ship reliable CLI",
-                    "source": {"kind": "human_utterance", "quote": "Goal: ship reliable CLI"},
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "Goal: ship reliable CLI",
+                        "confirmation": self._conf(),
+                    },
                 },
                 {
                     "op": "add_node",
                     "kind": "decision",
                     "statement": "Pick storage format",
                     "selection": "single",
-                    "source": {"kind": "human_utterance", "quote": "Choose storage format"},
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "Choose storage format",
+                        "confirmation": self._conf(),
+                    },
                 },
                 {
                     "op": "define_option",
@@ -65,7 +90,11 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "key": "jsonl",
                     "summary": "Append-only JSONL",
                     "state": "chosen",
-                    "source": {"kind": "human_utterance", "quote": "Use JSONL"},
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "Use JSONL",
+                        "confirmation": {"same_as_quote": True},
+                    },
                 },
                 {
                     "op": "link",
@@ -82,14 +111,18 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "type": "supports",
                     "state": "confirmed",
                     "note": "Confirmed link",
-                    "source": {"kind": "human_utterance", "quote": "Confirm D1 supports G1"},
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "Confirm D1 supports G1",
+                        "confirmation": {"same_as_quote": True},
+                    },
                 },
             ],
         }
         ops_file = root / "ops.json"
         ops_file.write_text(json.dumps(ops_doc, ensure_ascii=False, indent=2), encoding="utf-8")
 
-        before_snap = snapshot_tree_bytes(root / "quine-data")
+        before_snap = self._snap_no_telemetry(root)
 
         # Default preview (human output + json output)
         c_h, out_h, err_h = run_cli(
@@ -101,7 +134,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
         self.assertIn("D1(decision)", out_h)
         self.assertIn("human_gated_ops (2)", out_h)
         self.assertIn("digest:", out_h)
-        self.assertEqual(snapshot_tree_bytes(root / "quine-data"), before_snap)
+        self.assertEqual(self._snap_no_telemetry(root), before_snap)
 
         c_j, out_j, _ = run_cli(
             ["--root", str(root), "--json", "apply", "--file", str(ops_file), "--actor-type", "ai", "--actor-id", "tester"]
@@ -114,7 +147,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
         self.assertEqual([g["index"] for g in preview["gated_ops"]], [3, 5])
         digest = preview["digest"]
         self.assertEqual(len(digest), 64)
-        self.assertEqual(snapshot_tree_bytes(root / "quine-data"), before_snap)
+        self.assertEqual(self._snap_no_telemetry(root), before_snap)
 
         # --commit without --expect-digest -> exit 2
         c_no_dig, _, _ = run_cli(["--root", str(root), "apply", "--file", str(ops_file), "--commit"])
@@ -144,7 +177,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
         )
         self.assertEqual(c_bad_dig, 1)
         self.assertEqual(json.loads(out_bad_dig)["code"], "DIGEST_MISMATCH")
-        self.assertEqual(snapshot_tree_bytes(root / "quine-data"), before_snap)
+        self.assertEqual(self._snap_no_telemetry(root), before_snap)
 
         # Matching digest -> atomic commit with +1ms ts increments
         c_com, out_com, err_com = run_cli(
@@ -182,7 +215,18 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
             json.dumps(
                 {
                     "schema": "quine-ops/1",
-                    "ops": [{"op": "add_node", "kind": "fact", "statement": "Auto F", "source": {"kind": "human_utterance", "quote": "Fact"}}],
+                    "ops": [
+                        {
+                            "op": "add_node",
+                            "kind": "fact",
+                            "statement": "Auto F",
+                            "source": {
+                                "kind": "human_utterance",
+                                "quote": "Fact",
+                                "confirmation": self._conf(),
+                            },
+                        }
+                    ],
                 }
             ),
             encoding="utf-8",
@@ -225,13 +269,18 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
         failing_batch = {
             "schema": "quine-ops/1",
             "ops": [
-                {"op": "add_node", "kind": "goal", "statement": "Root goal", "source": {"kind": "human_utterance", "quote": "Goal"}},
+                {
+                    "op": "add_node",
+                    "kind": "goal",
+                    "statement": "Root goal",
+                    "source": {"kind": "human_utterance", "quote": "Goal", "confirmation": self._conf()},
+                },
                 {
                     "op": "add_node",
                     "kind": "conjecture",
                     "statement": "Fast enough",
                     "falsifier": "< 500 ops/sec",
-                    "source": {"kind": "human_utterance", "quote": "Check speed"},
+                    "source": {"kind": "human_utterance", "quote": "Check speed", "confirmation": self._conf()},
                 },
                 {
                     "op": "record_search",
@@ -251,7 +300,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                 },
             ],
         }
-        before = snapshot_tree_bytes(root / "quine-data")
+        before = self._snap_no_telemetry(root)
         c_fail, out_fail, _ = run_cli(
             ["--root", str(root), "--lang", "en", "--json", "apply", "--actor-type", "ai", "--actor-id", "bot"],
             stdin_text=json.dumps(failing_batch),
@@ -260,21 +309,36 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
         fail_res = json.loads(out_fail)
         self.assertIn("#4", fail_res["message"])
         self.assertIn("record_search", fail_res["message"])
-        self.assertEqual(snapshot_tree_bytes(root / "quine-data"), before)
+        self.assertEqual(self._snap_no_telemetry(root), before)
 
         # Now commit a full exercise covering all remaining 16 operations
         batch1 = {
             "schema": "quine-ops/1",
             "ops": [
-                {"op": "add_node", "kind": "goal", "statement": "Goal 1", "source": {"kind": "human_utterance", "quote": "Goal 1"}},
-                {"op": "add_node", "kind": "decision", "statement": "Dec 1", "source": {"kind": "human_utterance", "quote": "Dec 1"}},
-                {"op": "add_node", "kind": "decision", "statement": "Sub-dec", "source": {"kind": "human_utterance", "quote": "Sub-dec"}},
+                {
+                    "op": "add_node",
+                    "kind": "goal",
+                    "statement": "Goal 1",
+                    "source": {"kind": "human_utterance", "quote": "Goal 1", "confirmation": self._conf()},
+                },
+                {
+                    "op": "add_node",
+                    "kind": "decision",
+                    "statement": "Dec 1",
+                    "source": {"kind": "human_utterance", "quote": "Dec 1", "confirmation": self._conf()},
+                },
+                {
+                    "op": "add_node",
+                    "kind": "decision",
+                    "statement": "Sub-dec",
+                    "source": {"kind": "human_utterance", "quote": "Sub-dec", "confirmation": self._conf()},
+                },
                 {
                     "op": "add_node",
                     "kind": "conjecture",
                     "statement": "Fast enough",
                     "falsifier": "< 500 ops/sec",
-                    "source": {"kind": "human_utterance", "quote": "Test C1"},
+                    "source": {"kind": "human_utterance", "quote": "Test C1", "confirmation": self._conf()},
                 },
                 {
                     "op": "revise_node",
@@ -317,7 +381,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "op": "promote",
                     "id": "C1",
                     "reason": "Verified by E1 with defeater mitigated",
-                    "source": {"kind": "human_utterance", "quote": "Promote C1 to fact"},
+                    "source": {"kind": "human_utterance", "quote": "Promote C1 to fact", "confirmation": {"same_as_quote": True}},
                 },
                 {
                     "op": "define_option",
@@ -325,7 +389,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "key": "optA",
                     "summary": "Option A",
                     "state": "reserved",
-                    "source": {"kind": "human_utterance", "quote": "Add optA"},
+                    "source": {"kind": "human_utterance", "quote": "Add optA", "confirmation": {"same_as_quote": True}},
                 },
                 {
                     "op": "set_option_state",
@@ -333,7 +397,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "key": "optA",
                     "state": "chosen",
                     "reason": "Pick A",
-                    "source": {"kind": "human_utterance", "quote": "Choose optA"},
+                    "source": {"kind": "human_utterance", "quote": "Choose optA", "confirmation": {"same_as_quote": True}},
                 },
                 {
                     "op": "link",
@@ -349,7 +413,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "type": "supports",
                     "state": "confirmed",
                     "note": "Confirmed edge",
-                    "source": {"kind": "human_utterance", "quote": "Confirm D1 supports G1"},
+                    "source": {"kind": "human_utterance", "quote": "Confirm D1 supports G1", "confirmation": {"same_as_quote": True}},
                 },
                 {
                     "op": "link_under",
@@ -375,7 +439,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "op": "reaffirm",
                     "id": "D2",
                     "note": "Human confirms D2 placement",
-                    "source": {"kind": "human_utterance", "quote": "Confirmed D2 placement"},
+                    "source": {"kind": "human_utterance", "quote": "Confirmed D2 placement", "confirmation": {"same_as_quote": True}},
                 },
                 {
                     "op": "retract_evidence",
@@ -386,7 +450,7 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "op": "deprecate_node",
                     "id": "D2",
                     "reason": "Merged into D1",
-                    "source": {"kind": "human_utterance", "quote": "Deprecate D2"},
+                    "source": {"kind": "human_utterance", "quote": "Deprecate D2", "confirmation": {"same_as_quote": True}},
                 },
             ],
         }
@@ -440,7 +504,12 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
         ops_doc = {
             "schema": "quine-ops/1",
             "ops": [
-                {"op": "add_node", "kind": "goal", "statement": "Actor test", "source": {"kind": "human_utterance", "quote": "Actor test"}}
+                {
+                    "op": "add_node",
+                    "kind": "goal",
+                    "statement": "Actor test",
+                    "source": {"kind": "human_utterance", "quote": "Actor test", "confirmation": self._conf()},
+                }
             ],
         }
         stdin_bytes = json.dumps(ops_doc).encode("utf-8")
@@ -489,7 +558,11 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
                     "op": "add_node",
                     "kind": "goal",
                     "statement": statement_val,
-                    "source": {"kind": "human_utterance", "quote": quote_val},
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": quote_val,
+                        "confirmation": self._conf("确认保留引号\n以及换行", "目标复述"),
+                    },
                 }
             ],
         }
@@ -532,12 +605,12 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
     def test_aux_commands_ops_schema_example_and_next_id(self) -> None:
         root = self._init_workspace()
 
-        # ops-schema bilingual & covers all 16 ops
+        # ops-schema bilingual & covers all 20 ops
         c_en, out_en, _ = run_cli(["--lang", "en", "--json", "ops-schema"])
         self.assertEqual(c_en, 0)
         s_en = json.loads(out_en)["ops_schema"]
         self.assertEqual(set(s_en["operations"].keys()), set(OP_SPECS.keys()))
-        self.assertEqual(len(s_en["operations"]), 16)
+        self.assertEqual(len(s_en["operations"]), 20)
 
         c_zh, out_zh, _ = run_cli(["--lang", "zh", "ops-schema"])
         self.assertEqual(c_zh, 0)
@@ -557,8 +630,8 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
         c_bad_ex, _, _ = run_cli(["ops-example", "nonexistent_op"])
         self.assertEqual(c_bad_ex, 2)
 
-        # next-id empty store -> G1, F1, C1, D1; against dogfood -> G5, F10, C8, D20
-        for k, exp in (("goal", "G1"), ("fact", "F1"), ("conjecture", "C1"), ("decision", "D1")):
+        # next-id empty store -> G1, F1, C1, D1, Q1
+        for k, exp in (("goal", "G1"), ("fact", "F1"), ("conjecture", "C1"), ("decision", "D1"), ("question", "Q1")):
             c_n, out_n, _ = run_cli(["--root", str(root), "--json", "next-id", k])
             self.assertEqual(c_n, 0)
             self.assertEqual(json.loads(out_n)["next_id"], exp)

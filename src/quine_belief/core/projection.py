@@ -12,7 +12,9 @@ from typing import Any
 
 from quine_belief.core.derive import (
     _apply_event_impl,
+    compute_blocked_by_open_question,
     compute_card_digest,
+    compute_hearsay_only,
     compute_node_needs_review,
     replay_events_to_state,
 )
@@ -37,7 +39,7 @@ from quine_belief.core.models import (
 from quine_belief.core.store import get_data_dir
 from quine_belief.core.validate import validate_envelope_structure, validate_payload_structure
 
-PROJECTION_SCHEMA_VERSION = "4"
+PROJECTION_SCHEMA_VERSION = "5"
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS nodes (
@@ -45,8 +47,13 @@ CREATE TABLE IF NOT EXISTS nodes (
     kind TEXT NOT NULL,
     statement TEXT NOT NULL,
     scope_json TEXT NOT NULL,
+    scope_universal INTEGER NOT NULL DEFAULT 0,
     review_after TEXT,
     falsifier TEXT,
+    why_it_matters TEXT,
+    question_status TEXT,
+    answer_node TEXT,
+    question_note TEXT,
     tags_json TEXT NOT NULL,
     note TEXT,
     selection TEXT,
@@ -58,6 +65,8 @@ CREATE TABLE IF NOT EXISTS nodes (
     conflict INTEGER NOT NULL DEFAULT 0,
     conflicts_with_json TEXT NOT NULL DEFAULT '[]',
     has_accepted_defeater INTEGER NOT NULL DEFAULT 0,
+    hearsay_only INTEGER NOT NULL DEFAULT 0,
+    blocked_by_open_question_json TEXT NOT NULL DEFAULT '[]',
     state_ts TEXT,
     ack_ts TEXT NOT NULL DEFAULT '',
     needs_review INTEGER NOT NULL DEFAULT 0,
@@ -115,6 +124,9 @@ CREATE TABLE IF NOT EXISTS evidence (
     uri TEXT,
     note TEXT,
     file_sha256 TEXT,
+    basis TEXT,
+    certainty TEXT,
+    told_by TEXT,
     retracted INTEGER NOT NULL DEFAULT 0,
     retract_reason TEXT,
     scope_conflict INTEGER NOT NULL DEFAULT 0,
@@ -153,10 +165,15 @@ CREATE TABLE IF NOT EXISTS cards (
     kind TEXT NOT NULL,
     statement TEXT NOT NULL,
     scope_json TEXT NOT NULL,
+    scope_universal INTEGER NOT NULL DEFAULT 0,
+    question_status TEXT,
+    answer_node TEXT,
     confidence TEXT,
     validity TEXT NOT NULL,
     needs_review INTEGER NOT NULL DEFAULT 0,
     delegated INTEGER NOT NULL DEFAULT 0,
+    hearsay_only INTEGER NOT NULL DEFAULT 0,
+    blocked_by_open_question_json TEXT NOT NULL DEFAULT '[]',
     options_json TEXT NOT NULL DEFAULT '[]',
     under_json TEXT,
     depends_json TEXT NOT NULL,
@@ -361,8 +378,13 @@ def _populate_full_db(
             n.kind,
             n.statement,
             _json_canon(n.scope),
+            1 if n.scope_universal else 0,
             n.review_after,
             n.falsifier,
+            n.why_it_matters,
+            n.question_status,
+            n.answer_node,
+            n.question_note,
             _json_canon(n.tags),
             n.note,
             n.selection,
@@ -374,6 +396,8 @@ def _populate_full_db(
             1 if n.conflict else 0,
             _json_canon(n.conflicts_with),
             1 if n.has_accepted_defeater else 0,
+            1 if n.hearsay_only else 0,
+            _json_canon(n.blocked_by_open_question),
             n.state_ts,
             n.ack_ts,
             1 if n.needs_review else 0,
@@ -386,11 +410,13 @@ def _populate_full_db(
     ]
     conn.executemany(
         """INSERT INTO nodes (
-            id, kind, statement, scope_json, review_after, falsifier, tags_json, note,
-            selection, revisit_if, deprecated, deprecated_reason, confidence, validity,
-            conflict, conflicts_with_json, has_accepted_defeater, state_ts, ack_ts,
-            needs_review, delegated, last_event_id, created_at, updated_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            id, kind, statement, scope_json, scope_universal, review_after, falsifier,
+            why_it_matters, question_status, answer_node, question_note,
+            tags_json, note, selection, revisit_if, deprecated, deprecated_reason,
+            confidence, validity, conflict, conflicts_with_json, has_accepted_defeater,
+            hearsay_only, blocked_by_open_question_json,
+            state_ts, ack_ts, needs_review, delegated, last_event_id, created_at, updated_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         node_rows,
     )
 
@@ -471,6 +497,9 @@ def _populate_full_db(
             ev.uri,
             ev.note,
             ev.file_sha256,
+            ev.basis,
+            ev.certainty,
+            ev.told_by,
             1 if ev.retracted else 0,
             ev.retract_reason,
             1 if ev.scope_conflict else 0,
@@ -481,9 +510,10 @@ def _populate_full_db(
     conn.executemany(
         """INSERT INTO evidence (
             evidence_id, node_id, kind, method, result, scope_json, observed_at,
-            reproducible, excerpt, path, uri, note, file_sha256, retracted,
+            reproducible, excerpt, path, uri, note, file_sha256,
+            basis, certainty, told_by, retracted,
             retract_reason, scope_conflict, event_id
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         ev_rows,
     )
 
@@ -537,10 +567,15 @@ def _populate_full_db(
                 node.kind,
                 node.statement,
                 _json_canon(node.scope),
+                1 if node.scope_universal else 0,
+                node.question_status,
+                node.answer_node,
                 node.confidence,
                 node.validity,
                 1 if node.needs_review else 0,
                 1 if node.delegated else 0,
+                1 if node.hearsay_only else 0,
+                _json_canon(node.blocked_by_open_question),
                 _json_canon(opts_list),
                 _json_canon(under_info) if under_info is not None else None,
                 _json_canon(deps),
@@ -551,10 +586,11 @@ def _populate_full_db(
         )
     conn.executemany(
         """INSERT INTO cards (
-            node_id, kind, statement, scope_json, confidence, validity,
-            needs_review, delegated, options_json, under_json, depends_json,
+            node_id, kind, statement, scope_json, scope_universal, question_status, answer_node,
+            confidence, validity, needs_review, delegated, hearsay_only, blocked_by_open_question_json,
+            options_json, under_json, depends_json,
             evidence_counts_json, last_event_id, status_digest
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         card_rows,
     )
 
@@ -640,8 +676,13 @@ def _row_to_node(row: sqlite3.Row) -> NodeState:
         kind=row["kind"],
         statement=row["statement"],
         scope=json.loads(row["scope_json"]),
+        scope_universal=bool(row["scope_universal"]),
         review_after=row["review_after"],
         falsifier=row["falsifier"],
+        why_it_matters=row["why_it_matters"],
+        question_status=row["question_status"],
+        answer_node=row["answer_node"],
+        question_note=row["question_note"],
         tags=json.loads(row["tags_json"]),
         note=row["note"],
         selection=row["selection"],
@@ -653,6 +694,8 @@ def _row_to_node(row: sqlite3.Row) -> NodeState:
         conflict=bool(row["conflict"]),
         conflicts_with=json.loads(row["conflicts_with_json"]),
         has_accepted_defeater=bool(row["has_accepted_defeater"]),
+        hearsay_only=bool(row["hearsay_only"]),
+        blocked_by_open_question=json.loads(row["blocked_by_open_question_json"]),
         state_ts=row["state_ts"],
         ack_ts=row["ack_ts"],
         needs_review=bool(row["needs_review"]),
@@ -693,6 +736,9 @@ def _row_to_evidence(row: sqlite3.Row) -> EvidenceState:
         uri=row["uri"],
         note=row["note"],
         file_sha256=row["file_sha256"],
+        basis=row["basis"],
+        certainty=row["certainty"],
+        told_by=row["told_by"],
         retracted=bool(row["retracted"]),
         retract_reason=row["retract_reason"],
         scope_conflict=bool(row["scope_conflict"]),
@@ -917,6 +963,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
         fts_dirty_nodes: set[str] = set()
         ev_id_probes: set[str] = set()
         def_id_probes: set[str] = set()
+        answer_node_probes: set[str] = set()
         for _, _, ev in valid_events:
             et = ev["type"]
             if et in ("edge.proposed", "edge.resolved"):
@@ -930,6 +977,10 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                     ev_id_probes.add(ev["payload"]["evidence_id"])
                 elif et == "defeater.raised":
                     def_id_probes.add(ev["payload"]["defeater_id"])
+                elif et == "question.answered":
+                    ans_nid = ev["payload"].get("answer_node")
+                    if isinstance(ans_nid, str):
+                        answer_node_probes.add(ans_nid)
 
         dirty_closure: set[str] = set(seed_nodes)
         if seed_nodes:
@@ -1058,6 +1109,15 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                 ).fetchall():
                     outside_digests[row["node_id"]] = row["status_digest"]
 
+        if answer_node_probes:
+            ans_probe_list = [nid for nid in sorted(answer_node_probes) if nid not in overlay.nodes]
+            for start in range(0, len(ans_probe_list), 500):
+                chunk = ans_probe_list[start : start + 500]
+                ph = ",".join("?" for _ in chunk)
+                for row in conn.execute(f"SELECT * FROM nodes WHERE id IN ({ph})", tuple(chunk)).fetchall():
+                    n = _row_to_node(row)
+                    overlay.nodes[n.id] = n
+
         # Check evidence/defeater ID collisions against nodes outside dirty_closure
         if ev_id_probes:
             probe_list = [eid for eid in ev_id_probes if eid not in overlay.evidence]
@@ -1179,10 +1239,17 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
         # Restrict final updates to nodes actually in dirty_closure (and newly created ones)
         active_dirty = {nid for nid in dirty_closure if nid in overlay.nodes}
 
-        # Recompute needs_review, conflict flags, and topological status_digests on active_dirty
+        # Recompute needs_review, hearsay_only, question blocks, conflict flags, and topological status_digests on active_dirty
         for nid in active_dirty:
             node = overlay.nodes[nid]
             node.needs_review = compute_node_needs_review(overlay, node)
+            ev_list = [
+                overlay.evidence[eid]
+                for eid in overlay.node_evidence.get(nid, [])
+                if eid in overlay.evidence
+            ]
+            node.hearsay_only = compute_hearsay_only(node, ev_list)
+            node.blocked_by_open_question = compute_blocked_by_open_question(overlay, node)
             node.conflict = False
             node.conflicts_with = []
 
@@ -1265,6 +1332,8 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                 options_summary=opts_summary,
                 under_ref=under_ref,
                 delegated=node.delegated,
+                hearsay_only=node.hearsay_only,
+                blocked_by_open_question=node.blocked_by_open_question,
             )
 
         while topo_q:
@@ -1348,9 +1417,10 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             conn.executemany(
                 """INSERT INTO evidence (
                     evidence_id, node_id, kind, method, result, scope_json, observed_at,
-                    reproducible, excerpt, path, uri, note, file_sha256, retracted,
+                    reproducible, excerpt, path, uri, note, file_sha256,
+                    basis, certainty, told_by, retracted,
                     retract_reason, scope_conflict, event_id
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(evidence_id) DO UPDATE SET
                     retracted=excluded.retracted,
                     retract_reason=excluded.retract_reason,
@@ -1370,6 +1440,9 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         ev.uri,
                         ev.note,
                         ev.file_sha256,
+                        ev.basis,
+                        ev.certainty,
+                        ev.told_by,
                         1 if ev.retracted else 0,
                         ev.retract_reason,
                         1 if ev.scope_conflict else 0,
@@ -1426,8 +1499,13 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         n.kind,
                         n.statement,
                         scope_canon,
+                        1 if n.scope_universal else 0,
                         n.review_after,
                         n.falsifier,
+                        n.why_it_matters,
+                        n.question_status,
+                        n.answer_node,
+                        n.question_note,
                         _json_canon(n.tags),
                         n.note,
                         n.selection,
@@ -1439,6 +1517,8 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         1 if n.conflict else 0,
                         _json_canon(n.conflicts_with),
                         1 if n.has_accepted_defeater else 0,
+                        1 if n.hearsay_only else 0,
+                        _json_canon(n.blocked_by_open_question),
                         n.state_ts,
                         n.ack_ts,
                         1 if n.needs_review else 0,
@@ -1468,10 +1548,15 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         n.kind,
                         n.statement,
                         scope_canon,
+                        1 if n.scope_universal else 0,
+                        n.question_status,
+                        n.answer_node,
                         n.confidence,
                         n.validity,
                         1 if n.needs_review else 0,
                         1 if n.delegated else 0,
+                        1 if n.hearsay_only else 0,
+                        _json_canon(n.blocked_by_open_question),
                         _json_canon(opts_list),
                         _json_canon(under_info) if under_info is not None else None,
                         _json_canon(deps_card),
@@ -1483,17 +1568,24 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
 
             conn.executemany(
                 """INSERT INTO nodes (
-                    id, kind, statement, scope_json, review_after, falsifier, tags_json, note,
-                    selection, revisit_if, deprecated, deprecated_reason, confidence, validity,
-                    conflict, conflicts_with_json, has_accepted_defeater, state_ts, ack_ts,
+                    id, kind, statement, scope_json, scope_universal, review_after, falsifier,
+                    why_it_matters, question_status, answer_node, question_note,
+                    tags_json, note, selection, revisit_if, deprecated, deprecated_reason,
+                    confidence, validity, conflict, conflicts_with_json, has_accepted_defeater,
+                    hearsay_only, blocked_by_open_question_json, state_ts, ack_ts,
                     needs_review, delegated, last_event_id, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET
                     kind=excluded.kind,
                     statement=excluded.statement,
                     scope_json=excluded.scope_json,
+                    scope_universal=excluded.scope_universal,
                     review_after=excluded.review_after,
                     falsifier=excluded.falsifier,
+                    why_it_matters=excluded.why_it_matters,
+                    question_status=excluded.question_status,
+                    answer_node=excluded.answer_node,
+                    question_note=excluded.question_note,
                     tags_json=excluded.tags_json,
                     note=excluded.note,
                     selection=excluded.selection,
@@ -1505,6 +1597,8 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                     conflict=excluded.conflict,
                     conflicts_with_json=excluded.conflicts_with_json,
                     has_accepted_defeater=excluded.has_accepted_defeater,
+                    hearsay_only=excluded.hearsay_only,
+                    blocked_by_open_question_json=excluded.blocked_by_open_question_json,
                     state_ts=excluded.state_ts,
                     ack_ts=excluded.ack_ts,
                     needs_review=excluded.needs_review,
@@ -1516,18 +1610,24 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
 
             conn.executemany(
                 """INSERT INTO cards (
-                    node_id, kind, statement, scope_json, confidence, validity,
-                    needs_review, delegated, options_json, under_json, depends_json,
+                    node_id, kind, statement, scope_json, scope_universal, question_status, answer_node,
+                    confidence, validity, needs_review, delegated, hearsay_only,
+                    blocked_by_open_question_json, options_json, under_json, depends_json,
                     evidence_counts_json, last_event_id, status_digest
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(node_id) DO UPDATE SET
                     kind=excluded.kind,
                     statement=excluded.statement,
                     scope_json=excluded.scope_json,
+                    scope_universal=excluded.scope_universal,
+                    question_status=excluded.question_status,
+                    answer_node=excluded.answer_node,
                     confidence=excluded.confidence,
                     validity=excluded.validity,
                     needs_review=excluded.needs_review,
                     delegated=excluded.delegated,
+                    hearsay_only=excluded.hearsay_only,
+                    blocked_by_open_question_json=excluded.blocked_by_open_question_json,
                     options_json=excluded.options_json,
                     under_json=excluded.under_json,
                     depends_json=excluded.depends_json,
