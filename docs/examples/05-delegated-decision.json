@@ -1,0 +1,61 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "Organize belief store CLI write safety workflow",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Help organize the CLI write safety design."
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "Select preview-confirm digest algorithm for quine apply --commit",
+      "selection": "single",
+      "revisit_if": "Cross-host canonicalization requires signing instead of local SHA-256",
+      "source": {
+        "kind": "delegated",
+        "quote": "You decide how the preview digest guarantees what I review is what gets committed.",
+        "rationale": "SHA-256 over canonicalized JSON (resolved ops + actor) using stdlib hashlib is deterministic and zero-dependency."
+      }
+    },
+    {
+      "op": "define_option",
+      "decision": "D1",
+      "key": "sha256_canonical_json",
+      "summary": "SHA-256 of canonicalized ops + actor JSON",
+      "state": "chosen",
+      "source": {
+        "kind": "delegated",
+        "quote": "You decide how the preview digest guarantees what I review is what gets committed.",
+        "rationale": "Matches Quine's existing SHA-256 digest conventions and avoids external crypto libraries."
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "G1",
+      "type": "supports",
+      "rationale": "Preview-digest lock directly achieves write safety goal",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "G1",
+      "type": "supports",
+      "state": "confirmed",
+      "note": "Delegated edge resolution linking decision D1 to G1",
+      "source": {
+        "kind": "delegated",
+        "quote": "You decide how the preview digest guarantees what I review is what gets committed.",
+        "rationale": "D1 directly implements the write safety requirement of G1."
+      }
+    }
+  ]
+}

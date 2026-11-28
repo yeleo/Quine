@@ -1,0 +1,35 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "Audit existing legacy service codebase before proposing refactorings",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Inventory what we already have in this repo before editing anything."
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "Database connection pool in config implies max_workers <= 8 in deployment",
+      "falsifier": "Production env config or compose file sets max_workers > 8",
+      "note": "Inferred from reading repository source only; not yet confirmed by runtime metrics or author",
+      "source": {
+        "kind": "derivation",
+        "ref": "pyproject.toml"
+      }
+    },
+    {
+      "op": "link",
+      "src": "C1",
+      "dst": "G1",
+      "type": "supports",
+      "rationale": "Proposed dependency pending human confirmation during read-only inventory",
+      "source": {
+        "kind": "derivation"
+      }
+    }
+  ]
+}

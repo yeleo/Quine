@@ -13,6 +13,7 @@ DOC_PAIRS: tuple[tuple[str, str], ...] = (
     ("docs/en/data-model.md", "docs/zh/data-model.md"),
     ("docs/en/cli.md", "docs/zh/cli.md"),
     ("docs/en/dialogue-protocol.md", "docs/zh/dialogue-protocol.md"),
+    ("docs/en/dialogue-examples.md", "docs/zh/dialogue-examples.md"),
     ("docs/en/related-work.md", "docs/zh/related-work.md"),
     ("docs/en/adapters.md", "docs/zh/adapters.md"),
 )

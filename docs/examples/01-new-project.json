@@ -1,0 +1,70 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "Build a local-first Python CLI task tracker using only stdlib and JSON file storage",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "I want a local-first Python CLI task tracker with zero third-party dependencies, storing tasks in a local JSON file."
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "Choose CLI argument parsing strategy for zero-dependency tracker",
+      "selection": "single",
+      "revisit_if": "Subcommands exceed 15 or require shell completion plugins",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "How should we parse CLI arguments without third-party libraries?"
+      }
+    },
+    {
+      "op": "define_option",
+      "decision": "D1",
+      "key": "argparse",
+      "summary": "Use Python stdlib argparse with subparsers",
+      "state": "chosen",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Confirmed, use stdlib argparse."
+      }
+    },
+    {
+      "op": "define_option",
+      "decision": "D1",
+      "key": "manual_argv",
+      "summary": "Parse sys.argv manually with custom loops",
+      "state": "rejected",
+      "reason_rejected": "Stdlib argparse already handles help output, choices, and exit codes cleanly",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Confirmed, use stdlib argparse."
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "G1",
+      "type": "supports",
+      "rationale": "Stdlib argparse satisfies the zero-dependency CLI goal",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "G1",
+      "type": "supports",
+      "state": "confirmed",
+      "note": "Human confirmed CLI parsing choice supports root goal G1",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Confirmed, use stdlib argparse."
+      }
+    }
+  ]
+}

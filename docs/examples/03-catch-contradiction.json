@@ -1,0 +1,46 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "fact",
+      "statement": "Retention constraint requires offline execution with zero outbound network calls",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Constraint confirmed: the tool must run completely offline with zero outbound network calls."
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "Sync worker needs an hourly HTTPS heartbeat to remote telemetry server",
+      "falsifier": "Requirement violates the offline-only fact F1",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Earlier draft also mentioned an hourly HTTPS heartbeat."
+      }
+    },
+    {
+      "op": "link",
+      "src": "C1",
+      "dst": "F1",
+      "type": "contradicts",
+      "rationale": "Outbound HTTPS telemetry directly violates the confirmed offline-only constraint",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "C1",
+      "dst": "F1",
+      "type": "contradicts",
+      "state": "confirmed",
+      "note": "Human confirmed contradiction so both conflict and impact stay visible until resolved",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Yes, record that contradiction between offline-only and the telemetry heartbeat."
+      }
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "Windows symlink creation in user mode always requires SeCreateSymbolicLinkPrivilege or Developer Mode",
+      "falsifier": "Standard unprivileged Windows process creates file symlink without WinError 1314",
+      "note": "Needs further investigation across Windows 11 policy configurations; search budget exhausted",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "Check whether Windows CI needs special privileges for the symlink test, and stop after 2 searches."
+      }
+    },
+    {
+      "op": "record_search",
+      "node": "C1",
+      "method": "Local test run log review + stdlib os.symlink exception inspection (2 searches, budget reached)",
+      "query": "WinError 1314 symlink unprivileged Windows",
+      "outcome": "none_found",
+      "note": "Self-attested: no local Microsoft Learn mirror available offline; reporting budget exhausted cleanly rather than guessing",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "raise_defeater",
+      "node": "C1",
+      "statement": "Systems with Developer Mode enabled may allow unprivileged symlinks; untested on GitHub windows-latest runner",
+      "source": {
+        "kind": "derivation"
+      }
+    }
+  ]
+}
