@@ -1,4 +1,4 @@
-"""Tests for T3: dogfood provenance whitelist, D10/D11 checks, and dependency views (why, tree --root, tree --view layers)."""
+"""Tests for T3: dogfood provenance whitelist, D10/D11 checks, and dependency views (why, tree --from, tree --view layers)."""
 
 from __future__ import annotations
 
@@ -58,10 +58,21 @@ class TestT3DogfoodAndViews(unittest.TestCase):
         self.assertGreater(len(events), 0)
 
         # Explicit whitelist check: no node outside AUTHOR_CONFIRMED_CONVERSATION_NODES may have conversation_summary
+        # and no event may claim human_utterance without verbatim author quote from dialogue.
+        d5_d15_expected_summary = {
+            "kind": "conversation_summary",
+            "ref": "T2/T3 task book relayed by author, 2026-11-25",
+        }
         for ev in events:
             src = ev.get("source", {})
+            subj = ev["subject"]
+            if ev["type"] == "option.defined" and subj == "D5":
+                self.assertEqual(src, d5_d15_expected_summary)
+                continue
+            if ev["type"] == "edge.resolved" and subj == "D15->under->D5[3.12]":
+                self.assertEqual(src, d5_d15_expected_summary)
+                continue
             if src.get("kind") == "conversation_summary":
-                subj = ev["subject"]
                 if ev["type"] == "node.created":
                     self.assertIn(
                         subj,
@@ -69,7 +80,6 @@ class TestT3DogfoodAndViews(unittest.TestCase):
                         msg=f"Unauthorized conversation_summary on node.created {subj}",
                     )
                 elif ev["type"] in ("node.revised", "option.defined", "option.state_set"):
-                    # D5 options / revisit_if were added in T2/T3 and must not claim conversation_summary
                     self.fail(f"Unexpected conversation_summary on {ev['type']} for {subj}")
                 elif ev["type"] == "edge.resolved":
                     edge_src = ev["payload"]["edge"]["src"]
@@ -248,7 +258,7 @@ class TestT3DogfoodAndViews(unittest.TestCase):
             snap_before = snapshot_tree_bytes(root / "quine-data")
 
             # 1. Direction down from F0: D1 appears under F1 (expanded with C1 and G1) and under F2 (folded with see_above=True)
-            c_down, out_down, err_down = run_cli(["--root", str(root), "--json", "tree", "--root", "F0", "--direction", "down"])
+            c_down, out_down, err_down = run_cli(["--root", str(root), "--json", "tree", "--from", "F0", "--direction", "down"])
             self.assertEqual(c_down, 0, msg=err_down)
             jd = json.loads(out_down)
             self.assertEqual(jd["schema_version"], "2.0")
@@ -268,14 +278,14 @@ class TestT3DogfoodAndViews(unittest.TestCase):
             self.assertTrue(d1_second["see_above"])
             self.assertEqual(d1_second["children"], [])
 
-            c_down_h, out_down_h, _ = run_cli(["--root", str(root), "tree", "--root", "F0", "--direction", "down"])
+            c_down_h, out_down_h, _ = run_cli(["--root", str(root), "tree", "--from", "F0", "--direction", "down"])
             self.assertEqual(c_down_h, 0)
             self.assertIn("(see above)", out_down_h)
             self.assertEqual(out_down_h.count("[D1]"), 2)
             self.assertEqual(out_down_h.count("[C1]"), 1)
 
             # 2. Direction up from C1: C1 -> D1 -> F1/F2 -> F0 (F0 folded under F2)
-            c_up, out_up, _ = run_cli(["--root", str(root), "--json", "tree", "--root", "C1", "--direction", "up"])
+            c_up, out_up, _ = run_cli(["--root", str(root), "--json", "tree", "--from", "C1", "--direction", "up"])
             self.assertEqual(c_up, 0)
             ju = json.loads(out_up)
             self.assertEqual(ju["schema_version"], "2.0")
@@ -307,14 +317,16 @@ class TestT3DogfoodAndViews(unittest.TestCase):
             self.assertIn("[C1] conjecture/in", out_lay_h)
             self.assertIn("| deps: D1[k1]", out_lay_h)
 
-            # Invalid combinations -> exit 2
+            # Invalid combinations & --root / --from separation -> exit 2
             self.assertEqual(run_cli(["--root", str(root), "tree", "--direction", "up"])[0], 2)
-            self.assertEqual(run_cli(["--root", str(root), "tree", "--view", "layers", "--root", "D1"])[0], 2)
+            self.assertEqual(run_cli(["--root", str(root), "tree", "--from", "D1"])[0], 2)
+            self.assertEqual(run_cli(["--root", str(root), "tree", "--view", "layers", "--from", "D1"])[0], 2)
+            self.assertEqual(run_cli(["tree", "--root", "F0", "--direction", "down"])[0], 2)
 
             # Strictly read-only
             self.assertEqual(snap_before, snapshot_tree_bytes(root / "quine-data"))
 
-            # 4. Manual cycle in log still terminates cleanly in why and tree --root
+            # 4. Manual cycle in log still terminates cleanly in why and tree --from
             log_path = root / "quine-data" / "events" / "2026-11.jsonl"
             manual_cycle = make_event(
                 "edge.resolved",
@@ -329,7 +341,7 @@ class TestT3DogfoodAndViews(unittest.TestCase):
             self.assertEqual(c_cyc_why, 0)
             self.assertEqual(json.loads(out_cyc_why)["id"], "G1")
 
-            c_cyc_tree, out_cyc_tree, _ = run_cli(["--root", str(root), "--json", "tree", "--root", "G1", "--direction", "up"])
+            c_cyc_tree, out_cyc_tree, _ = run_cli(["--root", str(root), "--json", "tree", "--from", "G1", "--direction", "up"])
             self.assertEqual(c_cyc_tree, 0)
             self.assertEqual(json.loads(out_cyc_tree)["root_id"], "G1")
 

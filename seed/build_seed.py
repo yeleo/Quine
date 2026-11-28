@@ -22,13 +22,9 @@ SOURCE_T2_DERIV: dict[str, Any] = {
     "kind": "derivation",
     "ref": "T2 task book approved by author (2026-11-25)",
 }
-SOURCE_D5_D15_HUMAN: dict[str, Any] = {
-    "kind": "human_utterance",
-    "quote": (
-        'D5 的选项 "3.10"(rejected,理由:已 EOL)、"3.11"(rejected,理由:2027-10 EOL,窗口过短)、'
-        '"3.12"(chosen);子决策"CI 矩阵覆盖 3.12 至 3.15"挂在 D5 的 "3.12" 下。'
-    ),
-    "ref": "T2 task book and T3 prompt (2026-11-25)",
+SOURCE_D5_D15_SUMMARY: dict[str, Any] = {
+    "kind": "conversation_summary",
+    "ref": "T2/T3 task book relayed by author, 2026-11-25",
 }
 
 
@@ -749,7 +745,7 @@ def build_dogfood_events(
             "reason_rejected": "已 EOL",
         },
         causes=[created["D5"], created["F5"]],
-        source=SOURCE_D5_D15_HUMAN,
+        source=SOURCE_D5_D15_SUMMARY,
     )
     opt_311_ev = add(
         "option.defined",
@@ -761,7 +757,7 @@ def build_dogfood_events(
             "reason_rejected": "2027-10 EOL,窗口过短",
         },
         causes=[created["D5"], created["F5"]],
-        source=SOURCE_D5_D15_HUMAN,
+        source=SOURCE_D5_D15_SUMMARY,
     )
     opt_312_ev = add(
         "option.defined",
@@ -773,7 +769,7 @@ def build_dogfood_events(
             "note": "2028-10 EOL，兼顾标准库现代语法与维护周期。",
         },
         causes=[created["D5"], created["F5"]],
-        source=SOURCE_D5_D15_HUMAN,
+        source=SOURCE_D5_D15_SUMMARY,
     )
 
     d15_ev = add(
@@ -792,7 +788,7 @@ def build_dogfood_events(
             "note": "子决策 CI 矩阵覆盖 3.12 至 3.15 挂在 D5 的 3.12 选项下",
         },
         causes=[d15_ev, opt_310_ev, opt_311_ev, opt_312_ev],
-        source=SOURCE_D5_D15_HUMAN,
+        source=SOURCE_D5_D15_SUMMARY,
     )
 
     # D16-D19 (renumbered from T2 D11-D14): T2 design records with source.kind=derivation

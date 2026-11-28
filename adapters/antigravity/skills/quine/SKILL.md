@@ -30,5 +30,3 @@ Use the `quine` CLI (or `python -m quine_belief` with `PYTHONPATH=src` if uninst
 - `quine append [--file F]` — Validate and atomically append JSON/JSONL events (`schema_v = 2`).
 - `quine rebuild [--full]` — Rebuild `quine-data/.cache/projection.sqlite`.
 - `quine render` — Render `quine-data/views/{tree,cards}.md`.
-
-> **Note on Antigravity SKILL.md format:** Verified frontmatter fields from built-in Antigravity `skills.md` / `plugin/SKILL.md` are `name` and `description`. No MCP server or `mcp_config.json` is registered by this skill; CLI + JSON is the sole integration surface.

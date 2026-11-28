@@ -1,4 +1,4 @@
-<!-- source-sha256: 50c20eaa89f5b6cd83e2494ce67ab70ad84cac2905b5e5c2e1f112d3204a0b32 -->
+<!-- source-sha256: e6ac81992d37e3f6188b958fe93794878dba21ba395e16450429f2b2c438f405 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -26,7 +26,7 @@
 - `quine card --verify <ID> <digest>`：摘要一致退出 `0`，否则退出 `1`。
 - `quine impact [<ID>] [--simulate refute|deprecate | --simulate-option <DECISION_ID> <KEY>]`：纯只读影响分析，区分 `will_be_out`、`restored`、`will_need_review` 与 `possible`（经 `proposed`/`investigating` 边），均附带关联证据计数。`--simulate-option` 在内存中翻转选项状态（`chosen -> rejected`，否则 `-> chosen`），允许 `single` 模式临时出现两个 `chosen`。
 - `quine tree [--depth N] [--only-issues] [--kind K] [--now ISO]`：输出决策与信念森林。根节点为没有 `confirmed under` 边的节点；每个决策节点先列选项及状态，再列各选项下的子节点；每行显示 `[id] kind 置信度/有效性` 与徽标（`needs_review`、`conflict`、`review_due`、`out-unresolved`），后接陈述前 60 个字符及缩进的 `depends` 附注行。
-  - `quine tree --root <ID> --direction up|down [--depth N] [--now ISO]`：以 `<ID>` 为根，只读展开上游（`up`，它依赖什么）或下游（`down`，什么依赖它）依赖树；同一节点重复出现时只展开一次并标 `(see above)`。
+  - `quine tree --from <ID> --direction up|down [--depth N] [--now ISO]`：以 `<ID>` 为起点，只读展开上游（`up`，它依赖什么）或下游（`down`，什么依赖它）依赖树；同一节点重复出现时只展开一次并标 `(see above)`。注：`--root <DIR>` 始终只表示包含 `quine-data/` 的项目根目录。
   - `quine tree --view layers [--only-issues] [--kind K] [--now ISO]`：按 `goal -> decision -> conjecture -> fact` 分层列出，每个节点一行并附其依赖的 id 列表，适合鸟瞰。
 - `quine check [--now ISO] [--verbose]`：直接基于事件日志和磁盘证据文件执行完整校验。人读输出按 `code` 聚合（每个 code 一行，最多显示 3 个示例）；`--verbose` 输出全部。JSON 输出保留完整的 `errors`、`warnings` 与 `findings` 列表，并附带 `counts` 汇总。
   - **ERROR**（退出 `1`）：信封/载荷校验失败、事件引用悬空、`confirmed depends`/`under` 组合环路、活跃 `conflict`、`NODE_OUT_UNRESOLVED`（未废弃且非 `refuted` 的节点因上游失效或非选中选项而处于 `out`，并输出失效链）、`file_sha256` 未变时 `excerpt` 不再唯一命中、活跃证据文件缺失或路径越界、重放未知类型/版本。

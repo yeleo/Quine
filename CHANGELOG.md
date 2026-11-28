@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0-T3] - 2026-11-25
+
+### Added
+- `quine why <ID> [--now ISO]` read-only upward justification command with `OUT` invalidation highlighting, duplicate node folding (`see_above`), and cycle-safe termination.
+- `quine tree --from <ID> --direction up|down` (originally `--root <ID>` in T3, renamed to `--from` in `0.3.0`) and `quine tree --view layers` (`goal -> decision -> conjecture -> fact`).
+- Restored author-confirmed dogfood nodes (`D10`–`D14`, `F6`, `F7`, `C6`, `D13->depends->{F7,C6}`) with real PyPI HTTP probe evidence (`ev-F7-2`, `ev-C6-1`).
+
+### Changed
+- Cleaned dogfood provenance by removing unauthorized `conversation_summary` usage from T2-derived nodes (`F8`, `F9`, `C5`, `C7`, `D15`–`D19`) and replacing it with `derivation` / `evidence` sources.
+- Rewrote `README.md` and `README.zh-CN.md` from reader pain points while keeping technical details in `docs/`.
+
 ## [0.2.0] - 2026-11-25
 
 ### Changed

@@ -50,22 +50,20 @@ class _QuineArgumentParser(argparse.ArgumentParser):
 
 
 def _build_parser() -> argparse.ArgumentParser:
-    common_no_root = _QuineArgumentParser(add_help=False)
-    common_no_root.add_argument(
+    common = _QuineArgumentParser(add_help=False)
+    common.add_argument(
         "--lang",
         choices=("en", "zh"),
         default=argparse.SUPPRESS,
         help="Output language (en or zh)",
     )
-    common_no_root.add_argument(
+    common.add_argument(
         "--json",
         dest="json_mode",
         action="store_true",
         default=argparse.SUPPRESS,
         help="Emit structured JSON output",
     )
-
-    common = _QuineArgumentParser(add_help=False, parents=[common_no_root])
     common.add_argument("--root", dest="sub_root", default=argparse.SUPPRESS, help="Project root directory")
 
     parser = _QuineArgumentParser(
@@ -114,19 +112,18 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Read-only counterfactual option flip simulation",
     )
 
-    p_tree = sub.add_parser("tree", parents=[common_no_root], help="Display decision and belief forest")
+    p_tree = sub.add_parser("tree", parents=[common], help="Display decision and belief forest")
     p_tree.add_argument(
-        "--root",
-        dest="tree_roots",
-        action="append",
-        default=[],
-        help="Target root node ID (with --direction) or project root directory",
+        "--from",
+        dest="from_node",
+        default=None,
+        help="Target starting node ID (requires --direction)",
     )
     p_tree.add_argument(
         "--direction",
         choices=("up", "down"),
         default=None,
-        help="Traversal direction when --root <ID> is specified",
+        help="Traversal direction when --from <ID> is specified",
     )
     p_tree.add_argument(
         "--view",
@@ -192,42 +189,10 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
     return json_mode, explicit_lang, command
 
 
-def _resolve_tree_roots(args: argparse.Namespace) -> tuple[str, str | None]:
-    """Disambiguate global project --root <DIR> from subcommand tree --root <ID>."""
-    global_root: str | None = getattr(args, "global_root", None)
-    tree_roots: list[str] = list(getattr(args, "tree_roots", []))
-
-    if global_root is not None:
-        if len(tree_roots) > 1:
-            raise UsageError("INVALID_ARGS", "err.invalid_args", detail="multiple --root node IDs provided")
-        return global_root, (tree_roots[0] if tree_roots else None)
-
-    if args.direction is not None:
-        if len(tree_roots) == 0:
-            raise UsageError("INVALID_ARGS", "err.invalid_args", detail="--direction requires --root <ID>")
-        if len(tree_roots) == 1:
-            return ".", tree_roots[0]
-        if len(tree_roots) == 2:
-            return tree_roots[0], tree_roots[1]
-        raise UsageError("INVALID_ARGS", "err.invalid_args", detail="too many --root arguments")
-
-    if len(tree_roots) > 1:
-        raise UsageError("INVALID_ARGS", "err.invalid_args", detail="too many --root arguments")
-    if len(tree_roots) == 1:
-        # Without --direction, preserve backwards-compatible `quine tree --root <DIR>`
-        return tree_roots[0], None
-    return ".", None
-
-
 def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]:
     cmd: str = args.command
-    if cmd == "tree":
-        raw_root, tree_root_id = _resolve_tree_roots(args)
-        root = Path(raw_root).resolve()
-    else:
-        raw_root = getattr(args, "sub_root", None) or getattr(args, "global_root", None) or "."
-        tree_root_id = None
-        root = Path(raw_root).resolve()
+    raw_root = getattr(args, "sub_root", None) or getattr(args, "global_root", None) or "."
+    root = Path(raw_root).resolve()
 
     if cmd == "init":
         info = init_data_dir(root)
@@ -479,12 +444,13 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
                 parse_date_or_iso_utc(args.now)
             except ValueError as exc:
                 raise UsageError("INVALID_ARGS", "err.invalid_ts", value=args.now) from exc
+        tree_root_id: str | None = args.from_node
         if args.view == "layers":
             if tree_root_id is not None or args.direction is not None:
                 raise UsageError(
                     "INVALID_ARGS",
                     "err.invalid_args",
-                    detail="cannot combine --view layers with --root <ID> or --direction",
+                    detail="cannot combine --view layers with --from <ID> or --direction",
                 )
             layers_data = get_tree_layers(
                 root,
@@ -504,14 +470,14 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
             raise UsageError(
                 "INVALID_ARGS",
                 "err.invalid_args",
-                detail="--direction requires --root <ID>",
+                detail="--direction requires --from <ID>",
             )
         if tree_root_id is not None:
             if args.direction is None:
                 raise UsageError(
                     "INVALID_ARGS",
                     "err.invalid_args",
-                    detail="--root <ID> requires --direction up|down",
+                    detail="--from <ID> requires --direction up|down",
                 )
             dir_data = get_tree_directed(
                 root,
