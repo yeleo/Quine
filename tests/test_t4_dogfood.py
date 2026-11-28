@@ -72,7 +72,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertEqual(cards["Q1"]["validity"], "in")
         self.assertIsNone(cards["Q1"]["confidence"])
 
-        # 3. Verify confirmation on T4 AI human_utterance events (G5, D20, D21, D23, D24, F10)
+        # 3. Verify confirmation & source.kind on T4 AI human_utterance events (G5, D20, D21, D23, D24, F10) and F11
         events = [
             json.loads(line)
             for p in sorted((get_data_dir(dogfood_root) / "events").glob("*.jsonl"))
@@ -82,10 +82,14 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         by_sub = {
             (ev["type"], ev["subject"]): ev
             for ev in events
-            if ev["type"] == "node.created" and ev["subject"] in {"G5", "D20", "D21", "D23", "D24", "F10"}
+            if ev["type"] == "node.created" and ev["subject"] in {"G5", "D20", "D21", "D23", "D24", "F10", "F11"}
         }
-        self.assertEqual(len(by_sub), 6)
+        self.assertEqual(len(by_sub), 7)
         for key, ev in by_sub.items():
+            if key[1] == "F11":
+                self.assertEqual(ev["source"]["kind"], "conversation_summary")
+                continue
+            self.assertEqual(ev["source"]["kind"], "human_utterance", msg=f"wrong kind on {key}")
             conf = ev["source"].get("confirmation")
             self.assertIsInstance(conf, dict, msg=f"missing confirmation on {key}")
             self.assertTrue(conf.get("readback"), msg=f"missing readback on {key}")
