@@ -15,7 +15,7 @@ from quine_belief.core.sandbox import (
     check_quote_in_repo_file,
     is_repo_relative_ref,
 )
-from quine_belief.core.store import get_data_dir, load_graph_state_from_log
+from quine_belief.core.store import get_data_dir, load_config, load_graph_state_from_log
 
 
 def _reconstruct_chain(
@@ -97,7 +97,8 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
         now_str = format_utc_iso_ms(utc_now_ms())
         now_dt = parse_date_or_iso_utc(now_str)
 
-    state, replay_issues = load_graph_state_from_log(data_dir)
+    load_config(data_dir)
+    state, replay_issues = load_graph_state_from_log(data_dir, collect_sensitive=True)
     issues: list[ReplayIssue] = list(replay_issues)
 
     # ERROR: confirmed depends + confirmed under cycles
@@ -307,6 +308,18 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
                         subject=subj,
                     )
                 )
+
+    # WARN: SENSITIVE_PATTERN in existing logs (only event_id and pattern name; never echo secret content)
+    for ev_id, pat_name in state.sensitive_pattern_hits:
+        issues.append(
+            ReplayIssue(
+                severity="WARN",
+                code="SENSITIVE_PATTERN",
+                msg_key="warn.sensitive_pattern",
+                params={"event_id": ev_id, "pattern": pat_name},
+                event_id=ev_id,
+            )
+        )
 
     errors = [iss for iss in issues if iss.severity == "ERROR"]
     warnings = [iss for iss in issues if iss.severity == "WARN"]

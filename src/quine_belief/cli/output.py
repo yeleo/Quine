@@ -79,6 +79,10 @@ def _format_example_label(item: dict[str, Any]) -> str:
     details = item.get("details")
     if isinstance(details, dict) and isinstance(details.get("chain"), str):
         return str(details["chain"])
+    if isinstance(details, dict) and isinstance(details.get("pattern"), str):
+        ev = details.get("event_id") or item.get("event_id")
+        if ev:
+            return f"{ev} ({details['pattern']})"
     subj = item.get("subject")
     ev_id = item.get("event_id")
     if subj and ev_id:
@@ -147,7 +151,7 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         if data.get("review_after"):
             lines.append(f"  review_after: {data['review_after']} (due={data['review_due']})")
         lines.append(
-            f"  deprecated: {data['deprecated']} | conflict: {data['conflict']} | needs_review: {data.get('needs_review', False)} | digest: {data['status_digest']}"
+            f"  deprecated: {data['deprecated']} | conflict: {data['conflict']} | needs_review: {data.get('needs_review', False)} | delegated: {data.get('delegated', False)} | digest: {data['status_digest']}"
         )
         if data.get("under"):
             u = data["under"]
@@ -187,7 +191,7 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         lines.append(f"  id: {data['id']} ({data['kind']})")
         lines.append(f"  statement: {data['statement']}")
         lines.append(
-            f"  confidence: {data['confidence']} | validity: {data['validity']} | needs_review: {data.get('needs_review', False)}"
+            f"  confidence: {data['confidence']} | validity: {data['validity']} | needs_review: {data.get('needs_review', False)} | delegated: {data.get('delegated', False)}"
         )
         lines.append(f"  scope: {json.dumps(data['scope'], ensure_ascii=False, sort_keys=True)}")
         if data.get("options"):
@@ -240,6 +244,8 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
             badges = list(node.get("badges", []))
             if node.get("deprecated"):
                 badges.append("deprecated")
+            if node.get("delegated"):
+                badges.append("delegated")
             badge_s = f" [{', '.join(badges)}]" if badges else ""
             out_s = f" [{node['out_marker']}]" if node.get("out_marker") else ""
             via = node.get("via")
@@ -271,6 +277,8 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
                 badges = list(item.get("badges", []))
                 if item.get("deprecated"):
                     badges.append("deprecated")
+                if item.get("delegated"):
+                    badges.append("delegated")
                 badge_s = f" [{', '.join(badges)}]" if badges else ""
                 dep_parts: list[str] = []
                 if item.get("under"):
@@ -290,6 +298,8 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
             badges = list(node.get("badges", []))
             if node.get("deprecated"):
                 badges.append("deprecated")
+            if node.get("delegated"):
+                badges.append("delegated")
             badge_s = f" [{', '.join(badges)}]" if badges else ""
             edge = node.get("edge")
             edge_s = ""
@@ -315,6 +325,8 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
             badges = list(node.get("badges", []))
             if node.get("deprecated"):
                 badges.append("deprecated")
+            if node.get("delegated"):
+                badges.append("delegated")
             badge_s = f" [{', '.join(badges)}]" if badges else ""
             lines.append(
                 f"{indent}[{node['id']}] {node['kind']} {conf_s}/{node['validity']}{badge_s} {node['statement_preview']}"
@@ -339,6 +351,13 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         else:
             lines.extend(_format_aggregated_check_lines(data["errors"], "ERROR", lang))
             lines.extend(_format_aggregated_check_lines(data["warnings"], "WARN", lang))
+
+    elif command == "append":
+        for rw in data.get("redaction_warnings", []):
+            lines.append(
+                f"  WARN [SENSITIVE_PATTERN]: "
+                + t("warn.redaction_write", lang, field=rw["field"], pattern=rw["pattern"])
+            )
 
     elif command == "doctor":
         lines.append(f"  python: {data['python_version']} ({data['python_executable']})")

@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 ACTOR_TYPES = frozenset({"human", "ai", "system"})
-SOURCE_KINDS = frozenset({"human_utterance", "conversation_summary", "evidence", "derivation"})
+SOURCE_KINDS = frozenset({"human_utterance", "conversation_summary", "evidence", "derivation", "delegated"})
 NODE_KINDS = frozenset({"conjecture", "fact", "goal", "decision"})
 EPISTEMIC_KINDS = frozenset({"conjecture", "fact"})
 DECISION_SELECTIONS = frozenset({"single", "multi"})
@@ -25,6 +25,28 @@ SEARCH_KINDS = frozenset({"defeater_search"})
 SEARCH_OUTCOMES = frozenset({"none_found", "found"})
 EDGE_TYPES = frozenset({"depends", "supports", "contradicts", "under"})
 EDGE_STATES = frozenset({"proposed", "confirmed", "rejected", "investigating"})
+
+CONFIG_ALLOWED_KEYS = frozenset({"redaction"})
+REDACTION_MODES = frozenset({"on", "warn", "off"})
+
+# Configurable heuristic list of non-committal replies that do NOT count as human_utterance confirmation.
+# Heuristic only: may miss variants or paraphrases.
+AMBIGUOUS_CONFIRMATION_PHRASES: frozenset[str] = frozenset(
+    {
+        "随便",
+        "都行",
+        "无所谓",
+        "你看着办",
+        "你定",
+        "你决定",
+        "whatever",
+        "up to you",
+        "you decide",
+        "dealer's choice",
+        "不知道",
+        "不确定",
+    }
+)
 
 EVENT_TYPES = frozenset(
     {
@@ -55,7 +77,7 @@ ENVELOPE_ALLOWED = ENVELOPE_REQUIRED
 ACTOR_REQUIRED = frozenset({"type", "id"})
 ACTOR_ALLOWED = frozenset({"type", "id", "model"})
 SOURCE_REQUIRED = frozenset({"kind"})
-SOURCE_ALLOWED = frozenset({"kind", "quote", "ref"})
+SOURCE_ALLOWED = frozenset({"kind", "quote", "ref", "rationale", "redaction_override"})
 EDGE_REF_FIELDS = frozenset({"src", "dst", "type"})
 UNDER_EDGE_REF_FIELDS = frozenset({"src", "dst", "type", "option"})
 
@@ -89,7 +111,7 @@ PAYLOAD_ALLOWED: dict[str, frozenset[str]] = {
     "evidence.retracted": frozenset({"evidence_id", "reason"}),
     "defeater.raised": frozenset({"defeater_id", "statement"}),
     "defeater.resolved": frozenset({"defeater_id", "resolution", "note"}),
-    "search.recorded": frozenset({"search_kind", "outcome", "note"}),
+    "search.recorded": frozenset({"search_kind", "outcome", "note", "method", "query"}),
     "edge.proposed": frozenset({"edge", "rationale", "reopen_reason"}),
     "edge.resolved": frozenset({"edge", "state", "note"}),
 }
@@ -131,6 +153,7 @@ class NodeState:
     state_ts: str | None = None
     ack_ts: str = ""
     needs_review: bool = False
+    delegated: bool = False
     last_event_id: str = ""
     created_at: str = ""
     updated_at: str = ""
@@ -177,6 +200,8 @@ class SearchRecord:
     search_kind: str
     outcome: str
     note: str
+    method: str | None = None
+    query: str | None = None
 
 
 @dataclass(slots=True)
@@ -231,6 +256,7 @@ class GraphState:
     quote_source_events: list[tuple[str, str | None, str | None, str | None, str]] = field(
         default_factory=list
     )
+    sensitive_pattern_hits: list[tuple[str, str]] = field(default_factory=list)
     issues: list[ReplayIssue] = field(default_factory=list)
     last_event_id: str | None = None
     last_event_ts: str | None = None

@@ -21,6 +21,7 @@ from quine_belief.core.models import (
     ReplayIssue,
     SearchRecord,
 )
+from quine_belief.core.redaction import scan_event_sensitive_fields
 from quine_belief.core.validate import validate_envelope_structure, validate_payload_structure
 
 
@@ -311,6 +312,7 @@ def compute_card_digest(
     needs_review: bool = False,
     options_summary: list[tuple[str, str]] | None = None,
     under_ref: tuple[str, str] | None = None,
+    delegated: bool = False,
 ) -> str:
     """Compute SHA-256 status_digest for a node conclusion card."""
     payload: dict[str, object] = {
@@ -318,6 +320,7 @@ def compute_card_digest(
         "confidence": confidence,
         "last_event": last_event_id,
         "needs_review": needs_review,
+        "delegated": delegated,
         "upstream": [[uid, dig] for uid, dig in sorted(upstream_digests)],
     }
     if options_summary:
@@ -411,6 +414,7 @@ def derive_all(state: GraphState) -> None:
             needs_review=node.needs_review,
             options_summary=opts_summary,
             under_ref=under_ref,
+            delegated=node.delegated,
         )
 
     while topo_q:
@@ -493,6 +497,7 @@ def _apply_event_impl(
             validity="in",
             state_ts=None,
             ack_ts=ts,
+            delegated=(source.get("kind") == "delegated"),
             last_event_id=ev_id,
             created_at=ts,
             updated_at=ts,
@@ -601,6 +606,8 @@ def _apply_event_impl(
             return
         if ts > node.ack_ts:
             node.ack_ts = ts
+        if source.get("kind") == "human_utterance":
+            node.delegated = False
         node.last_event_id = ev_id
         node.updated_at = ts
 
@@ -643,6 +650,8 @@ def _apply_event_impl(
             last_event_id=ev_id,
         )
         node.state_ts = ts
+        if source.get("kind") == "delegated":
+            node.delegated = True
         node.last_event_id = ev_id
         node.updated_at = ts
 
@@ -696,6 +705,8 @@ def _apply_event_impl(
             opt.reason_rejected = None
         if reopen_reason is not None:
             opt.reopen_reason = reopen_reason
+        if source.get("kind") == "delegated":
+            node.delegated = True
         node.last_event_id = ev_id
         node.updated_at = ts
         if old_opt_state != new_opt_state:
@@ -875,6 +886,8 @@ def _apply_event_impl(
             search_kind=payload["search_kind"],
             outcome=payload["outcome"],
             note=payload["note"],
+            method=payload.get("method"),
+            query=payload.get("query"),
         )
         state.node_searches.setdefault(subject, []).append(rec)
         node.last_event_id = ev_id
@@ -1002,6 +1015,8 @@ def _apply_event_impl(
                         state.confirmed_under_by_dst.get(dst, set()).discard(src)
                         state.confirmed_under_children.get((dst, option_key), set()).discard(src)
                 _propagate_validity_and_state_ts(state, [src], ts)
+                if source.get("kind") == "delegated":
+                    state.nodes[src].delegated = True
 
         state.nodes[src].last_event_id = ev_id
         state.nodes[src].updated_at = ts
@@ -1018,6 +1033,8 @@ def apply_event_strict(state: GraphState, event: dict[str, Any]) -> None:
 def replay_events_to_state(
     events_iter: Any,
     issues_out: list[ReplayIssue],
+    *,
+    collect_sensitive: bool = False,
 ) -> GraphState:
     """Replay sorted events into a GraphState, recording validation/rule errors without crashing."""
     state = GraphState()
@@ -1042,6 +1059,11 @@ def replay_events_to_state(
                 )
             )
             continue
+
+        if collect_sensitive:
+            hits = scan_event_sensitive_fields(event)
+            for pat_name in sorted({p for _, p in hits}):
+                state.sensitive_pattern_hits.append((event["id"], pat_name))
 
         if event["causes"]:
             cause_edges.append((event["id"], list(event["causes"]), filename, line_no))

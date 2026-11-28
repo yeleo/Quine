@@ -82,6 +82,7 @@ def _card_from_state(state: GraphState, node_id: str) -> dict[str, Any]:
         "confidence": node.confidence,
         "validity": node.validity,
         "needs_review": node.needs_review,
+        "delegated": node.delegated,
         "options": opts_list,
         "under": under_info,
         "depends": deps,
@@ -109,6 +110,7 @@ def get_card(project_root: Path, node_id: str) -> dict[str, Any]:
                 "confidence": row["confidence"],
                 "validity": row["validity"],
                 "needs_review": bool(row["needs_review"]),
+                "delegated": bool(row["delegated"]),
                 "options": json.loads(row["options_json"]),
                 "under": json.loads(under_raw) if under_raw else None,
                 "depends": json.loads(row["depends_json"]),
@@ -192,6 +194,7 @@ def show_node(
                 "state_ts": n_row["state_ts"],
                 "ack_ts": n_row["ack_ts"],
                 "needs_review": bool(n_row["needs_review"]),
+                "delegated": bool(n_row["delegated"]),
                 "last_event_id": n_row["last_event_id"],
                 "created_at": n_row["created_at"],
                 "updated_at": n_row["updated_at"],
@@ -252,6 +255,8 @@ def show_node(
                         "search_kind": r["search_kind"],
                         "outcome": r["outcome"],
                         "note": r["note"],
+                        "method": r["method"],
+                        "query": r["query"],
                     }
                     for r in search_rows
                 ],
@@ -320,6 +325,7 @@ def show_node(
         "state_ts": node.state_ts,
         "ack_ts": node.ack_ts,
         "needs_review": node.needs_review,
+        "delegated": node.delegated,
         "last_event_id": node.last_event_id,
         "created_at": node.created_at,
         "updated_at": node.updated_at,
@@ -358,6 +364,8 @@ def show_node(
                 "search_kind": s.search_kind,
                 "outcome": s.outcome,
                 "note": s.note,
+                "method": s.method,
+                "query": s.query,
             }
             for s in searches
         ],
@@ -1133,6 +1141,7 @@ def why_node(
             "confidence": node.confidence,
             "validity": node.validity,
             "deprecated": node.deprecated,
+            "delegated": node.delegated,
             "badges": list(badges_map[nid]),
             "is_out": node.validity == "out",
             "out_marker": _out_marker(nid, via_edge),
@@ -1157,6 +1166,7 @@ def why_node(
         "confidence": target.confidence,
         "validity": target.validity,
         "deprecated": target.deprecated,
+        "delegated": target.delegated,
         "badges": list(badges_map[target.id]),
         "node_count": len(shown_nodes),
         "max_depth": max_depth,
@@ -1236,6 +1246,7 @@ def get_tree_directed(
             "confidence": node.confidence,
             "validity": node.validity,
             "deprecated": node.deprecated,
+            "delegated": node.delegated,
             "badges": list(badges_map[nid]),
             "edge": via_edge,
             "see_above": see_above,
@@ -1261,6 +1272,7 @@ def get_tree_layers(
     *,
     only_issues: bool = False,
     kind: str | None = None,
+    delegated_only: bool = False,
     now_iso: str | None = None,
 ) -> dict[str, Any]:
     """Build layered overview grouped by goal -> decision -> conjecture -> fact (read-only)."""
@@ -1281,6 +1293,8 @@ def get_tree_layers(
                 node = state.nodes[nid]
                 if node.kind != layer_kind:
                     continue
+                if delegated_only and not node.delegated:
+                    continue
                 badges = badges_map[nid]
                 if only_issues and not badges:
                     continue
@@ -1298,6 +1312,7 @@ def get_tree_layers(
                         "confidence": node.confidence,
                         "validity": node.validity,
                         "deprecated": node.deprecated,
+                        "delegated": node.delegated,
                         "badges": list(badges),
                         "statement": node.statement,
                         "statement_preview": _statement_preview(node.statement),
@@ -1332,6 +1347,7 @@ def get_tree(
     depth: int | None = None,
     only_issues: bool = False,
     kind: str | None = None,
+    delegated_only: bool = False,
     now_iso: str | None = None,
 ) -> dict[str, Any]:
     """Build decision/belief forest view purely read-only."""
@@ -1369,15 +1385,24 @@ def get_tree(
     else:
         keep_issues = set(state.nodes.keys())
 
-    # If --kind K is given, collect matching nodes (preserving relative hierarchy via promotion)
+    def _matches_filter(nid: str) -> bool:
+        if nid not in keep_issues:
+            return False
+        node = state.nodes[nid]
+        if kind is not None and node.kind != kind:
+            return False
+        if delegated_only and not node.delegated:
+            return False
+        return True
+
+    # If --kind or --delegated is given, collect matching nodes (preserving relative hierarchy via promotion)
     def _collect_promoted_roots() -> list[str]:
-        if kind is None:
+        if kind is None and not delegated_only:
             return [nid for nid in roots_all if nid in keep_issues]
         promoted: list[str] = []
         for nid in sorted(state.nodes):
-            if nid not in keep_issues or state.nodes[nid].kind != kind:
+            if not _matches_filter(nid):
                 continue
-            # Check if any ancestor is ALSO included (same kind & in keep_issues)
             cur_ref = state.confirmed_under_by_src.get(nid)
             has_kept_anc = False
             seen_anc: set[str] = {nid}
@@ -1386,7 +1411,7 @@ def get_tree(
                 if p_id in seen_anc or p_id not in state.nodes:
                     break
                 seen_anc.add(p_id)
-                if p_id in keep_issues and state.nodes[p_id].kind == kind:
+                if _matches_filter(p_id):
                     has_kept_anc = True
                     break
                 cur_ref = state.confirmed_under_by_src.get(p_id)
@@ -1396,9 +1421,8 @@ def get_tree(
 
     def _find_kept_descendants_under(dec_id: str, opt_key: str) -> list[str]:
         direct = sorted(state.confirmed_under_children.get((dec_id, opt_key), ()))
-        if kind is None:
+        if kind is None and not delegated_only:
             return [cid for cid in direct if cid in keep_issues]
-        # Promote nearest descendants matching `kind` inside this option's subtree
         out: list[str] = []
         q: deque[str] = deque(direct)
         seen: set[str] = set()
@@ -1407,7 +1431,7 @@ def get_tree(
             if cid in seen or cid not in state.nodes:
                 continue
             seen.add(cid)
-            if cid in keep_issues and state.nodes[cid].kind == kind:
+            if _matches_filter(cid):
                 out.append(cid)
             else:
                 for gcid in _children_under_decision(cid):
@@ -1456,6 +1480,7 @@ def get_tree(
             "confidence": node.confidence,
             "validity": node.validity,
             "deprecated": node.deprecated,
+            "delegated": node.delegated,
             "badges": badges_map[nid],
             "depends": deps,
             "under": under_info,

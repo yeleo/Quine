@@ -33,8 +33,10 @@ from quine_belief.core.graph import (
 from quine_belief.core.projection import rebuild_projection
 from quine_belief.core.render import render_views
 from quine_belief.core.store import (
+    acquire_write_lock,
     append_prepared_events,
     init_data_dir,
+    load_config,
     load_graph_state_from_log,
     require_initialized_data_dir,
 )
@@ -80,6 +82,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_append = sub.add_parser("append", parents=[common], help="Validate and append events")
     p_append.add_argument("--file", dest="file_path", default=None, help="Event JSON/JSONL file")
+    p_append.add_argument(
+        "--allow-sensitive",
+        dest="allow_sensitive",
+        default=None,
+        help="Non-empty reason to allow persisting content matched by redaction rules",
+    )
 
     p_rebuild = sub.add_parser("rebuild", parents=[common], help="Rebuild SQLite projection")
     p_rebuild.add_argument("--full", action="store_true", help="Force full rebuild from logs")
@@ -133,6 +141,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_tree.add_argument("--depth", type=int, default=None, help="Maximum depth to display (0 = roots only)")
     p_tree.add_argument("--only-issues", action="store_true", help="Show only nodes with issue badges and their ancestors")
+    p_tree.add_argument("--delegated", action="store_true", help="Show only delegated decision nodes")
     p_tree.add_argument(
         "--kind",
         choices=("conjecture", "fact", "goal", "decision"),
@@ -238,10 +247,23 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
         else:
             raw_text = sys.stdin.read()
 
+        if args.allow_sensitive is not None and (not isinstance(args.allow_sensitive, str) or args.allow_sensitive.strip() == ""):
+            raise BusinessError("VALIDATION_ERROR", "err.allow_sensitive_empty")
+
         raw_events = parse_event_input(raw_text)
-        state, _ = load_graph_state_from_log(data_dir)
-        prepared = prepare_and_validate_append_batch(raw_events, state, root)
-        written_files = append_prepared_events(data_dir, prepared)
+        cfg = load_config(data_dir)
+        redaction_warnings: list[dict[str, str]] = []
+        with acquire_write_lock(data_dir):
+            state, _ = load_graph_state_from_log(data_dir)
+            prepared = prepare_and_validate_append_batch(
+                raw_events,
+                state,
+                root,
+                redaction_mode=cfg["redaction"],
+                allow_sensitive=args.allow_sensitive,
+                redaction_warnings_out=redaction_warnings,
+            )
+            written_files = append_prepared_events(data_dir, prepared)
         return 0, {
             "schema_version": CLI_SCHEMA_VERSION,
             "ok": True,
@@ -251,6 +273,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
             "appended_count": len(prepared),
             "event_ids": [e["id"] for e in prepared],
             "files": written_files,
+            "redaction_warnings": redaction_warnings,
         }
 
     if cmd == "rebuild":
@@ -456,6 +479,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
                 root,
                 only_issues=bool(args.only_issues),
                 kind=args.kind,
+                delegated_only=bool(args.delegated),
                 now_iso=args.now,
             )
             return 0, {
@@ -473,6 +497,12 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
                 detail="--direction requires --from <ID>",
             )
         if tree_root_id is not None:
+            if args.delegated:
+                raise UsageError(
+                    "INVALID_ARGS",
+                    "err.invalid_args",
+                    detail="cannot combine --delegated with --from <ID>",
+                )
             if args.direction is None:
                 raise UsageError(
                     "INVALID_ARGS",
@@ -505,6 +535,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
             depth=args.depth,
             only_issues=bool(args.only_issues),
             kind=args.kind,
+            delegated_only=bool(args.delegated),
             now_iso=args.now,
         )
         return 0, {

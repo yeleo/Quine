@@ -20,6 +20,7 @@ from quine_belief.core.models import (
     ACTOR_ALLOWED,
     ACTOR_REQUIRED,
     ACTOR_TYPES,
+    AMBIGUOUS_CONFIRMATION_PHRASES,
     DECISION_SELECTIONS,
     DEFEATER_RESOLUTIONS,
     EDGE_REF_FIELDS,
@@ -42,6 +43,7 @@ from quine_belief.core.models import (
     UNDER_EDGE_REF_FIELDS,
     GraphState,
 )
+from quine_belief.core.redaction import scan_event_sensitive_fields
 from quine_belief.core.sandbox import verify_evidence_for_append
 
 SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -246,12 +248,26 @@ def validate_envelope_structure(event: dict[str, Any], *, require_id_ts: bool = 
             "err.invalid_source",
             detail=f"invalid source.kind {source['kind']!r}",
         )
-    for opt_k in ("quote", "ref"):
+    for opt_k in ("quote", "ref", "rationale", "redaction_override"):
         if opt_k in source and source[opt_k] is not None and not isinstance(source[opt_k], str):
             raise BusinessError(
                 "VALIDATION_ERROR",
                 "err.invalid_source",
                 detail=f"source.{opt_k} must be a string",
+            )
+    if "redaction_override" in source and source["redaction_override"] is not None:
+        if not _is_non_empty_str(source["redaction_override"]):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.invalid_source",
+                detail="source.redaction_override must be a non-empty string",
+            )
+    if source["kind"] == "delegated":
+        if not _is_non_empty_str(source.get("quote")) or not _is_non_empty_str(source.get("rationale")):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.invalid_source",
+                detail="source.kind='delegated' requires non-empty quote and rationale",
             )
 
     causes = event["causes"]
@@ -746,6 +762,15 @@ def validate_payload_structure(event: dict[str, Any]) -> None:
                 field="note",
                 detail="must be a non-empty string",
             )
+        for opt_field in ("method", "query"):
+            if opt_field in payload and payload[opt_field] is not None and not _is_non_empty_str(payload[opt_field]):
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.payload_field",
+                    event_type=ev_type,
+                    field=opt_field,
+                    detail="must be a non-empty string",
+                )
 
     elif ev_type == "edge.proposed":
         require(("edge", "rationale"))
@@ -804,17 +829,142 @@ def is_human_gated_event(event: dict[str, Any]) -> bool:
     return False
 
 
-def validate_human_gate(event: dict[str, Any]) -> None:
-    """Enforce that AI-authored human-gated events carry a verbatim quote or conversation_summary."""
+_SEP_CHARS_RE = re.compile(r"[\s.,!?;:~`'\"()\[\]{}\-_—…，。！？；：、（）【】「」『』“”‘’/]+")
+_SORTED_AMBIGUOUS = tuple(sorted(AMBIGUOUS_CONFIRMATION_PHRASES, key=len, reverse=True))
+
+
+def is_ambiguous_confirmation(quote: str) -> bool:
+    """Return True iff normalized human_utterance quote equals or consists solely of non-committal phrases."""
+    norm = " ".join(quote.replace("’", "'").replace("‘", "'").split()).casefold()
+    norm = _SEP_CHARS_RE.sub(lambda m: " " if " " in m.group(0) else m.group(0), norm).strip()
+    if not norm:
+        return False
+    idx = 0
+    matched_any = False
+    n = len(norm)
+    while idx < n:
+        sep_m = _SEP_CHARS_RE.match(norm, idx)
+        if sep_m:
+            idx = sep_m.end()
+            continue
+        matched_phrase = None
+        for phrase in _SORTED_AMBIGUOUS:
+            if norm.startswith(phrase, idx):
+                end_pos = idx + len(phrase)
+                if phrase.isascii():
+                    if end_pos == n or _SEP_CHARS_RE.match(norm, end_pos):
+                        matched_phrase = phrase
+                        break
+                else:
+                    matched_phrase = phrase
+                    break
+        if matched_phrase is None:
+            return False
+        matched_any = True
+        idx += len(matched_phrase)
+    return matched_any
+
+
+def validate_delegated_target(event: dict[str, Any], state: GraphState | None = None) -> None:
+    """Enforce that source.kind='delegated' applies only to decision nodes and decision-sourced edges."""
+    source = event.get("source", {})
+    if source.get("kind") != "delegated":
+        return
+    ev_type = str(event.get("type"))
+    subject = str(event.get("subject"))
+    payload = event.get("payload", {})
+
+    if ev_type == "node.created":
+        nkind = payload.get("kind")
+        if nkind != "decision":
+            raise BusinessError(
+                "DELEGATION_NOT_ALLOWED",
+                "err.delegation_not_allowed",
+                event_type=ev_type,
+                subject=subject,
+                detail=f"node kind '{nkind}' cannot be delegated (decisions only)",
+            )
+        return
+
+    if ev_type == "node.revised":
+        if "kind" in payload:
+            raise BusinessError(
+                "DELEGATION_NOT_ALLOWED",
+                "err.delegation_not_allowed",
+                event_type=ev_type,
+                subject=subject,
+                detail="conjecture promotion / kind transitions cannot be delegated",
+            )
+        if state is not None:
+            node = state.nodes.get(subject)
+            if node is not None and node.kind != "decision":
+                raise BusinessError(
+                    "DELEGATION_NOT_ALLOWED",
+                    "err.delegation_not_allowed",
+                    event_type=ev_type,
+                    subject=subject,
+                    detail=f"target node '{subject}' is '{node.kind}', not 'decision'",
+                )
+        return
+
+    if ev_type in ("node.deprecated", "node.reaffirmed", "option.defined", "option.state_set"):
+        if state is not None:
+            node = state.nodes.get(subject)
+            if node is not None and node.kind != "decision":
+                raise BusinessError(
+                    "DELEGATION_NOT_ALLOWED",
+                    "err.delegation_not_allowed",
+                    event_type=ev_type,
+                    subject=subject,
+                    detail=f"target node '{subject}' is '{node.kind}', not 'decision'",
+                )
+        return
+
+    if ev_type == "edge.resolved":
+        edge = payload.get("edge", {})
+        src_id = edge.get("src")
+        if state is not None and isinstance(src_id, str):
+            src_node = state.nodes.get(src_id)
+            if src_node is not None and src_node.kind != "decision":
+                raise BusinessError(
+                    "DELEGATION_NOT_ALLOWED",
+                    "err.delegation_not_allowed",
+                    event_type=ev_type,
+                    subject=subject,
+                    detail=f"edge source '{src_id}' is '{src_node.kind}', not 'decision'",
+                )
+        return
+
+    raise BusinessError(
+        "DELEGATION_NOT_ALLOWED",
+        "err.delegation_not_allowed",
+        event_type=ev_type,
+        subject=subject,
+        detail=f"event type '{ev_type}' cannot be delegated",
+    )
+
+
+def validate_human_gate(event: dict[str, Any], state: GraphState | None = None) -> None:
+    """Enforce human approval / quote verification, ambiguous-reply rejection, and delegation boundaries."""
+    source = event.get("source", {})
+    skind = source.get("kind")
+    quote = source.get("quote")
+
+    if skind == "human_utterance" and isinstance(quote, str) and _is_non_empty_str(quote):
+        if is_ambiguous_confirmation(quote):
+            raise BusinessError("AMBIGUOUS_CONFIRMATION", "err.ambiguous_confirmation")
+
+    if skind == "delegated":
+        validate_delegated_target(event, state)
+
     if not is_human_gated_event(event):
         return
     actor = event.get("actor", {})
     if actor.get("type") != "ai":
         return
-    source = event.get("source", {})
-    skind = source.get("kind")
-    quote = source.get("quote")
     if skind == "conversation_summary":
+        return
+    if skind == "delegated" and _is_non_empty_str(quote) and _is_non_empty_str(source.get("rationale")):
         return
     if skind == "human_utterance" and _is_non_empty_str(quote):
         return
@@ -826,10 +976,48 @@ def validate_human_gate(event: dict[str, Any]) -> None:
     )
 
 
+def check_event_redaction(
+    ev: dict[str, Any],
+    *,
+    redaction_mode: str = "on",
+    allow_sensitive: str | None = None,
+    warnings_out: list[dict[str, str]] | None = None,
+) -> None:
+    """Apply redaction check ('on' | 'warn' | 'off') without echoing matched secret content."""
+    if redaction_mode == "off":
+        return
+    hits = scan_event_sensitive_fields(ev)
+    if not hits:
+        return
+    if redaction_mode == "warn":
+        if warnings_out is not None:
+            for field_path, pat_name in hits:
+                warnings_out.append({"field": field_path, "pattern": pat_name, "event_type": str(ev.get("type"))})
+        return
+    # redaction_mode == "on"
+    if allow_sensitive is not None:
+        if not isinstance(allow_sensitive, str) or allow_sensitive.strip() == "":
+            raise BusinessError("VALIDATION_ERROR", "err.allow_sensitive_empty")
+        ev["source"] = dict(ev["source"])
+        ev["source"]["redaction_override"] = allow_sensitive
+        return
+    field_path, pat_name = hits[0]
+    raise BusinessError(
+        "SENSITIVE_DATA_DETECTED",
+        "err.sensitive_data_detected",
+        field=field_path,
+        pattern=pat_name,
+    )
+
+
 def prepare_and_validate_append_batch(
     raw_events: list[dict[str, Any]],
     state: GraphState,
     project_root: Path,
+    *,
+    redaction_mode: str = "on",
+    allow_sensitive: str | None = None,
+    redaction_warnings_out: list[dict[str, str]] | None = None,
 ) -> list[dict[str, Any]]:
     """Validate a batch of raw events against GraphState, auto-filling id, ts, and file_sha256."""
     from quine_belief.core.derive import apply_event_strict
@@ -843,6 +1031,8 @@ def prepare_and_validate_append_batch(
         ev: dict[str, Any] = dict(raw)
         if isinstance(raw.get("payload"), dict):
             ev["payload"] = dict(raw["payload"])
+        if isinstance(raw.get("source"), dict):
+            ev["source"] = dict(raw["source"])
 
         validate_envelope_structure(ev, require_id_ts=False)
 
@@ -857,7 +1047,13 @@ def prepare_and_validate_append_batch(
 
         validate_envelope_structure(ev, require_id_ts=True)
         validate_payload_structure(ev)
-        validate_human_gate(ev)
+        validate_human_gate(ev, state)
+        check_event_redaction(
+            ev,
+            redaction_mode=redaction_mode,
+            allow_sensitive=allow_sensitive,
+            warnings_out=redaction_warnings_out,
+        )
 
         if ev["id"] in state.seen_event_ids:
             raise BusinessError("DUPLICATE_EVENT_ID", "err.duplicate_event_id", event_id=ev["id"])

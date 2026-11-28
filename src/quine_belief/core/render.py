@@ -35,6 +35,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "none": "(none)",
         "deprecated": "DEPRECATED",
         "conflict_flag": "CONFLICT",
+        "delegated": "DELEGATED",
     },
     "zh": {
         "tree_title": "# Quine 决策树总览",
@@ -60,6 +61,7 @@ _LABELS: dict[str, dict[str, str]] = {
         "none": "（无）",
         "deprecated": "已废弃",
         "conflict_flag": "存在冲突",
+        "delegated": "已委托",
     },
 }
 
@@ -100,6 +102,8 @@ def _render_tree_md(state: GraphState, lang: str) -> str:
                 flags.append(lbl["conflict_flag"])
             if n.needs_review:
                 flags.append(lbl["needs_review"])
+            if n.delegated:
+                flags.append(lbl["delegated"])
             flag_str = f" [{' | '.join(flags)}]" if flags else ""
             conf_str = n.confidence if n.confidence is not None else "null"
             lines.append(
@@ -166,6 +170,7 @@ def _render_cards_md(state: GraphState, lang: str) -> str:
                 f"- {lbl['confidence']}: `{conf}`",
                 f"- {lbl['validity']}: `{card['validity']}`",
                 f"- {lbl['needs_review']}: `{card['needs_review']}`",
+                f"- {lbl['delegated']}: `{card['delegated']}`",
                 f"- {lbl['scope']}: `{scope_s}`",
                 f"- {lbl['options']}: {opts_s}",
                 f"- {lbl['under']}: {under_s}",

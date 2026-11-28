@@ -37,7 +37,7 @@ from quine_belief.core.models import (
 from quine_belief.core.store import get_data_dir
 from quine_belief.core.validate import validate_envelope_structure, validate_payload_structure
 
-PROJECTION_SCHEMA_VERSION = "3"
+PROJECTION_SCHEMA_VERSION = "4"
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS nodes (
@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS nodes (
     state_ts TEXT,
     ack_ts TEXT NOT NULL DEFAULT '',
     needs_review INTEGER NOT NULL DEFAULT 0,
+    delegated INTEGER NOT NULL DEFAULT 0,
     last_event_id TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
@@ -140,7 +141,9 @@ CREATE TABLE IF NOT EXISTS searches (
     node_id TEXT NOT NULL,
     search_kind TEXT NOT NULL,
     outcome TEXT NOT NULL,
-    note TEXT NOT NULL
+    note TEXT NOT NULL,
+    method TEXT,
+    query TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_searches_node_id ON searches(node_id);
@@ -153,6 +156,7 @@ CREATE TABLE IF NOT EXISTS cards (
     confidence TEXT,
     validity TEXT NOT NULL,
     needs_review INTEGER NOT NULL DEFAULT 0,
+    delegated INTEGER NOT NULL DEFAULT 0,
     options_json TEXT NOT NULL DEFAULT '[]',
     under_json TEXT,
     depends_json TEXT NOT NULL,
@@ -373,6 +377,7 @@ def _populate_full_db(
             n.state_ts,
             n.ack_ts,
             1 if n.needs_review else 0,
+            1 if n.delegated else 0,
             n.last_event_id,
             n.created_at,
             n.updated_at,
@@ -384,8 +389,8 @@ def _populate_full_db(
             id, kind, statement, scope_json, review_after, falsifier, tags_json, note,
             selection, revisit_if, deprecated, deprecated_reason, confidence, validity,
             conflict, conflicts_with_json, has_accepted_defeater, state_ts, ack_ts,
-            needs_review, last_event_id, created_at, updated_at
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            needs_review, delegated, last_event_id, created_at, updated_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         node_rows,
     )
 
@@ -506,12 +511,12 @@ def _populate_full_db(
 
     # Searches
     search_rows = [
-        (s.event_id, s.node_id, s.search_kind, s.outcome, s.note)
+        (s.event_id, s.node_id, s.search_kind, s.outcome, s.note, s.method, s.query)
         for s_list in state.node_searches.values()
         for s in s_list
     ]
     conn.executemany(
-        "INSERT INTO searches (event_id, node_id, search_kind, outcome, note) VALUES (?,?,?,?,?)",
+        "INSERT INTO searches (event_id, node_id, search_kind, outcome, note, method, query) VALUES (?,?,?,?,?,?,?)",
         search_rows,
     )
 
@@ -535,6 +540,7 @@ def _populate_full_db(
                 node.confidence,
                 node.validity,
                 1 if node.needs_review else 0,
+                1 if node.delegated else 0,
                 _json_canon(opts_list),
                 _json_canon(under_info) if under_info is not None else None,
                 _json_canon(deps),
@@ -546,9 +552,9 @@ def _populate_full_db(
     conn.executemany(
         """INSERT INTO cards (
             node_id, kind, statement, scope_json, confidence, validity,
-            needs_review, options_json, under_json, depends_json,
+            needs_review, delegated, options_json, under_json, depends_json,
             evidence_counts_json, last_event_id, status_digest
-        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         card_rows,
     )
 
@@ -650,6 +656,7 @@ def _row_to_node(row: sqlite3.Row) -> NodeState:
         state_ts=row["state_ts"],
         ack_ts=row["ack_ts"],
         needs_review=bool(row["needs_review"]),
+        delegated=bool(row["delegated"]),
         last_event_id=row["last_event_id"],
         created_at=row["created_at"],
         updated_at=row["updated_at"],
@@ -1004,6 +1011,8 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                     search_kind=row["search_kind"],
                     outcome=row["outcome"],
                     note=row["note"],
+                    method=row["method"],
+                    query=row["query"],
                 )
                 overlay.node_searches.setdefault(s_obj.node_id, []).append(s_obj)
 
@@ -1255,6 +1264,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                 needs_review=node.needs_review,
                 options_summary=opts_summary,
                 under_ref=under_ref,
+                delegated=node.delegated,
             )
 
         while topo_q:
@@ -1397,8 +1407,11 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
 
         if new_search_records:
             conn.executemany(
-                "INSERT INTO searches (event_id, node_id, search_kind, outcome, note) VALUES (?,?,?,?,?)",
-                [(s.event_id, s.node_id, s.search_kind, s.outcome, s.note) for s in new_search_records],
+                "INSERT INTO searches (event_id, node_id, search_kind, outcome, note, method, query) VALUES (?,?,?,?,?,?,?)",
+                [
+                    (s.event_id, s.node_id, s.search_kind, s.outcome, s.note, s.method, s.query)
+                    for s in new_search_records
+                ],
             )
 
         if active_dirty:
@@ -1429,6 +1442,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         n.state_ts,
                         n.ack_ts,
                         1 if n.needs_review else 0,
+                        1 if n.delegated else 0,
                         n.last_event_id,
                         n.created_at,
                         n.updated_at,
@@ -1457,6 +1471,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                         n.confidence,
                         n.validity,
                         1 if n.needs_review else 0,
+                        1 if n.delegated else 0,
                         _json_canon(opts_list),
                         _json_canon(under_info) if under_info is not None else None,
                         _json_canon(deps_card),
@@ -1471,8 +1486,8 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                     id, kind, statement, scope_json, review_after, falsifier, tags_json, note,
                     selection, revisit_if, deprecated, deprecated_reason, confidence, validity,
                     conflict, conflicts_with_json, has_accepted_defeater, state_ts, ack_ts,
-                    needs_review, last_event_id, created_at, updated_at
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    needs_review, delegated, last_event_id, created_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(id) DO UPDATE SET
                     kind=excluded.kind,
                     statement=excluded.statement,
@@ -1493,6 +1508,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                     state_ts=excluded.state_ts,
                     ack_ts=excluded.ack_ts,
                     needs_review=excluded.needs_review,
+                    delegated=excluded.delegated,
                     last_event_id=excluded.last_event_id,
                     updated_at=excluded.updated_at""",
                 node_upserts,
@@ -1501,9 +1517,9 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
             conn.executemany(
                 """INSERT INTO cards (
                     node_id, kind, statement, scope_json, confidence, validity,
-                    needs_review, options_json, under_json, depends_json,
+                    needs_review, delegated, options_json, under_json, depends_json,
                     evidence_counts_json, last_event_id, status_digest
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(node_id) DO UPDATE SET
                     kind=excluded.kind,
                     statement=excluded.statement,
@@ -1511,6 +1527,7 @@ def _try_incremental_rebuild(data_dir: Path, db_path: Path) -> dict[str, object]
                     confidence=excluded.confidence,
                     validity=excluded.validity,
                     needs_review=excluded.needs_review,
+                    delegated=excluded.delegated,
                     options_json=excluded.options_json,
                     under_json=excluded.under_json,
                     depends_json=excluded.depends_json,
