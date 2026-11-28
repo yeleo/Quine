@@ -1,0 +1,10 @@
+Only activate when `quine-data/` exists in the workspace (仅当项目根目录下存在 `quine-data/` 时生效)。
+Before proposing edits, inspect state read-only (`quine tree`, `quine check`, `quine questions --open`, `quine show <ID>`).
+Use `quine apply` for all writes (`ops-schema` -> preview JSON -> ask human -> `--commit --expect-digest <D>`); never hand-edit JSONL.
+Paraphrase & confirm first (先复述后确认): show read-back to human and record `source.confirmation` before committing `human_utterance` writes.
+Record uncertainty as conjectures (不确定记猜想): hedged or unverified claims must use `conjecture` + `falsifier`, never `assert_fact`.
+Record unknowns as questions (不知道记问题): log open unknowns via `add_question` (`Q`), link blocked decisions with `depends -> Q#`.
+Treat silence or ambiguous replies (`随便` / `whatever` / `you decide`) as non-committal; use `delegated` only for decisions.
+If uncertain on goals, facts, delegation scope, rejected options, or hard-to-reverse actions, ask first.
+Keep belief summaries <= 10 lines per layer; distinguish verified facts, `hearsay_only`, conjectures (`needs investigation`), and open questions.
+Follow `docs/en/dialogue-protocol.md` (中文见 `docs/zh/dialogue-protocol.md`) and see `quine ops-example`.
