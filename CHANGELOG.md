@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.1] - 2026-11-29
+
+### Added
+- **`WARN [QUOTE_REUSED]` heuristic check (`quine check`):** Flags when the same whitespace-normalized `confirmation.quote` (including resolved `same_as_quote=true`) is reused across `>= 3` human-gated events involving `>= 2` distinct `subject`s, displaying only the event count, subject count, and first 3 event IDs without echoing quote text, with documented heuristic false-positive/false-negative boundaries.
+- **Speaker certainty attribution on `basis="told_by"` (`TOLD_BY_NEEDS_OWN_CERTAINTY`):** On `assert_fact` and `add_evidence(kind="testimony")` with `basis="told_by"`, certainty markers inside `source.quote` no longer count as explicit speaker certainty (nor can `same_as_quote=true` promote `source.quote`), requiring speaker certainty in `source.confirmation.quote`, while uncertainty/hedging markers (`HEDGED_FACT`) are checked across both `source.quote` and `source.confirmation.quote`. Documented in `docs/{en,zh}/data-model.md` (including the machine attribution limitation in reported speech) and `docs/{en,zh}/dialogue-protocol.md`.
+- **Tests (`tests/test_t6_rules_and_parity.py`, `tests/test_t4_docs_adapters.py`):** Added language-split example replay parity (`en` + `zh`), automated `QUOTE_REUSED == 0` check across all 18 example files, `QUOTE_REUSED` trigger/non-trigger/no-echo/dual-write-path tests, `told_by` vs `observed_firsthand` certainty tests, `AGENTS` template constraint checks, and `README` status/parity checks.
+
+### Changed
+- **Language-separated & non-reused dialogue examples:** Split `docs/examples/01..09-*.json` into 9 English (`*.en.json`) and 9 Chinese (`*.zh.json`) operation files; aligned all `.zh.json` quotes, read-backs, and explanatory text with `docs/zh/dialogue-examples.md`; gave every gated operation content-matched confirmations (eliminating quote reuse in Examples 1, 6, 7, 8, 9); restricted `same_as_quote=true` strictly to direct human replies to AI-listed options; updated Example 8 to include speaker certainty in `confirmation.quote`; and regenerated live preview outputs in `docs/{en,zh}/dialogue-examples.md`.
+- **`AGENTS` snippet & adapters:** Restored `"Before editing code, run quine check; if any ERROR, stop and report to human first"` (`改代码前先运行 quine check；有 ERROR 先汇报给人`) and explicit `human-gated` confirmation wording (`不得绕过人写 human-gated 事件`) in `adapters/src/agents_snippet.md` (`12` lines <= 12-line cap) and regenerated all 12 files under `adapters/`.
+- **`README.md` / `README.zh-CN.md` & version:** Updated the `Status` / `状态` paragraph and `Early — see Status` / `早期,见"状态"` marker with synchronized SHA-256 parity, and bumped package version to `0.4.1`.
+
 ## [0.4.0] - 2026-11-28
 
 ### Added

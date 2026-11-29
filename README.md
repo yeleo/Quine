@@ -15,7 +15,7 @@ Quine is a shared notebook for you and your AI that remembers *why*.
 - **Facts, goals, hunches and decisions are kept apart — and linked.** What is true, what you want, what you only suspect, what you chose.
 - **Confidence comes from evidence, not from sounding sure.** A fact counts as verified only after reproducible evidence and an honest search for counter-arguments. Someone's say-so — a human's or an AI's — counts, but only so far.
 - **When something changes, you are told what it touches.** Refute a fact and Quine lists every decision that rested on it. Beliefs registered as contradicting each other are flagged as an error.
-- **You talk; the AI does the bookkeeping.** You supply the facts and make the calls only you can make. The AI re-derives, cross-checks, and brings back only what needs your judgment, in small steps. *(Under construction — see Status.)*
+- **You talk; the AI does the bookkeeping.** You supply the facts and make the calls only you can make. The AI re-derives, cross-checks, and brings back only what needs your judgment, in small steps. *(Early — see Status.)*
 - **Nothing is sacred.** There are no iron laws. Every conjecture states what would disprove it.
 
 ## A small example
@@ -32,7 +32,7 @@ Not a chat-log archive. Not a replacement for tests. Not an oracle: it won't dec
 
 ## Status
 
-Early and experimental. Available now — an append-only event log, evidence-driven confidence, impact analysis, conflict detection, branching decisions with options, needs-review tracking, the dialogue protocol, and Antigravity adapter files; still to come — integrations for more AI IDEs, and long-term validation in real projects. Technical details live in [`docs/`](docs/).
+Early and experimental (v0.4). Available now — an append-only event log; evidence-driven confidence; impact analysis; conflict detection; branching decisions with options; needs-review tracking; a write path (`quine apply`) that previews before it commits; fact-grounding rules (read-back confirmation, hedged claims become conjectures, unknowns become open questions); a dialogue protocol; and adapter files for Antigravity, Claude Code, Codex and DeepSeek Harness, written from their official docs but not yet tested inside those hosts. Still to come — trying it in real projects and measuring whether it helps (see [`docs/en/evaluation-plan.md`](docs/en/evaluation-plan.md)). Install: [`docs/en/install.md`](docs/en/install.md). Technical details live in [`docs/`](docs/).
 
 ## Why "Quine"?
 

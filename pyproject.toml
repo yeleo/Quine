@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quine-belief"
-version = "0.4.0"
+version = "0.4.1"
 description = "Fact-grounded collaborative belief revision and decision governance engine (stdlib-only core)"
 readme = "README.md"
 license = {text = "Apache-2.0"}

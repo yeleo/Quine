@@ -635,3 +635,33 @@ class TestT6RulesAndParity(unittest.TestCase):
             check=False,
         )
         self.assertEqual(chk_proc.returncode, 0, msg=chk_proc.stdout + chk_proc.stderr)
+
+    def test_t6_5_readme_status_and_parity(self) -> None:
+        import subprocess
+        import sys
+
+        en_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        zh_text = (REPO_ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
+
+        self.assertIn("*(Early — see Status.)*", en_text)
+        self.assertNotIn("*(Under construction — see Status.)*", en_text)
+        self.assertIn("Early and experimental (v0.4).", en_text)
+        self.assertIn("docs/en/evaluation-plan.md", en_text)
+        self.assertIn("docs/en/install.md", en_text)
+
+        self.assertIn('*(早期,见"状态"。)*', zh_text)
+        self.assertNotIn('*(开发中,见"状态"。)*', zh_text)
+        self.assertIn("早期、实验阶段(v0.4)。", zh_text)
+        self.assertIn("docs/zh/evaluation-plan.md", zh_text)
+        self.assertIn("docs/zh/install.md", zh_text)
+
+        parity_proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "tools" / "check_docs_parity.py")],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(parity_proc.returncode, 0, msg=parity_proc.stdout + parity_proc.stderr)
+        self.assertIn("OK: README.zh-CN.md matches README.md", parity_proc.stdout)
