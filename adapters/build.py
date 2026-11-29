@@ -138,7 +138,7 @@ def _build_codex_status() -> str:
 
 ## Unused Optional Capabilities (未使用的可选能力)
 
-- **`AGENTS.override.md`, global `~/.codex/AGENTS.md`, and `project_doc_max_bytes` (`32 KiB` default cap):** Quine emits only project-level `AGENTS.md` (`9` lines, well under `32 KiB`).
+- **`AGENTS.override.md`, global `~/.codex/AGENTS.md`, and `project_doc_max_bytes` (`32 KiB` default cap):** Quine emits only project-level `AGENTS.md` (`12` lines, well under `32 KiB`).
 - **Skill subdirectories & metadata (`scripts/`, `references/`, `assets/`, `agents/openai.yaml`, `skills.max_context_tokens`, `@skill-creator` / plugin packaging):** Intentionally omitted because `quine` runs cleanly as an installed Python CLI with no bundled scripts or custom UI dependencies.
 - **Tier 3 `.codex/hooks.json`, Starlark `rules/*.rules` (`prefix_rule`), and `config.toml` (`approval_policy`, `sandbox_mode`):** Intentionally not generated automatically.
 """

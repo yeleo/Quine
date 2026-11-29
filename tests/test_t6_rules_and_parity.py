@@ -593,3 +593,45 @@ class TestT6RulesAndParity(unittest.TestCase):
         )
         self.assertEqual(c_obs_hedged, 1, msg=res_obs_hedged)
         self.assertEqual(res_obs_hedged["code"], "HEDGED_FACT")
+
+    def test_t6_4_agents_snippet_constraints_and_adapter_parity(self) -> None:
+        import subprocess
+        import sys
+
+        snippet_path = REPO_ROOT / "adapters" / "src" / "agents_snippet.md"
+        snippet_bytes = snippet_path.read_bytes()
+        self.assertNotIn(b"\r\n", snippet_bytes)
+        snippet_text = snippet_bytes.decode("utf-8")
+        lines = snippet_text.splitlines()
+        self.assertLessEqual(len(lines), 12, msg=f"agents_snippet.md exceeds 12 lines: {len(lines)}")
+
+        for required_cue in (
+            "quine check",
+            "ERROR",
+            "改代码前先运行",
+            "先汇报给人",
+            "先复述后确认",
+            "不确定记猜想",
+            "不知道记问题",
+            "human-gated",
+            "不得绕过人写",
+        ):
+            self.assertIn(required_cue, snippet_text, msg=f"Missing required cue: {required_cue}")
+
+        for target in (
+            REPO_ROOT / "adapters" / "AGENTS.md",
+            REPO_ROOT / "adapters" / "claude-code" / "CLAUDE.md",
+            REPO_ROOT / "adapters" / "codex" / "AGENTS.md",
+            REPO_ROOT / "adapters" / "deepseek-harness" / "AGENTS.md",
+        ):
+            self.assertEqual(target.read_bytes(), snippet_bytes, msg=f"Adapter out of sync: {target}")
+
+        chk_proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "adapters" / "build.py"), "--check"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(chk_proc.returncode, 0, msg=chk_proc.stdout + chk_proc.stderr)
