@@ -1,0 +1,65 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "生产环境上游 API 网关超时配置为 30 秒",
+      "falsifier": "检查 gateway.yaml 或在线探测显示实际超时 != 30 秒",
+      "note": "因原话使用“我记得”、“应该是”等不确定语气，按猜想而非事实落盘；下一步检查 gateway.yaml。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "我记得生产环境 API 网关超时时间应该是 30 秒。",
+        "confirmation": {
+          "readback": "由于原话含“我记得 / 应该是”等不确定表述，我将该条记为未验证猜想 C1（证伪条件：配置文件或探测 != 30 秒）。",
+          "quote": "抓得对，先把 30 秒超时这条按猜想 C1 记下来。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_question",
+      "statement": "生产环境 gateway.yaml 中配置的 request_timeout 确切值是多少？",
+      "why_it_matters": "需先查明真实超时值以核实 C1，再据此推导客户端重试预算",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "再挂一个问题 Q1，下一步去查 gateway.yaml 的 request_timeout。",
+        "confirmation": {
+          "readback": "未决问题 Q1：检查生产环境 gateway.yaml 中的确切 request_timeout 配置值。",
+          "quote": "确认，记下检查 gateway.yaml 的问题 Q1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "C1",
+      "dst": "Q1",
+      "type": "depends",
+      "rationale": "核实猜想 C1 需要先解答问题 Q1",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "C1",
+      "dst": "Q1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "将猜想 C1 链接到可执行核查问题 Q1",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "把 C1 依赖于检查问题 Q1 这条边确认下来。",
+        "confirmation": {
+          "readback": "确认依赖边 C1 -[depends]-> Q1：猜想 C1 依赖未决问题 Q1 对 gateway.yaml 的核实。",
+          "quote": "确认，C1 依赖 Q1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,22 +1,32 @@
-<!-- source-sha256: 474b14cb5cd82ae6598e11ea534707aaeeec7e90f782704f8f64e94bd92ac6ea -->
+<!-- source-sha256: 24ba48e8243a0a95adac4d63204ca28cb8ec5488da3c9f4cd2c759bde542d006 -->
 # Quine 带批注对话协作示范
 
-以下九段对话示范 Quine 的完整协作工作流（`quine apply` 先复述确认 -> 预览 -> 人明确确认 -> `--commit --expect-digest`）、每层不超过 10 行的滚动账本复述，以及“事实落地”（`source.confirmation`、`assert_fact`、不确定改记猜想、`hearsay_only` 与 `kind=question` 未决问题）边界。每段均对应 `docs/examples/*.json` 中的真实可执行操作文件，并附带程序按 `--lang zh` 实测生成的预览输出（非手写）。
+以下九段对话示范 Quine 的完整协作工作流（`quine apply` 先复述确认 -> 预览 -> 人明确确认 -> `--commit --expect-digest`）、每层不超过 10 行的滚动账本复述，以及“事实落地”（`source.confirmation`、`assert_fact`、不确定改记猜想、`hearsay_only`、转述句说话人本人确定度确认与 `kind=question` 未决问题）边界。每段均对应 `docs/examples/<编号>-<名称>.zh.json` 中的中文可执行操作文件，并附带程序按 `--lang zh` 实测生成的预览输出（非手写），且每句 `source.quote` 与 `confirmation.quote` 均与下方对话中人所说的话完全一致。
 
-## 示例 1：新项目从根目标起问（`01-new-project.json`）
+> `same_as_quote` 适用条件说明：`same_as_quote=true` **仅用于**“人对 AI 列出的选项的直接回复”（例如示例 1 中人对选项 A/B 列表的直接回答）；其余人工闸门操作（`resolve_edge`、`assert_fact`、`question.answered` 等）均须使用独立的 `readback` 与匹配该操作内容的 `confirmation.quote`，禁止跨无关操作复用确认引文。
 
-> 批注：先锁定根目标再收拢技术选项；用不超过 10 行的滚动账本复述，并在 AI 写入 `human_utterance` 时附上 `source.confirmation`（常规 `readback` + `quote`，或人对所列选项的直接选择 `same_as_quote=true`），默认先预览再提交。
+## 示例 1：新项目从根目标起问（`01-new-project.zh.json`）
 
-**人：** 我想做一个本地优先的 Python CLI 任务清单工具，零第三方依赖，用本地 JSON 文件存任务。CLI 参数解析怎么定？
-**AI（先复述确认、提出方案并预览）：** 我先复述确认根目标 `G1` 与待定决策 `D1`；标准库 `argparse` 可支持子命令且不引入外部依赖。当前滚动账本与预览如下：
+> 批注：先锁定根目标再收拢技术选项；用不超过 10 行的滚动账本复述。`#3`、`#4`（`define_option`）演示 `same_as_quote=true` 的唯一正当用法——人对 AI 列出的选项 A/B 列表直接回复；而 `#6`（`resolve_edge` `D1->supports->G1`）则有自己独立的 `readback` 与 `confirmation.quote`，不得复用选型确认。
+
+**人：** 我想做一个本地优先的 Python CLI 任务清单工具，零第三方依赖，用本地 JSON 文件存任务。不用第三方库的话，CLI 参数解析应该怎么做？
+**AI（先复述目标并列出选项）：** 先请您复述确认根目标 `G1` 与待定决策 `D1`。针对 `D1`，我列出两个选项：**选项 A（推荐）：** 使用 Python 标准库 `argparse` 及子解析器；**选项 B：** 编写自定义循环手动解析 `sys.argv`。另请单独确认是否将 `D1` 关联为支撑 `G1`。
+**人：**
+- 关于 `G1`：是的，这个根目标准确。
+- 关于 `D1`：确认，记下决策 D1。
+- 对 `D1` 所列选项回复：选 A（用标准库 argparse），同时否决 B（手写 sys.argv）。
+- 关于 `D1 -> supports -> G1`：同时确认把决策 D1 链接为支撑根目标 G1。确认，D1 支撑 G1。
+
+**AI（滚动账本与预览）：**
 
 ```text
 滚动账本（分层复述）：
 G1 [goal] 本地优先、零第三方依赖的 Python CLI 任务工具
 └─ D1 [decision] CLI 参数解析策略 -> chosen: argparse；rejected: manual_argv
+   边 (confirmed)：D1 -[supports]-> G1
 ```
 
-命令：`quine --lang zh apply --file docs/examples/01-new-project.json --actor-type ai --actor-id quine-agent`
+命令：`quine --lang zh apply --file docs/examples/01-new-project.zh.json --actor-type ai --actor-id quine-agent`
 
 ```text
 预览通过：6 个操作（预计 6 条事件），未写入任何文件
@@ -24,25 +34,27 @@ G1 [goal] 本地优先、零第三方依赖的 Python CLI 任务工具
   操作总数: 6 | 新建节点 (2): G1(goal), D1(decision)
   人工闸门标记操作 (3): #3 define_option->D1, #4 define_option->D1, #6 resolve_edge->D1->supports->G1
   各操作来源 (source):
-    - #1 add_node (node.created -> G1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Yes, that root goal is accurate.", "readback": "Root goal G1: build a local-first Python CLI task tracker using stdlib only and local JSON file storage.", "rounds": 1}, "kind": "human_utterance", "quote": "I want a local-first Python CLI task tracker with zero third-party dependencies, storing tasks in a local JSON file."}
-    - #2 add_node (node.created -> D1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Confirmed, log D1.", "readback": "Open decision D1 on CLI argument parsing (single selection, revisit if subcommands exceed 15 or require shell completion plugins).", "rounds": 1}, "kind": "human_utterance", "quote": "How should we parse CLI arguments without third-party libraries?"}
-    - #3 define_option (option.defined -> D1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "readback": "Option A (chosen): use Python stdlib argparse; Option B (rejected): manual sys.argv parsing.", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Confirmed, use stdlib argparse."}
-    - #4 define_option (option.defined -> D1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Confirmed, use stdlib argparse."}
+    - #1 add_node (node.created -> G1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "是的，这个根目标准确。", "readback": "根目标 G1：构建仅使用 Python 标准库与本地 JSON 文件存储的本地优先 CLI 任务清单工具。", "rounds": 1}, "kind": "human_utterance", "quote": "我想做一个本地优先的 Python CLI 任务清单工具，零第三方依赖，用本地 JSON 文件存任务。"}
+    - #2 add_node (node.created -> D1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，记下决策 D1。", "readback": "待定决策 D1：选定 CLI 参数解析策略（单选，若子命令超 15 个或需 shell 补全插件则重审）。", "rounds": 1}, "kind": "human_utterance", "quote": "不用第三方库的话，CLI 参数解析应该怎么做？"}
+    - #3 define_option (option.defined -> D1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "readback": "选项 A（选中）：使用 Python 标准库 argparse 及子解析器；选项 B（否决）：手写解析 sys.argv。", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "选 A（用标准库 argparse），同时否决 B（手写 sys.argv）。"}
+    - #4 define_option (option.defined -> D1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "readback": "否决选项 B（手写 sys.argv 解析），因标准库 argparse 已能完善处理帮助、枚举与退出码。", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "选 A（用标准库 argparse），同时否决 B（手写 sys.argv）。"}
     - #5 link (edge.proposed -> D1->supports->G1): {"kind": "derivation"}
-    - #6 resolve_edge (edge.resolved -> D1->supports->G1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Confirmed, use stdlib argparse."}
-  digest: 89b9858ce4e8ebadf4779a6c6178b3c362bdcfb1cee0c79f2a53211c65bc8289
-  确认提交请运行: quine apply ... --commit --expect-digest 89b9858ce4e8ebadf4779a6c6178b3c362bdcfb1cee0c79f2a53211c65bc8289
+    - #6 resolve_edge (edge.resolved -> D1->supports->G1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，D1 支撑 G1。", "readback": "确认关联边 D1 -[supports]-> G1：CLI 参数解析决策 D1（标准库 argparse）直接支撑根目标 G1。", "rounds": 1}, "kind": "human_utterance", "quote": "同时确认把决策 D1 链接为支撑根目标 G1。"}
+  digest: 12e005e6d2fbe4f29b90ffe3b6a459378a4e017d2fd6f8fa22bb7a555bf139a0
+  确认提交请运行: quine apply ... --commit --expect-digest 12e005e6d2fbe4f29b90ffe3b6a459378a4e017d2fd6f8fa22bb7a555bf139a0
 ```
 
-**人：** 确认，使用标准库 argparse。
+**人：** 确认按此预览摘要提交。
 **AI：** 传入上述预览 digest 与 `--commit --expect-digest` 执行原子提交。
 
-## 示例 2：存量项目的只读盘点（`02-existing-inventory.json`）
+## 示例 2：存量项目的只读盘点（`02-existing-inventory.zh.json`）
 
 > 批注：进入已有项目先只读盘点；尚未经运行时验证或作者确认的推论必须记为 `conjecture` 与 `proposed` 边，绝不伪装成 `fact`；已确认目标附上 `source.confirmation`。
 
 **人：** 修改代码之前，先盘点一下这个仓库里现有的东西。
-**AI（只读盘点与预览）：** 我只读检查了 `pyproject.toml`（未改动任何源码）。先通过复述确认根目标 `G1`，再把未经验证的推论记为 `C1` 与 `proposed` 边：
+**AI（只读盘点与复述）：** 我只读检查了 `pyproject.toml`（未改动任何源码）。复述根目标 `G1`：在提出任何修改前，先对现有代码库执行只读盘点；并暂将未经验证的推断记为猜想 `C1` 与 `proposed` 边。
+**人：** 好，先把根目标记下来，下一步再去核查 max_workers。
+**AI（滚动账本与预览）：**
 
 ```text
 滚动账本（分层复述）：
@@ -51,7 +63,7 @@ G1 [goal] 重构前先盘点现有遗留服务代码库
    边 (proposed)：C1 -[supports]-> G1
 ```
 
-命令：`quine --lang zh apply --file docs/examples/02-existing-inventory.json --actor-type ai --actor-id quine-agent`
+命令：`quine --lang zh apply --file docs/examples/02-existing-inventory.zh.json --actor-type ai --actor-id quine-agent`
 
 ```text
 预览通过：3 个操作（预计 3 条事件），未写入任何文件
@@ -59,22 +71,27 @@ G1 [goal] 重构前先盘点现有遗留服务代码库
   操作总数: 3 | 新建节点 (2): G1(goal), C1(conjecture)
   人工闸门标记操作 (0): 无
   各操作来源 (source):
-    - #1 add_node (node.created -> G1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Yes, record that goal first.", "readback": "Root goal G1: perform a read-only inventory of the existing codebase before proposing any edits.", "rounds": 1}, "kind": "human_utterance", "quote": "Inventory what we already have in this repo before editing anything."}
+    - #1 add_node (node.created -> G1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "好，先把根目标记下来，下一步再去核查 max_workers。", "readback": "根目标 G1：在提出任何修改前，先对现有代码库执行只读盘点。", "rounds": 1}, "kind": "human_utterance", "quote": "修改代码之前，先盘点一下这个仓库里现有的东西。"}
     - #2 add_node (node.created -> C1): {"kind": "derivation", "ref": "pyproject.toml"}
     - #3 link (edge.proposed -> C1->supports->G1): {"kind": "derivation"}
-  digest: 3208940d57eb76ea5d8ee35b714eeab696fffaa15a5d84810494e54971550c94
-  确认提交请运行: quine apply ... --commit --expect-digest 3208940d57eb76ea5d8ee35b714eeab696fffaa15a5d84810494e54971550c94
+  digest: ca0ced827c291d52e6632dfa75c4ccfb2f9b45d0fdc4c8fc589c0c1d82e578d0
+  确认提交请运行: quine apply ... --commit --expect-digest ca0ced827c291d52e6632dfa75c4ccfb2f9b45d0fdc4c8fc589c0c1d82e578d0
 ```
 
-**人：** 好，先把根目标与盘点基线落盘，下一步再核查 `max_workers`。
 **AI：** 带 `--expect-digest` 确认提交。
 
-## 示例 3：抓矛盾（`03-catch-contradiction.json`）
+## 示例 3：抓矛盾（`03-catch-contradiction.zh.json`）
 
-> 批注：当新需求与已确认适用范围为全域（`scope_universal=true`）的 `fact` 冲突时，显式建立 `contradicts` 边暴露矛盾（可用 `quine check` / `quine impact` 查看影响），请人拍板取舍。
+> 批注：当新条目与已确认全域（`scope_universal=true`）`fact` 冲突时，显式建立 `contradicts` 边并用专属 `readback` + `confirmation.quote` 确认（因确认冲突边不是回复选项列表，不使用 `same_as_quote`），使 `quine check` / `quine impact` 持续暴露矛盾直到处置完成。
 
 **人：** 确认约束：工具必须完全离线运行，禁止任何外发网络调用。不过早期草稿里还提过每小时一次 HTTPS 心跳。
-**AI（捕获矛盾并预览）：** 每小时 HTTPS 心跳与已确认的全域离线事实 `F1` 直接冲突。先通过复述确认 `F1` 与 `C1`，并建议确认 `contradicts` 边以防止隐患被掩盖：
+**AI（复述节点并提示矛盾边）：** 请分别确认全域离线事实 `F1`、待核实心跳猜想 `C1`，以及显式矛盾边 `C1 -[contradicts]-> F1`（让 `quine check` 持续暴露冲突直到废弃或改写 `C1`）：
+**人：**
+- 关于 `F1`：是的，这条全域离线约束准确。
+- 关于 `C1`：好的，先把早期草稿的心跳项记作猜想 C1。
+- 关于 `C1 -> contradicts -> F1`：把完全离线约束 F1 与心跳猜想 C1 之间的矛盾记下来。确认，保留 C1 与 F1 的矛盾边以便持续追踪。
+
+**AI（滚动账本与预览）：**
 
 ```text
 滚动账本（分层复述）：
@@ -83,7 +100,7 @@ C1 [conjecture] 同步进程需每小时发送 HTTPS 遥测心跳
 !! 边 (confirmed)：C1 -[contradicts]-> F1 -> quine check 将报错提醒冲突
 ```
 
-命令：`quine --lang zh apply --file docs/examples/03-catch-contradiction.json --actor-type ai --actor-id quine-agent`
+命令：`quine --lang zh apply --file docs/examples/03-catch-contradiction.zh.json --actor-type ai --actor-id quine-agent`
 
 ```text
 预览通过：4 个操作（预计 4 条事件），未写入任何文件
@@ -91,23 +108,24 @@ C1 [conjecture] 同步进程需每小时发送 HTTPS 遥测心跳
   操作总数: 4 | 新建节点 (2): F1(fact), C1(conjecture)
   人工闸门标记操作 (1): #4 resolve_edge->C1->contradicts->F1
   各操作来源 (source):
-    - #1 add_node (node.created -> F1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Yes, that universal offline rule is exact.", "readback": "Confirmed universal fact F1: the tool must run strictly offline with zero outbound network calls.", "rounds": 1}, "kind": "human_utterance", "quote": "Constraint confirmed: the tool must run completely offline with zero outbound network calls."}
-    - #2 add_node (node.created -> C1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Yes, record that earlier heartbeat item as a conjecture.", "readback": "Open conjecture C1: the earlier draft proposed an hourly HTTPS heartbeat to a telemetry server.", "rounds": 1}, "kind": "human_utterance", "quote": "Earlier draft also mentioned an hourly HTTPS heartbeat."}
+    - #1 add_node (node.created -> F1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "是的，这条全域离线约束准确。", "readback": "全域事实 F1：本工具必须严格离线运行，禁止一切外发网络请求。", "rounds": 1}, "kind": "human_utterance", "quote": "确认约束：工具必须完全离线运行，禁止任何外发网络调用。"}
+    - #2 add_node (node.created -> C1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "好的，先把早期草稿的心跳项记作猜想 C1。", "readback": "待核实猜想 C1：早期草稿曾提议每小时向遥测服务器发送一次 HTTPS 心跳。", "rounds": 1}, "kind": "human_utterance", "quote": "不过早期草稿里还提过每小时一次 HTTPS 心跳。"}
     - #3 link (edge.proposed -> C1->contradicts->F1): {"kind": "derivation"}
-    - #4 resolve_edge (edge.resolved -> C1->contradicts->F1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "readback": "Confirm contradicts edge C1 -> F1 so quine check keeps surfacing the conflict until C1 is resolved or deprecated.", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Yes, record that contradiction between offline-only and the telemetry heartbeat."}
-  digest: d813ca83cab666a94f5db5b18853559b806dd61fa0145f69898166680e3404d7
-  确认提交请运行: quine apply ... --commit --expect-digest d813ca83cab666a94f5db5b18853559b806dd61fa0145f69898166680e3404d7
+    - #4 resolve_edge (edge.resolved -> C1->contradicts->F1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，保留 C1 与 F1 的矛盾边以便持续追踪。", "readback": "确认矛盾边 C1 -[contradicts]-> F1，使 quine check 持续暴露该冲突直到 C1 被废弃或改写。", "rounds": 1}, "kind": "human_utterance", "quote": "把完全离线约束 F1 与心跳猜想 C1 之间的矛盾记下来。"}
+  digest: f984436f42d23fd5c63660ab612d5a492589d3da27be539a2f5c6cb9f011fe3e
+  确认提交请运行: quine apply ... --commit --expect-digest f984436f42d23fd5c63660ab612d5a492589d3da27be539a2f5c6cb9f011fe3e
 ```
 
-**人：** 是的，先把完全离线约束与遥测心跳之间的矛盾记下来。
 **AI：** 带 `--expect-digest` 提交后，再向人确认是否废弃 `C1` 以消除活跃冲突。
 
-## 示例 4：“需要调查”与预算耗尽的如实汇报（`04-investigate-budget-exhausted.json`）
+## 示例 4：“需要调查”与预算耗尽的如实汇报（`04-investigate-budget-exhausted.zh.json`）
 
 > 批注：检索预算用尽时如实停在 `conjecture`，不得编造证据或强行晋升；用 `record_search`（必填非空 `method` 与 `query`，属自述记录）、待解 `defeater` 留痕，并附带可执行下一步（规则 23）。
 
 **人：** 查一下 Windows CI 跑符号链接测试是否需要特殊权限，最多搜 2 次就停。
-**AI（如实汇报预算耗尽并预览）：** 两次检索预算已耗尽，离线环境缺少托管 runner 实测记录，无法确认所有 Windows 策略组合。我将 `C1` 保留为 `conjecture`，记录检索并挂起 `DF1`：
+**AI（如实汇报预算耗尽并复述）：** 两次检索预算已耗尽，离线环境缺少托管 runner 实测记录，无法确认所有 Windows 策略组合。复述待查猜想 `C1`：Windows 用户态创建符号链接需特殊权限或开发者模式（检索上限 2 次），并记录检索与待解 `DF1`：
+**人：** 明白，按“仍需调查”的猜想 C1 记下来。
+**AI（滚动账本与预览）：**
 
 ```text
 滚动账本（分层复述）：
@@ -116,7 +134,7 @@ C1 [conjecture] Windows 用户态符号链接通常需特权或开发者模式
 └─ DF1 [open] 开发者模式与 GitHub runner 尚未实测 -> 下一步需真机调查
 ```
 
-命令：`quine --lang zh apply --file docs/examples/04-investigate-budget-exhausted.json --actor-type ai --actor-id quine-agent`
+命令：`quine --lang zh apply --file docs/examples/04-investigate-budget-exhausted.zh.json --actor-type ai --actor-id quine-agent`
 
 ```text
 预览通过：3 个操作（预计 3 条事件），未写入任何文件
@@ -124,22 +142,23 @@ C1 [conjecture] Windows 用户态符号链接通常需特权或开发者模式
   操作总数: 3 | 新建节点 (1): C1(conjecture)
   人工闸门标记操作 (0): 无
   各操作来源 (source):
-    - #1 add_node (node.created -> C1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Yes, log that conjecture and investigate within 2 searches.", "readback": "Open conjecture C1: unprivileged Windows symlinks require special privilege or Developer Mode (capped at 2 searches).", "rounds": 1}, "kind": "human_utterance", "quote": "Check whether Windows CI needs special privileges for the symlink test, and stop after 2 searches."}
+    - #1 add_node (node.created -> C1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "明白，按“仍需调查”的猜想 C1 记下来。", "readback": "待查猜想 C1：Windows 用户态创建符号链接需特殊权限或开发者模式（检索上限 2 次）。", "rounds": 1}, "kind": "human_utterance", "quote": "查一下 Windows CI 跑符号链接测试是否需要特殊权限，最多搜 2 次就停。"}
     - #2 record_search (search.recorded -> C1): {"kind": "derivation"}
     - #3 raise_defeater (defeater.raised -> C1): {"kind": "derivation"}
-  digest: cbf6c610530d325f4572cf569376ea0dd8e27897d5c46eb6a3f812ce3ad911a1
-  确认提交请运行: quine apply ... --commit --expect-digest cbf6c610530d325f4572cf569376ea0dd8e27897d5c46eb6a3f812ce3ad911a1
+  digest: e1e223d1897da7c30622a45889320ca09675f96820e996329e72a7452f4958c7
+  确认提交请运行: quine apply ... --commit --expect-digest e1e223d1897da7c30622a45889320ca09675f96820e996329e72a7452f4958c7
 ```
 
-**人：** 明白，按“仍需调查”的现状记下来吧。
 **AI：** 带 `--expect-digest` 提交未决状态，不虚构结论。
 
-## 示例 5：一次委托决策（`05-delegated-decision.json`）
+## 示例 5：一次委托决策（`05-delegated-decision.zh.json`）
 
 > 批注：若人明确授权 AI 代做选择（而非模糊说“随便”去掩盖事实），**仅可在决策相关操作**上使用 `source.kind="delegated"`（必填 `quote` + `rationale`）；视图会标出 `delegated`，但不会误触 `needs_review`。
 
 **人：** 帮忙整理 CLI 写入安全设计。预览摘要怎么保证“我看到的和写入的一致”，这部分细节由你决定。
-**AI（先复述根目标、委托决策并预览）：** 先经复述确认根目标 `G1`，再将您明确授权的技术选型记录为 `source.kind="delegated"`（仅用于决策 `D1` 与其选项及支持边，不触碰任何事实/证据）：
+**AI（先复述根目标并说明委托范围）：** 请先确认根目标 `G1`（梳理并设计信念库 CLI 写入安全工作流）；对于您明确授权的技术选型 `D1`，我将以 `source.kind="delegated"` 选用规范化 JSON 的 SHA-256（仅限决策，不触碰任何事实/证据）：
+**人：** 好，这个目标是对的。请生成委托决策预览。
+**AI（滚动账本与预览）：**
 
 ```text
 滚动账本（分层复述）：
@@ -148,7 +167,7 @@ G1 [goal] 整理信念库 CLI 写入安全工作流
    └─ chosen：sha256_canonical_json（日后人用 reaffirm 复核可清除 delegated 标记）
 ```
 
-命令：`quine --lang zh apply --file docs/examples/05-delegated-decision.json --actor-type ai --actor-id quine-agent`
+命令：`quine --lang zh apply --file docs/examples/05-delegated-decision.zh.json --actor-type ai --actor-id quine-agent`
 
 ```text
 预览通过：5 个操作（预计 5 条事件），未写入任何文件
@@ -156,24 +175,34 @@ G1 [goal] 整理信念库 CLI 写入安全工作流
   操作总数: 5 | 新建节点 (2): G1(goal), D1(decision)
   人工闸门标记操作 (2): #3 define_option->D1, #5 resolve_edge->D1->supports->G1
   各操作来源 (source):
-    - #1 add_node (node.created -> G1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Yes, that goal is right.", "readback": "Root goal G1: design and organize the belief store CLI write safety workflow.", "rounds": 1}, "kind": "human_utterance", "quote": "Help organize the CLI write safety design."}
-    - #2 add_node (node.created -> D1) [delegated]: {"kind": "delegated", "quote": "You decide how the preview digest guarantees what I review is what gets committed.", "rationale": "SHA-256 over canonicalized JSON (resolved ops + actor) using stdlib hashlib is deterministic and zero-dependency."}
-    - #3 define_option (option.defined -> D1) [gated, delegated]: {"kind": "delegated", "quote": "You decide how the preview digest guarantees what I review is what gets committed.", "rationale": "Matches Quine's existing SHA-256 digest conventions and avoids external crypto libraries."}
+    - #1 add_node (node.created -> G1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "好，这个目标是对的。", "readback": "根目标 G1：梳理并设计信念库 CLI 写入安全工作流。", "rounds": 1}, "kind": "human_utterance", "quote": "帮忙整理 CLI 写入安全设计。"}
+    - #2 add_node (node.created -> D1) [delegated]: {"kind": "delegated", "quote": "预览摘要怎么保证“我看到的和写入的一致”，这部分细节由你决定。", "rationale": "利用标准库 hashlib 对规范化 JSON（解析后操作序列 + actor）计算 SHA-256 具有确定性且零外部依赖。"}
+    - #3 define_option (option.defined -> D1) [gated, delegated]: {"kind": "delegated", "quote": "预览摘要怎么保证“我看到的和写入的一致”，这部分细节由你决定。", "rationale": "与 Quine 现有的 SHA-256 摘要约定一致，避免引入外部加密库。"}
     - #4 link (edge.proposed -> D1->supports->G1): {"kind": "derivation"}
-    - #5 resolve_edge (edge.resolved -> D1->supports->G1) [gated, delegated]: {"kind": "delegated", "quote": "You decide how the preview digest guarantees what I review is what gets committed.", "rationale": "D1 directly implements the write safety requirement of G1."}
-  digest: 42d2b4a6c663820bd486785c42a9450bf00512f90c08b99c39e3f7d025ed3870
-  确认提交请运行: quine apply ... --commit --expect-digest 42d2b4a6c663820bd486785c42a9450bf00512f90c08b99c39e3f7d025ed3870
+    - #5 resolve_edge (edge.resolved -> D1->supports->G1) [gated, delegated]: {"kind": "delegated", "quote": "预览摘要怎么保证“我看到的和写入的一致”，这部分细节由你决定。", "rationale": "D1 直接落地 G1 的写入安全要求。"}
+  digest: 95fdec8bf3b6bb0e084c290ccae7a003c861aa8307a8283d7ccc108b1ae476c3
+  确认提交请运行: quine apply ... --commit --expect-digest 95fdec8bf3b6bb0e084c290ccae7a003c861aa8307a8283d7ccc108b1ae476c3
 ```
 
 **人：** 确认，提交这个委托决策。
 **AI：** 使用精确 `digest` 提交；后续如人工抽查，可通过 `quine apply` 执行 `reaffirm`（带 `human_utterance`）清除 `delegated` 标记。
 
-## 示例 6：决策前显式列前置条件（`06-decision-prerequisites.json`）
+## 示例 6：决策前显式列前置条件（`06-decision-prerequisites.zh.json`）
 
-> 批注（规则 22）：在新建 `decision` 形成最终选项与确认前，AI 主动列出其前置依赖（经 `assert_fact` 落地的带 `scope`/`basis`/`certainty` 事实、未经证实的 `conjecture`，以及阻塞该决策的 `question`）；示例中的 `F1` 同时展示复述纠偏后 `first_reaction: "edited"`、`rounds: 2` 的真实记录。
+> 批注（规则 22）：在新建 `decision` 形成最终选项与确认前，AI 主动列出其前置依赖（经 `assert_fact` 落地的带 `scope`/`basis`/`certainty` 事实、未经证实的 `conjecture`，以及阻塞该决策的 `question`）；`F1` 同时展示复述纠偏后 `first_reaction: "edited"`、`rounds: 2`。三条前置依赖边（`#7`、`#9`、`#11`）均有各自的专属复述与确认，绝不复用同一句确认引文或误用 `same_as_quote`。
 
-**人：** 我们想通过共享缓存加快 Linux 和 Windows 开发构建。安全策略禁止把构建产物传出公司内网，这点我亲眼核对过。每仓库存储配额还没测准——选存储方案前，先把这几项前置条件挂到决策上，暂不敲定选项。
-**AI（复述抓出作用域细节并列出前置条件）：** 我初版复述漏写了内网作用域（经您纠正补全 `scope={"network": "corporate-lan"}`，`rounds=2`、`first_reaction="edited"`）。现把 `F1`、`C1` 与待查问题 `Q1` 明确挂为 `D1` 的前置依赖并保持选项未决：
+**人：** 我们想通过共享缓存加快 Linux 和 Windows 开发构建。安全策略禁止把构建产物传出公司内网，这点我亲眼核对过。每仓库存储配额还没测准。选存储方案前，先把这几项前置条件挂到决策上，暂不敲定选项。
+**AI（复述抓出作用域细节并逐条确认前置依赖）：** 我初版复述 `F1` 时漏写了内网作用域（经您纠正补全 `scope={"network": "corporate-lan"}`，`rounds=2`、`first_reaction="edited"`）。请分别确认 `G1`、`F1`、`Q1`、`D1` 以及三条前置依赖边 `D1->depends->F1`、`D1->depends->C1`、`D1->depends->Q1`：
+**人：**
+- `G1`：确认，记下目标 G1。
+- `F1`（复述纠偏）：修改补充：作用域限定为 CI 构建缓存，确认。
+- `Q1`：对，先单独记成待查问题 Q1。
+- `D1`：确认，先记下未敲定选项的决策 D1。
+- `D1 -> F1`：把安全策略事实 F1 确认为 D1 的前置依赖。确认，D1 依赖 F1。
+- `D1 -> C1`：把吞吐量猜想 C1 确认为 D1 的前置依赖。确认，D1 依赖 C1。
+- `D1 -> Q1`：把未决配额问题 Q1 确认为 D1 的阻塞依赖。确认，D1 依赖 Q1。
+
+**AI（滚动账本与预览）：**
 
 ```text
 滚动账本（分层复述）：
@@ -184,7 +213,7 @@ Q1 [question, open] 内网集群能给单仓库分配多少缓存配额？
 D1 [decision, unchosen, blocked_by=Q1] 选择内网缓存后端 -> 显式依赖 F1, C1, Q1
 ```
 
-命令：`quine --lang zh apply --file docs/examples/06-decision-prerequisites.json --actor-type ai --actor-id quine-agent`
+命令：`quine --lang zh apply --file docs/examples/06-decision-prerequisites.zh.json --actor-type ai --actor-id quine-agent`
 
 ```text
 预览通过：11 个操作（预计 12 条事件），未写入任何文件
@@ -192,30 +221,35 @@ D1 [decision, unchosen, blocked_by=Q1] 选择内网缓存后端 -> 显式依赖 
   操作总数: 11 | 新建节点 (5): G1(goal), F1(fact), C1(conjecture), Q1(question), D1(decision)
   人工闸门标记操作 (4): #2 assert_fact->F1, #7 resolve_edge->D1->depends->F1, #9 resolve_edge->D1->depends->C1, #11 resolve_edge->D1->depends->Q1
   各操作来源 (source):
-    - #1 add_node (node.created -> G1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Confirmed, record G1.", "readback": "Goal G1: accelerate cross-platform developer builds via a shared cache.", "rounds": 1}, "kind": "human_utterance", "quote": "We want faster developer builds using a shared cache across Linux and Windows."}
-    - #2 assert_fact (node.created + evidence.added -> F1) [gated]: {"confirmation": {"first_reaction": "edited", "quote": "Edit: limit scope to CI build cache specifically; confirmed.", "readback": "Fact F1 (scope network=corporate-lan, firsthand sure): CI build caches must stay inside the corporate LAN with zero external SaaS uploads.", "rounds": 2}, "kind": "human_utterance", "quote": "Security policy forbids uploading artifacts outside the corporate LAN, confirmed firsthand."}
-    - #3 add_node (node.created -> C1): {"kind": "derivation", "ref": "docs/en/data-model.md"}
-    - #4 add_question (node.created (+ edge.proposed) -> Q1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Yes, track Q1 explicitly before finalizing the decision.", "readback": "Open question Q1: determine per-repository intranet cache quota before locking in eviction/backend options.", "rounds": 1}, "kind": "human_utterance", "quote": "We haven't verified the per-repo storage quota yet."}
-    - #5 add_node (node.created -> D1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Confirmed, list those three prerequisites explicitly on D1.", "readback": "Decision D1 remains unchosen while linked explicitly to prerequisite F1, unverified conjecture C1, and open question Q1.", "rounds": 1}, "kind": "human_utterance", "quote": "Hold options until we list all prerequisites for the cache backend choice."}
+    - #1 add_node (node.created -> G1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，记下目标 G1。", "readback": "根目标 G1：通过跨平台共享缓存加速开发构建。", "rounds": 1}, "kind": "human_utterance", "quote": "我们想通过共享缓存加快 Linux 和 Windows 开发构建。"}
+    - #2 assert_fact (node.created + evidence.added -> F1) [gated]: {"confirmation": {"first_reaction": "edited", "quote": "修改补充：作用域限定为 CI 构建缓存，确认。", "readback": "事实 F1（作用域 network=corporate-lan，亲眼核实且确定）：CI 构建缓存必须留在企业内网内，禁止外传外部 SaaS。", "rounds": 2}, "kind": "human_utterance", "quote": "安全策略禁止把构建产物传出公司内网，这点我亲眼核对过。"}
+    - #3 add_node (node.created -> C1): {"kind": "derivation", "ref": "docs/zh/data-model.md"}
+    - #4 add_question (node.created (+ edge.proposed) -> Q1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "对，先单独记成待查问题 Q1。", "readback": "未决问题 Q1：在敲定缓存淘汰与后端选型前，需查明内网集群单仓库配额。", "rounds": 1}, "kind": "human_utterance", "quote": "每仓库存储配额还没测准。"}
+    - #5 add_node (node.created -> D1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，先记下未敲定选项的决策 D1。", "readback": "创建决策 D1（暂不选定选项），接下来为其逐条挂接前置条件 F1、C1 与 Q1。", "rounds": 1}, "kind": "human_utterance", "quote": "选存储方案前，先把这几项前置条件挂到决策上，暂不敲定选项。"}
     - #6 link (edge.proposed -> D1->depends->F1): {"kind": "derivation"}
-    - #7 resolve_edge (edge.resolved -> D1->depends->F1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Confirmed, list those three prerequisites explicitly on D1."}
+    - #7 resolve_edge (edge.resolved -> D1->depends->F1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，D1 依赖 F1。", "readback": "确认依赖边 D1 -[depends]-> F1：内网缓存选型 D1 必须遵守仅限企业内网的安全事实 F1。", "rounds": 1}, "kind": "human_utterance", "quote": "把安全策略事实 F1 确认为 D1 的前置依赖。"}
     - #8 link (edge.proposed -> D1->depends->C1): {"kind": "derivation"}
-    - #9 resolve_edge (edge.resolved -> D1->depends->C1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Confirmed, list those three prerequisites explicitly on D1."}
+    - #9 resolve_edge (edge.resolved -> D1->depends->C1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，D1 依赖 C1。", "readback": "确认依赖边 D1 -[depends]-> C1：后端选型 D1 依赖尚未压测验证的 2 GB/s 吞吐猜想 C1。", "rounds": 1}, "kind": "human_utterance", "quote": "把吞吐量猜想 C1 确认为 D1 的前置依赖。"}
     - #10 link (edge.proposed -> D1->depends->Q1): {"kind": "derivation"}
-    - #11 resolve_edge (edge.resolved -> D1->depends->Q1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Confirmed, list those three prerequisites explicitly on D1."}
-  digest: 7e9639c2e477a44a49f178082e187ec8f7b6865af99476b965fbc6a17b4533af
-  确认提交请运行: quine apply ... --commit --expect-digest 7e9639c2e477a44a49f178082e187ec8f7b6865af99476b965fbc6a17b4533af
+    - #11 resolve_edge (edge.resolved -> D1->depends->Q1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，D1 依赖 Q1。", "readback": "确认依赖边 D1 -[depends]-> Q1：在查明单仓库配额问题 Q1 前，D1 暂不敲定最终选项。", "rounds": 1}, "kind": "human_utterance", "quote": "把未决配额问题 Q1 确认为 D1 的阻塞依赖。"}
+  digest: 199dbe4a22ac7855ab4e2785f0c0ad41e63642f7aab9eafb5de1f66e4184f5fd
+  确认提交请运行: quine apply ... --commit --expect-digest 199dbe4a22ac7855ab4e2785f0c0ad41e63642f7aab9eafb5de1f66e4184f5fd
 ```
 
-**人：** 确认，把这三条前置条件全部明确列在 D1 上。
 **AI：** 带 `--expect-digest` 提交；在配额问题 `Q1` 与基准 `C1` 核实之前，`D1` 不会草率拍板。
 
-## 示例 7：不确定语气改记为猜想（`07-hedged-to-conjecture.json`）
+## 示例 7：不确定语气改记为猜想（`07-hedged-to-conjecture.zh.json`）
 
-> 批注（规则 18 与规则 23）：原话含“我觉得 / 应该是 / 我记得（I think / should be / remember）”等不确定语气，直接记作 `fact` 会被核心规则 `HEDGED_FACT` 拒绝；AI 复述说明原因后将其记为带 `falsifier` 的 `conjecture`，并同时挂出核实下一步的 `Q1`。
+> 批注（规则 18 与规则 23）：原话含“我记得 / 应该是”等不确定语气，直接记作 `fact` 会被核心规则 `HEDGED_FACT` 拒绝；AI 复述说明原因后将其记为带 `falsifier` 的 `conjecture`，同时挂出核查 `gateway.yaml` 的 `Q1` 并对 `C1`、`Q1`、`C1 -> depends -> Q1` 分别做专属确认（不复用确认，不使用 `same_as_quote`）。
 
 **人：** 我记得生产环境 API 网关超时时间应该是 30 秒。
-**AI（不确定语气拦截 -> 改记猜想 + 下一步检查）：** 原话带有 `"I think / should be / remember"` 不确定表述，不能按 `fact` 记账。我将它落为可证伪猜想 `C1`，并关联待办问题 `Q1` 以便下一步核查 `gateway.yaml`：
+**AI（不确定语气拦截并逐条复述）：** 原话带有“我记得 / 应该是”等不确定表述，不能按 `fact` 记账。请分别确认将其落为可证伪猜想 `C1`、新增核查 `gateway.yaml` 的问题 `Q1`，以及依赖边 `C1 -[depends]-> Q1`：
+**人：**
+- `C1`：抓得对，先把 30 秒超时这条按猜想 C1 记下来。
+- `Q1`：再挂一个问题 Q1，下一步去查 gateway.yaml 的 request_timeout。确认，记下检查 gateway.yaml 的问题 Q1。
+- `C1 -> Q1`：把 C1 依赖于检查问题 Q1 这条边确认下来。确认，C1 依赖 Q1。
+
+**AI（滚动账本与预览）：**
 
 ```text
 滚动账本（分层复述）：
@@ -223,7 +257,7 @@ C1 [conjecture, blocked_by=Q1] 生产环境上游 API 网关超时为 30 秒
 └─ Q1 [question, open] 生产 gateway.yaml 中的 request_timeout 确切值是多少？
 ```
 
-命令：`quine --lang zh apply --file docs/examples/07-hedged-to-conjecture.json --actor-type ai --actor-id quine-agent`
+命令：`quine --lang zh apply --file docs/examples/07-hedged-to-conjecture.zh.json --actor-type ai --actor-id quine-agent`
 
 ```text
 预览通过：4 个操作（预计 4 条事件），未写入任何文件
@@ -231,23 +265,27 @@ C1 [conjecture, blocked_by=Q1] 生产环境上游 API 网关超时为 30 秒
   操作总数: 4 | 新建节点 (2): C1(conjecture), Q1(question)
   人工闸门标记操作 (1): #4 resolve_edge->C1->depends->Q1
   各操作来源 (source):
-    - #1 add_node (node.created -> C1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Good catch, keep it as a conjecture until we inspect gateway.yaml.", "readback": "Because you said 'I think ... should be ... remember', I recorded this as unverified conjecture C1 (falsifier: gateway config/probe != 30s) with follow-up Q1 to verify gateway.yaml.", "rounds": 1}, "kind": "human_utterance", "quote": "I think the API gateway timeout should be 30 seconds, from what I remember."}
-    - #2 add_question (node.created (+ edge.proposed) -> Q1): {"confirmation": {"first_reaction": "accepted_as_is", "readback": "Question Q1 tracks checking production gateway.yaml for the exact request_timeout setting.", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Good catch, keep it as a conjecture until we inspect gateway.yaml."}
+    - #1 add_node (node.created -> C1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "抓得对，先把 30 秒超时这条按猜想 C1 记下来。", "readback": "由于原话含“我记得 / 应该是”等不确定表述，我将该条记为未验证猜想 C1（证伪条件：配置文件或探测 != 30 秒）。", "rounds": 1}, "kind": "human_utterance", "quote": "我记得生产环境 API 网关超时时间应该是 30 秒。"}
+    - #2 add_question (node.created (+ edge.proposed) -> Q1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，记下检查 gateway.yaml 的问题 Q1。", "readback": "未决问题 Q1：检查生产环境 gateway.yaml 中的确切 request_timeout 配置值。", "rounds": 1}, "kind": "human_utterance", "quote": "再挂一个问题 Q1，下一步去查 gateway.yaml 的 request_timeout。"}
     - #3 link (edge.proposed -> C1->depends->Q1): {"kind": "derivation"}
-    - #4 resolve_edge (edge.resolved -> C1->depends->Q1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Good catch, keep it as a conjecture until we inspect gateway.yaml."}
-  digest: f59468cb06d93dcd39c277b803dc90a041eacad404cdc1fe30dbf94d7beb9173
-  确认提交请运行: quine apply ... --commit --expect-digest f59468cb06d93dcd39c277b803dc90a041eacad404cdc1fe30dbf94d7beb9173
+    - #4 resolve_edge (edge.resolved -> C1->depends->Q1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，C1 依赖 Q1。", "readback": "确认依赖边 C1 -[depends]-> Q1：猜想 C1 依赖未决问题 Q1 对 gateway.yaml 的核实。", "rounds": 1}, "kind": "human_utterance", "quote": "把 C1 依赖于检查问题 Q1 这条边确认下来。"}
+  digest: f9200bed191ececdbaedeac4bfbb98d7e4b1c4f3aecbc936896f64fbf08d4d97
+  确认提交请运行: quine apply ... --commit --expect-digest f9200bed191ececdbaedeac4bfbb98d7e4b1c4f3aecbc936896f64fbf08d4d97
 ```
 
-**人：** 抓得对，先按猜想记下来，下一步去查 `gateway.yaml`。
-**AI：** 提交 `C1` 与 `Q1`，既遵守了不确定语气红线，又给出了可执行验证出口。
+**AI：** 提交 `C1`、`Q1` 与 `C1 -> depends -> Q1`，既遵守了不确定语气红线，又给出了可执行验证出口。
 
-## 示例 8：传闻支撑的事实与向人索取文档/验证（`08-hearsay-ask-doc.json`）
+## 示例 8：传闻支撑的事实（须说话人本人确认确定度）与索取一手文档（`08-hearsay-ask-doc.zh.json`）
 
-> 批注（规则 20 与规则 23）：人明确说“确定”但信息来源属于口头转述（`basis="told_by"`、`certainty="sure"`、`told_by=...`）时，允许配合 `scope` 写入 `assert_fact`，置信度记为 `supported` 并自动派生 `hearsay_only=true`，在 `check`/`tree` 持续报 `WARN [HEARSAY_ONLY]`，同时挂出 `Q1` 提醒人补充一手 Dockerfile 或命令实测输出。
+> 批注（规则 20、规则 23 与转述确定语气规则）：当 `basis="told_by"` 时，`source.quote` 中的确定词（如“肯定”）可能属于被转述者而非说话人本人，**不会**计入“明确确定”（核心会拦截为 `TOLD_BY_NEEDS_OWN_CERTAINTY`）；人必须在复述后的 `source.confirmation.quote` 中亲自明确表达确定态度（如“我确定”），同时 `Q1` 拥有各自独立的确认记录。
 
 **人：** 昨天运维负责人亲口告诉我的，预发布环境容器肯定跑的是 Python 3.12.7。
-**AI（补全事实框架 + 提示仅传闻依赖 + 索取一手文档）：** 您明确确认了肯定态度（`certainty="sure"`）及转述出处（`basis="told_by"`），我将以 `scope={"env": "staging"}` 记录 `F1`（将标为 `hearsay_only`），同时建立问题 `Q1` 请您提供预发布 `Dockerfile` 或实测 `python --version`：
+**AI（补全事实框架 + 追问说话人本人确定度 + 索取一手文档）：** 由于“肯定”出现在转述句里，不能直接推定为您本人的确定态度；请您在确认 `F1`（`scope={"env": "staging"}`、`basis="told_by"`、将标记为 `hearsay_only`）时明确表明您本人是否确定，并单独确认建立问题 `Q1` 以索取预发布 `Dockerfile` 或实测 `python --version`：
+**人：**
+- `F1`：是的，我确定他当时就是这么明确告诉我的——先按 hearsay_only 记下 F1。
+- `Q1`：加上去拿预发布 Dockerfile 或实测 python --version 的提醒问题 Q1。确认，加上索取预发布 Dockerfile 的问题 Q1。
+
+**AI（滚动账本与预览）：**
 
 ```text
 滚动账本（分层复述）：
@@ -255,7 +293,7 @@ F1 [fact, supported, hearsay_only, blocked_by=Q1] 预发布容器运行 Python 3
 └─ Q1 [question, open] 补充预发布 Dockerfile 或实测 python --version 以消除 hearsay_only？
 ```
 
-命令：`quine --lang zh apply --file docs/examples/08-hearsay-ask-doc.json --actor-type ai --actor-id quine-agent`
+命令：`quine --lang zh apply --file docs/examples/08-hearsay-ask-doc.zh.json --actor-type ai --actor-id quine-agent`
 
 ```text
 预览通过：3 个操作（预计 4 条事件），未写入任何文件
@@ -263,22 +301,27 @@ F1 [fact, supported, hearsay_only, blocked_by=Q1] 预发布容器运行 Python 3
   操作总数: 3 | 新建节点 (2): F1(fact), Q1(question)
   人工闸门标记操作 (1): #1 assert_fact->F1
   各操作来源 (source):
-    - #1 assert_fact (node.created + evidence.added -> F1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Confirmed, record it now and add a reminder to fetch the staging Dockerfile.", "readback": "Fact F1 (scope env=staging, basis=told_by ops lead, certainty=sure -> hearsay_only): staging runs Python 3.12.7; will surface HEARSAY_ONLY prompting for primary Dockerfile or version check.", "rounds": 1}, "kind": "human_utterance", "quote": "Our ops lead told me yesterday that staging containers definitely run Python 3.12.7."}
-    - #2 add_question (node.created (+ edge.proposed) -> Q1): {"confirmation": {"first_reaction": "accepted_as_is", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Confirmed, record it now and add a reminder to fetch the staging Dockerfile."}
+    - #1 assert_fact (node.created + evidence.added -> F1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "quote": "是的，我确定他当时就是这么明确告诉我的——先按 hearsay_only 记下 F1。", "readback": "事实 F1（作用域 env=staging，出处 told_by 运维负责人 -> hearsay_only）：预发布运行 Python 3.12.7。由于“肯定”出现在转述句中，请确认您本人是否确定，再以 certainty='sure' 落盘。", "rounds": 1}, "kind": "human_utterance", "quote": "昨天运维负责人亲口告诉我的，预发布环境容器肯定跑的是 Python 3.12.7。"}
+    - #2 add_question (node.created (+ edge.proposed) -> Q1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，加上索取预发布 Dockerfile 的问题 Q1。", "readback": "未决问题 Q1：收集预发布 Dockerfile 或实测 python --version，使 F1 脱离 hearsay_only 状态。", "rounds": 1}, "kind": "human_utterance", "quote": "加上去拿预发布 Dockerfile 或实测 python --version 的提醒问题 Q1。"}
     - #3 link (edge.proposed -> F1->depends->Q1): {"kind": "derivation"}
-  digest: d36695a5b0f970d5aa4843d5c6941086f82e6701d3bbb324e33afd86765937ce
-  确认提交请运行: quine apply ... --commit --expect-digest d36695a5b0f970d5aa4843d5c6941086f82e6701d3bbb324e33afd86765937ce
+  digest: 65e3a76f084009633031a5e4c26de4a1e70d3529b5946da7728a58c1b1a3d76a
+  确认提交请运行: quine apply ... --commit --expect-digest 65e3a76f084009633031a5e4c26de4a1e70d3529b5946da7728a58c1b1a3d76a
 ```
 
-**人：** 确认先这样落库，并加上去拿 Dockerfile 的提醒。
 **AI：** 提交 `F1` 与 `Q1`；后续运行 `quine check` 将持续显示 `WARN [HEARSAY_ONLY]` 直至补充一手文档或实验证据。
 
-## 示例 9：不知道记为问题节点并阻塞决策（`09-open-question-blocks.json`）
+## 示例 9：不知道记为问题节点并阻塞决策（`09-open-question-blocks.zh.json`）
 
-> 批注（规则 19 与规则 23）：当人对关键前置条件明确回答“不知道 / 没测过”时，记为 `kind=question`（`Q1`）并用 `confirmed depends` 链接受影响的决策 `D1`。`D1` 的 `validity` 仍为 `in`（不触发误报错 `NODE_OUT_UNRESOLVED`），但会在各视图显示 `blocked_by_open_question: ["Q1"]` 并在 `check` 报 `WARN [OPEN_QUESTION_BLOCKS]`，待测试出结果后通过 `answer_question` 或 `drop_question` 闭环。
+> 批注（规则 19 与规则 23）：当人对关键前置条件明确回答“不知道 / 没测过”时，记为 `kind=question`（`Q1`）并用 `confirmed depends` 链接受影响的决策 `D1`。`D1` 的 `validity` 仍为 `in`（不触发误报错 `NODE_OUT_UNRESOLVED`），但会在各视图显示 `blocked_by_open_question: ["Q1"]` 并在 `check` 报 `WARN [OPEN_QUESTION_BLOCKS]`，且 `Q1`、`D1` 与 `D1 -> depends -> Q1` 分别各自复述确认。
 
-**人：** 我也不知道咱们自建 Windows runner 有没有开开发者模式，之前没测过。把 Windows CI 符号链接测试的决策 D1 标成被这个问题阻塞吧。
-**AI（建问题节点 + 链接阻塞关系 + 明确测试动作）：** 登记未决问题 `Q1` 后将 `D1` 经 `confirmed depends` 指向 `Q1`：决策 `D1` 保持有效（`validity="in"`），同时显式携带 `blocked_by_open_question=["Q1"]`，待直接在 runner 上试跑 `os.symlink` 后再回答关闭：
+**人：** 我也不知道咱们自建 Windows runner 有没有开开发者模式，之前没测过。
+**AI（复述问题、决策与阻塞边）：** 请分别确认登记未决问题 `Q1`、建立决策 `D1`，以及将 `D1` 经 `confirmed depends` 指向 `Q1`（`D1` 保持 `validity="in"`，待直接在 runner 上试跑 `os.symlink` 后再回答关闭）：
+**人：**
+- `Q1`：是的，把这条记为未决问题 Q1。
+- `D1`：为 Windows CI 符号链接测试要求建立决策 D1。确认，记下决策 D1。
+- `D1 -> Q1`：把决策 D1 标成依赖并阻塞于 Q1，直到我们在 Windows runner 上跑完 os.symlink 测试。确认，D1 依赖 Q1，下一步去 Windows runner 上跑 os.symlink。
+
+**AI（滚动账本与预览）：**
 
 ```text
 滚动账本（分层复述）：
@@ -286,7 +329,7 @@ Q1 [question, open] 自建 Windows runner 是否启用开发者模式支持非�
 D1 [decision, validity=in, blocked_by=Q1] 确定 Windows CI 符号链接测试要求 -> 下一步在 runner 实测 os.symlink
 ```
 
-命令：`quine --lang zh apply --file docs/examples/09-open-question-blocks.json --actor-type ai --actor-id quine-agent`
+命令：`quine --lang zh apply --file docs/examples/09-open-question-blocks.zh.json --actor-type ai --actor-id quine-agent`
 
 ```text
 预览通过：4 个操作（预计 4 条事件），未写入任何文件
@@ -294,13 +337,12 @@ D1 [decision, validity=in, blocked_by=Q1] 确定 Windows CI 符号链接测试�
   操作总数: 4 | 新建节点 (2): Q1(question), D1(decision)
   人工闸门标记操作 (1): #4 resolve_edge->D1->depends->Q1
   各操作来源 (source):
-    - #1 add_question (node.created (+ edge.proposed) -> Q1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Yes, record Q1 as an open question.", "readback": "Open question Q1: whether self-hosted Windows CI runners enable Developer Mode for unprivileged symlinks (unknown/untested).", "rounds": 1}, "kind": "human_utterance", "quote": "I don't know whether our self-hosted Windows runners enable Developer Mode; we haven't tested it."}
-    - #2 add_node (node.created -> D1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "Confirmed, commit D1 blocked by Q1 and next we run python os.symlink on the Windows runner.", "readback": "Decision D1 tracks the Windows CI symlink policy and depends on open question Q1 (stays valid/in while surfacing OPEN_QUESTION_BLOCKS).", "rounds": 1}, "kind": "human_utterance", "quote": "Link our Windows CI symlink test decision D1 as blocked by that question until we test it."}
+    - #1 add_question (node.created (+ edge.proposed) -> Q1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "是的，把这条记为未决问题 Q1。", "readback": "未决问题 Q1：确认自建 Windows CI runner 是否启用开发者模式以支持非特权符号链接（目前未知/未测）。", "rounds": 1}, "kind": "human_utterance", "quote": "我也不知道咱们自建 Windows runner 有没有开开发者模式，之前没测过。"}
+    - #2 add_node (node.created -> D1): {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，记下决策 D1。", "readback": "决策 D1：确定 Windows CI 符号链接权限测试要求（在等待 runner 核查期间保持 valid=in）。", "rounds": 1}, "kind": "human_utterance", "quote": "为 Windows CI 符号链接测试要求建立决策 D1。"}
     - #3 link (edge.proposed -> D1->depends->Q1): {"kind": "derivation"}
-    - #4 resolve_edge (edge.resolved -> D1->depends->Q1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "rounds": 1, "same_as_quote": true}, "kind": "human_utterance", "quote": "Confirmed, commit D1 blocked by Q1 and next we run python os.symlink on the Windows runner."}
-  digest: b6e66a9c88b170a14ad9cb47e2139af33e1b75fcb26db78ed4174eb5082dba6c
-  确认提交请运行: quine apply ... --commit --expect-digest b6e66a9c88b170a14ad9cb47e2139af33e1b75fcb26db78ed4174eb5082dba6c
+    - #4 resolve_edge (edge.resolved -> D1->depends->Q1) [gated]: {"confirmation": {"first_reaction": "accepted_as_is", "quote": "确认，D1 依赖 Q1，下一步去 Windows runner 上跑 os.symlink。", "readback": "确认依赖边 D1 -[depends]-> Q1：在 Windows runner 上实测 os.symlink 前，D1 保持有效但显式标为被 Q1 阻塞。", "rounds": 1}, "kind": "human_utterance", "quote": "把决策 D1 标成依赖并阻塞于 Q1，直到我们在 Windows runner 上跑完 os.symlink 测试。"}
+  digest: 250bf987db95718e861c31dc14f759f2bca1725be4fa6f19a670fddebb521512
+  确认提交请运行: quine apply ... --commit --expect-digest 250bf987db95718e861c31dc14f759f2bca1725be4fa6f19a670fddebb521512
 ```
 
-**人：** 确认，先把被 Q1 阻塞的 D1 提交落库，下一步在 Windows runner 上跑一下 `python os.symlink`。
 **AI：** 提交 `Q1` 与 `D1`；测试落地成事实 `F#` 后即可用 `answer_question` 将 `Q1` 转为 `answered` 并触发 `D1` 复核。

@@ -16,15 +16,45 @@ from tests.helpers import REPO_ROOT, run_cli
 class TestT4DocsAndExamples(unittest.TestCase):
     def test_dialogue_examples_replay_preview_matches_en_and_zh_docs(self) -> None:
         examples_dir = REPO_ROOT / "docs" / "examples"
-        ex_files = sorted(examples_dir.glob("*.json"))
-        self.assertEqual(len(ex_files), 9, msg=f"unexpected examples: {ex_files}")
+        all_json = sorted(examples_dir.glob("*.json"))
+        en_files = sorted(examples_dir.glob("*.en.json"))
+        zh_files = sorted(examples_dir.glob("*.zh.json"))
+        self.assertEqual(len(en_files), 9, msg=f"unexpected en examples: {en_files}")
+        self.assertEqual(len(zh_files), 9, msg=f"unexpected zh examples: {zh_files}")
+        self.assertEqual(len(all_json), 18, msg=f"unexpected unsplit examples: {all_json}")
+        self.assertEqual(
+            [p.name.removesuffix(".en.json") for p in en_files],
+            [p.name.removesuffix(".zh.json") for p in zh_files],
+        )
 
         en_doc = (REPO_ROOT / "docs" / "en" / "dialogue-examples.md").read_text(encoding="utf-8")
         zh_doc = (REPO_ROOT / "docs" / "zh" / "dialogue-examples.md").read_text(encoding="utf-8")
 
-        for ex_path in ex_files:
-            for lang, doc_text in (("en", en_doc), ("zh", zh_doc)):
+        def _extract_prose(doc_text: str) -> str:
+            parts: list[str] = []
+            in_fence = False
+            for line in doc_text.splitlines():
+                if line.startswith("```"):
+                    in_fence = not in_fence
+                    continue
+                if not in_fence:
+                    parts.append(line)
+            return "\n".join(parts)
+
+        for lang, ex_list, doc_text in (("en", en_files, en_doc), ("zh", zh_files, zh_doc)):
+            prose = _extract_prose(doc_text)
+            for ex_path in ex_list:
                 with self.subTest(example=ex_path.name, lang=lang):
+                    self.assertIn(ex_path.name, doc_text)
+                    ops_obj = json.loads(ex_path.read_text(encoding="utf-8"))
+                    for idx, op in enumerate(ops_obj["ops"], start=1):
+                        src = op.get("source", {})
+                        if isinstance(src.get("quote"), str) and src["quote"]:
+                            self.assertIn(src["quote"], prose, msg=f"{ex_path.name} op#{idx} quote missing from prose")
+                        conf = src.get("confirmation", {})
+                        if isinstance(conf, dict) and isinstance(conf.get("quote"), str) and conf["quote"]:
+                            self.assertIn(conf["quote"], prose, msg=f"{ex_path.name} op#{idx} confirmation.quote missing from prose")
+
                     with tempfile.TemporaryDirectory() as tmp:
                         troot = Path(tmp)
                         c_init, _, err_init = run_cli(["--root", str(troot), "init"])

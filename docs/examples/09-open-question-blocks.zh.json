@@ -1,0 +1,65 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_question",
+      "statement": "自建 Windows CI runner 是否已开启支持非特权符号链接的开发者模式？",
+      "why_it_matters": "决定符号链接单元测试是必须无条件执行，还是在遇到 WinError 1314 时按平台策略跳过",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "我也不知道咱们自建 Windows runner 有没有开开发者模式，之前没测过。",
+        "confirmation": {
+          "readback": "未决问题 Q1：确认自建 Windows CI runner 是否启用开发者模式以支持非特权符号链接（目前未知/未测）。",
+          "quote": "是的，把这条记为未决问题 Q1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "确定 Windows CI 符号链接权限测试要求",
+      "selection": "single",
+      "revisit_if": "在问题 Q1 实测确认 runner 环境后立即重审",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "为 Windows CI 符号链接测试要求建立决策 D1。",
+        "confirmation": {
+          "readback": "决策 D1：确定 Windows CI 符号链接权限测试要求（在等待 runner 核查期间保持 valid=in）。",
+          "quote": "确认，记下决策 D1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "Q1",
+      "type": "depends",
+      "rationale": "在 Q1 未决期间，D1 不能草率假定 runner 权限状态",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "Q1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "D1 显式依赖未决问题 Q1，且不导致 D1 失效为 out",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "把决策 D1 标成依赖并阻塞于 Q1，直到我们在 Windows runner 上跑完 os.symlink 测试。",
+        "confirmation": {
+          "readback": "确认依赖边 D1 -[depends]-> Q1：在 Windows runner 上实测 os.symlink 前，D1 保持有效但显式标为被 Q1 阻塞。",
+          "quote": "确认，D1 依赖 Q1，下一步去 Windows runner 上跑 os.symlink。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "fact",
+      "statement": "工具必须完全离线运行，禁止任何外发网络调用",
+      "scope_universal": true,
+      "source": {
+        "kind": "human_utterance",
+        "quote": "确认约束：工具必须完全离线运行，禁止任何外发网络调用。",
+        "confirmation": {
+          "readback": "全域事实 F1：本工具必须严格离线运行，禁止一切外发网络请求。",
+          "quote": "是的，这条全域离线约束准确。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "同步进程需每小时向远程遥测服务发送 HTTPS 心跳",
+      "falsifier": "该需求直接违反离线运行事实 F1",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "不过早期草稿里还提过每小时一次 HTTPS 心跳。",
+        "confirmation": {
+          "readback": "待核实猜想 C1：早期草稿曾提议每小时向遥测服务器发送一次 HTTPS 心跳。",
+          "quote": "好的，先把早期草稿的心跳项记作猜想 C1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "C1",
+      "dst": "F1",
+      "type": "contradicts",
+      "rationale": "外发 HTTPS 遥测心跳直接违反已确认的完全离线约束",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "C1",
+      "dst": "F1",
+      "type": "contradicts",
+      "state": "confirmed",
+      "note": "人已确认存在冲突，保持矛盾与影响面可见直到妥善处置",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "把完全离线约束 F1 与心跳猜想 C1 之间的矛盾记下来。",
+        "confirmation": {
+          "readback": "确认矛盾边 C1 -[contradicts]-> F1，使 quine check 持续暴露该冲突直到 C1 被废弃或改写。",
+          "quote": "确认，保留 C1 与 F1 的矛盾边以便持续追踪。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    }
+  ]
+}

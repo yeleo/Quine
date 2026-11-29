@@ -1,0 +1,100 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "构建一个本地优先、零第三方依赖、使用本地 JSON 文件存储的 Python CLI 任务清单工具",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "我想做一个本地优先的 Python CLI 任务清单工具，零第三方依赖，用本地 JSON 文件存任务。",
+        "confirmation": {
+          "readback": "根目标 G1：构建仅使用 Python 标准库与本地 JSON 文件存储的本地优先 CLI 任务清单工具。",
+          "quote": "是的，这个根目标准确。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "为零第三方依赖任务工具选定 CLI 参数解析策略",
+      "selection": "single",
+      "revisit_if": "子命令数超过 15 个或需要自动生成 shell 补全插件",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "不用第三方库的话，CLI 参数解析应该怎么做？",
+        "confirmation": {
+          "readback": "待定决策 D1：选定 CLI 参数解析策略（单选，若子命令超 15 个或需 shell 补全插件则重审）。",
+          "quote": "确认，记下决策 D1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "define_option",
+      "decision": "D1",
+      "key": "argparse",
+      "summary": "使用 Python 标准库 argparse 及子解析器",
+      "state": "chosen",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "选 A（用标准库 argparse），同时否决 B（手写 sys.argv）。",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "选项 A（选中）：使用 Python 标准库 argparse 及子解析器；选项 B（否决）：手写解析 sys.argv。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "define_option",
+      "decision": "D1",
+      "key": "manual_argv",
+      "summary": "编写自定义循环手动解析 sys.argv",
+      "state": "rejected",
+      "reason_rejected": "标准库 argparse 已能完善处理帮助信息、子命令与退出码",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "选 A（用标准库 argparse），同时否决 B（手写 sys.argv）。",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "否决选项 B（手写 sys.argv 解析），因标准库 argparse 已能完善处理帮助、枚举与退出码。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "G1",
+      "type": "supports",
+      "rationale": "标准库 argparse 满足零第三方依赖 CLI 目标",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "G1",
+      "type": "supports",
+      "state": "confirmed",
+      "note": "人已确认 CLI 解析决策 D1 直接支撑根目标 G1",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "同时确认把决策 D1 链接为支撑根目标 G1。",
+        "confirmation": {
+          "readback": "确认关联边 D1 -[supports]-> G1：CLI 参数解析决策 D1（标准库 argparse）直接支撑根目标 G1。",
+          "quote": "确认，D1 支撑 G1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    }
+  ]
+}

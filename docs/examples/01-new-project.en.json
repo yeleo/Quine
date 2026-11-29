@@ -41,10 +41,10 @@
       "state": "chosen",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, use stdlib argparse.",
+        "quote": "Option A: use stdlib argparse, and reject Option B (manual sys.argv).",
         "confirmation": {
           "same_as_quote": true,
-          "readback": "Option A (chosen): use Python stdlib argparse; Option B (rejected): manual sys.argv parsing.",
+          "readback": "Option A (chosen): Python stdlib argparse with subparsers; Option B (rejected): manual sys.argv parsing.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -59,9 +59,10 @@
       "reason_rejected": "Stdlib argparse already handles help output, choices, and exit codes cleanly",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, use stdlib argparse.",
+        "quote": "Option A: use stdlib argparse, and reject Option B (manual sys.argv).",
         "confirmation": {
           "same_as_quote": true,
+          "readback": "Reject Option B (manual sys.argv parsing) because stdlib argparse handles help output, choices, and exit codes cleanly.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -83,12 +84,13 @@
       "dst": "G1",
       "type": "supports",
       "state": "confirmed",
-      "note": "Human confirmed CLI parsing choice supports root goal G1",
+      "note": "Human confirmed CLI parsing decision D1 supports root goal G1",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, use stdlib argparse.",
+        "quote": "Yes, link decision D1 as supporting root goal G1.",
         "confirmation": {
-          "same_as_quote": true,
+          "readback": "Confirm edge D1 -[supports]-> G1: CLI parsing decision D1 (stdlib argparse) directly supports root goal G1.",
+          "quote": "Confirmed, D1 supports G1.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

@@ -1,0 +1,166 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "设计跨 Linux 与 Windows 主机的开发构建共享缓存分发方案",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "我们想通过共享缓存加快 Linux 和 Windows 开发构建。",
+        "confirmation": {
+          "readback": "根目标 G1：通过跨平台共享缓存加速开发构建。",
+          "quote": "确认，记下目标 G1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "assert_fact",
+      "statement": "内部 CI 构建缓存严禁传出企业内网至外部 SaaS 服务",
+      "scope": {
+        "network": "corporate-lan"
+      },
+      "basis": "observed_firsthand",
+      "certainty": "sure",
+      "observed_at": "2026-11-28",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "安全策略禁止把构建产物传出公司内网，这点我亲眼核对过。",
+        "confirmation": {
+          "readback": "事实 F1（作用域 network=corporate-lan，亲眼核实且确定）：CI 构建缓存必须留在企业内网内，禁止外传外部 SaaS。",
+          "quote": "修改补充：作用域限定为 CI 构建缓存，确认。",
+          "first_reaction": "edited",
+          "rounds": 2
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "内网 S3 兼容对象存储峰值可支撑 2 GB/s 并发产物读取",
+      "falsifier": "内网压测显示高并发 CI 场景下读取吞吐低于 500 MB/s",
+      "source": {
+        "kind": "derivation",
+        "ref": "docs/zh/data-model.md"
+      }
+    },
+    {
+      "op": "add_question",
+      "statement": "内网存储集群能为单个仓库分配多少构建缓存配额？",
+      "why_it_matters": "配额上限决定淘汰策略与保留 TTL，必须在敲定存储后端前查明",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "每仓库存储配额还没测准。",
+        "confirmation": {
+          "readback": "未决问题 Q1：在敲定缓存淘汰与后端选型前，需查明内网集群单仓库配额。",
+          "quote": "对，先单独记成待查问题 Q1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "在核对前置条件（F1、C1、Q1）后再选定内网构建缓存后端",
+      "selection": "single",
+      "revisit_if": "单仓库配额 Q1 < 50 GB 或内网对象存储未通过基准测试 C1",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "选存储方案前，先把这几项前置条件挂到决策上，暂不敲定选项。",
+        "confirmation": {
+          "readback": "创建决策 D1（暂不选定选项），接下来为其逐条挂接前置条件 F1、C1 与 Q1。",
+          "quote": "确认，先记下未敲定选项的决策 D1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "F1",
+      "type": "depends",
+      "rationale": "任何候选后端都必须满足内网隔离安全事实 F1",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "F1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "已确认安全事实 F1 为 D1 的前置依赖",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "把安全策略事实 F1 确认为 D1 的前置依赖。",
+        "confirmation": {
+          "readback": "确认依赖边 D1 -[depends]-> F1：内网缓存选型 D1 必须遵守仅限企业内网的安全事实 F1。",
+          "quote": "确认，D1 依赖 F1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "C1",
+      "type": "depends",
+      "rationale": "后端容量选型假设吞吐量猜想 C1 成立",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "C1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "已将未验证猜想 C1 显式列为决策前置依赖",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "把吞吐量猜想 C1 确认为 D1 的前置依赖。",
+        "confirmation": {
+          "readback": "确认依赖边 D1 -[depends]-> C1：后端选型 D1 依赖尚未压测验证的 2 GB/s 吞吐猜想 C1。",
+          "quote": "确认，D1 依赖 C1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "Q1",
+      "type": "depends",
+      "rationale": "配额问题 Q1 的答案直接约束缓存保留策略配置",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "Q1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "未决问题 Q1 显式阻塞 D1 最终选型",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "把未决配额问题 Q1 确认为 D1 的阻塞依赖。",
+        "confirmation": {
+          "readback": "确认依赖边 D1 -[depends]-> Q1：在查明单仓库配额问题 Q1 前，D1 暂不敲定最终选项。",
+          "quote": "确认，D1 依赖 Q1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    }
+  ]
+}

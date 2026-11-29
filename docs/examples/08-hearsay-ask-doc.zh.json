@@ -1,0 +1,52 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "assert_fact",
+      "statement": "预发布环境工作容器运行 Python 3.12.7",
+      "scope": {
+        "env": "staging"
+      },
+      "basis": "told_by",
+      "certainty": "sure",
+      "told_by": "运维负责人（2026-11-27 口头同步）",
+      "observed_at": "2026-11-28",
+      "note": "在补充一手 Dockerfile 或实测证据前，将派生 hearsay_only=true 并报 HEARSAY_ONLY 警告。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "昨天运维负责人亲口告诉我的，预发布环境容器肯定跑的是 Python 3.12.7。",
+        "confirmation": {
+          "readback": "事实 F1（作用域 env=staging，出处 told_by 运维负责人 -> hearsay_only）：预发布运行 Python 3.12.7。由于“肯定”出现在转述句中，请确认您本人是否确定，再以 certainty='sure' 落盘。",
+          "quote": "是的，我确定他当时就是这么明确告诉我的——先按 hearsay_only 记下 F1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_question",
+      "statement": "能否提供预发布 Dockerfile 或在预发布环境实测 python --version，以将 F1 升级为非传闻证据？",
+      "why_it_matters": "F1 目前仅靠口头转述支撑（hearsay_only），需要一手文档或实验证据才能达到 verified",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "加上去拿预发布 Dockerfile 或实测 python --version 的提醒问题 Q1。",
+        "confirmation": {
+          "readback": "未决问题 Q1：收集预发布 Dockerfile 或实测 python --version，使 F1 脱离 hearsay_only 状态。",
+          "quote": "确认，加上索取预发布 Dockerfile 的问题 Q1。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "F1",
+      "dst": "Q1",
+      "type": "depends",
+      "rationale": "在 Q1 收集到一手证据前，F1 持续维持 hearsay_only 提示",
+      "source": {
+        "kind": "derivation"
+      }
+    }
+  ]
+}

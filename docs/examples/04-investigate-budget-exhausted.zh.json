@@ -1,0 +1,41 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "Windows 用户态创建符号链接总是需要 SeCreateSymbolicLinkPrivilege 权限或启用开发者模式",
+      "falsifier": "普通无特权 Windows 进程可直接创建文件符号链接且不报 WinError 1314",
+      "note": "跨 Windows 11 策略配置仍需进一步调查；本次检索预算已耗尽",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "查一下 Windows CI 跑符号链接测试是否需要特殊权限，最多搜 2 次就停。",
+        "confirmation": {
+          "readback": "待查猜想 C1：Windows 用户态创建符号链接需特殊权限或开发者模式（检索上限 2 次）。",
+          "quote": "明白，按“仍需调查”的猜想 C1 记下来。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "record_search",
+      "node": "C1",
+      "method": "本地测试运行日志复查与标准库 os.symlink 异常检查（已执行 2 次，预算耗尽）",
+      "query": "WinError 1314 symlink unprivileged Windows",
+      "outcome": "none_found",
+      "note": "自述记录：离线环境无本地 Microsoft Learn 镜像，如实汇报预算耗尽而不臆测结论",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "raise_defeater",
+      "node": "C1",
+      "statement": "已开启开发者模式的系统可能允许非特权符号链接；GitHub windows-latest 托管环境尚未实测",
+      "source": {
+        "kind": "derivation"
+      }
+    }
+  ]
+}

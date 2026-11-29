@@ -24,10 +24,10 @@
       "revisit_if": "Answered once CI image audit Q1 completes",
       "source": {
         "kind": "human_utterance",
-        "quote": "Link our Windows CI symlink test decision D1 as blocked by that question until we test it.",
+        "quote": "Create decision D1 for the Windows CI symlink test requirement.",
         "confirmation": {
-          "readback": "Decision D1 tracks the Windows CI symlink policy and depends on open question Q1 (stays valid/in while surfacing OPEN_QUESTION_BLOCKS).",
-          "quote": "Confirmed, commit D1 blocked by Q1 and next we run python os.symlink on the Windows runner.",
+          "readback": "Decision D1: decide the Windows CI symlink permission test requirement (remains valid/in while awaiting runner audit).",
+          "quote": "Confirmed, record decision D1.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -52,9 +52,10 @@
       "note": "D1 explicitly depends on open question Q1 without becoming validity=out",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, commit D1 blocked by Q1 and next we run python os.symlink on the Windows runner.",
+        "quote": "Link our Windows CI symlink test decision D1 as blocked by Q1 until we test os.symlink on the runner.",
         "confirmation": {
-          "same_as_quote": true,
+          "readback": "Confirm edge D1 -[depends]-> Q1: decision D1 stays valid/in while blocked by open question Q1 until os.symlink is tested on the Windows runner.",
+          "quote": "Confirmed, D1 depends on Q1 until we run os.symlink on the Windows runner.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

@@ -1,0 +1,67 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "整理信念库 CLI 写入安全工作流",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "帮忙整理 CLI 写入安全设计。",
+        "confirmation": {
+          "readback": "根目标 G1：梳理并设计信念库 CLI 写入安全工作流。",
+          "quote": "好，这个目标是对的。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "选定 quine apply --commit 的预览-确认摘要算法",
+      "selection": "single",
+      "revisit_if": "跨主机规范化需要引入签名而非仅本地 SHA-256 校验",
+      "source": {
+        "kind": "delegated",
+        "quote": "预览摘要怎么保证“我看到的和写入的一致”，这部分细节由你决定。",
+        "rationale": "利用标准库 hashlib 对规范化 JSON（解析后操作序列 + actor）计算 SHA-256 具有确定性且零外部依赖。"
+      }
+    },
+    {
+      "op": "define_option",
+      "decision": "D1",
+      "key": "sha256_canonical_json",
+      "summary": "基于规范化 ops 与 actor JSON 的 SHA-256 摘要",
+      "state": "chosen",
+      "source": {
+        "kind": "delegated",
+        "quote": "预览摘要怎么保证“我看到的和写入的一致”，这部分细节由你决定。",
+        "rationale": "与 Quine 现有的 SHA-256 摘要约定一致，避免引入外部加密库。"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D1",
+      "dst": "G1",
+      "type": "supports",
+      "rationale": "预览摘要锁直接实现写入安全目标",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D1",
+      "dst": "G1",
+      "type": "supports",
+      "state": "confirmed",
+      "note": "经委托确认将决策 D1 关联至支撑根目标 G1",
+      "source": {
+        "kind": "delegated",
+        "quote": "预览摘要怎么保证“我看到的和写入的一致”，这部分细节由你决定。",
+        "rationale": "D1 直接落地 G1 的写入安全要求。"
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "在提出任何重构前先对存量服务代码库做只读盘点",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "修改代码之前，先盘点一下这个仓库里现有的东西。",
+        "confirmation": {
+          "readback": "根目标 G1：在提出任何修改前，先对现有代码库执行只读盘点。",
+          "quote": "好，先把根目标记下来，下一步再去核查 max_workers。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "conjecture",
+      "statement": "配置中的数据库连接池参数暗示部署时 max_workers <= 8",
+      "falsifier": "生产环境配置或编排文件中设置 max_workers > 8",
+      "note": "仅从阅读仓库源码推测，尚未经运行时指标或作者确认",
+      "source": {
+        "kind": "derivation",
+        "ref": "pyproject.toml"
+      }
+    },
+    {
+      "op": "link",
+      "src": "C1",
+      "dst": "G1",
+      "type": "supports",
+      "rationale": "只读盘点阶段待人确认的候选支撑关系",
+      "source": {
+        "kind": "derivation"
+      }
+    }
+  ]
+}

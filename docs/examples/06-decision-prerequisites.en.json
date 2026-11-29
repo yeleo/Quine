@@ -71,8 +71,8 @@
         "kind": "human_utterance",
         "quote": "Hold options until we list all prerequisites for the cache backend choice.",
         "confirmation": {
-          "readback": "Decision D1 remains unchosen while linked explicitly to prerequisite F1, unverified conjecture C1, and open question Q1.",
-          "quote": "Confirmed, list those three prerequisites explicitly on D1.",
+          "readback": "Decision D1 remains unchosen while we wire its three prerequisites: F1, C1, and Q1.",
+          "quote": "Confirmed, record decision D1 without picking an option yet.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -97,9 +97,10 @@
       "note": "Prerequisite fact F1 confirmed as D1 dependency",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, list those three prerequisites explicitly on D1.",
+        "quote": "Confirm D1 depends on security fact F1.",
         "confirmation": {
-          "same_as_quote": true,
+          "readback": "Confirm edge D1 -[depends]-> F1: intranet cache choice D1 must satisfy LAN-only security fact F1.",
+          "quote": "Confirmed, D1 depends on F1.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -124,9 +125,10 @@
       "note": "Unverified conjecture C1 explicitly surfaced as decision prerequisite",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, list those three prerequisites explicitly on D1.",
+        "quote": "Confirm D1 depends on throughput conjecture C1.",
         "confirmation": {
-          "same_as_quote": true,
+          "readback": "Confirm edge D1 -[depends]-> C1: backend sizing in D1 depends on unverified 2 GB/s throughput conjecture C1.",
+          "quote": "Confirmed, D1 depends on C1.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -151,9 +153,10 @@
       "note": "Open question Q1 explicitly blocks finalizing D1 options",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirmed, list those three prerequisites explicitly on D1.",
+        "quote": "Confirm D1 depends on open quota question Q1.",
         "confirmation": {
-          "same_as_quote": true,
+          "readback": "Confirm edge D1 -[depends]-> Q1: finalizing D1 options is blocked by open per-repo quota question Q1.",
+          "quote": "Confirmed, D1 depends on Q1.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
