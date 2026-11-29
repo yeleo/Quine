@@ -78,6 +78,8 @@ def emit_error(
 
 def _format_example_label(item: dict[str, Any]) -> str:
     details = item.get("details")
+    if item.get("code") == "QUOTE_REUSED" and isinstance(details, dict):
+        return f"{details.get('event_count')} events [{details.get('event_ids')}]"
     if isinstance(details, dict) and isinstance(details.get("chain"), str):
         return str(details["chain"])
     if isinstance(details, dict) and isinstance(details.get("pattern"), str):

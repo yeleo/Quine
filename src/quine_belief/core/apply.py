@@ -85,8 +85,8 @@ OP_SPECS: dict[str, dict[str, Any]] = {
         "event_type": "node.created + evidence.added",
         "en_summary": "Create a fact node alongside its initial grounded testimony evidence (requires scope OR scope_universal=true).",
         "zh_summary": "创建 fact 节点并同时附加带认知框架的初始 testimony 证据（non-empty scope 与 scope_universal=true 二选一必填）。",
-        "notes_en": "source.kind must be human_utterance (with confirmation if actor=ai) or conversation_summary; rejects hedged quotes without certainty and guess/assumed testimony.",
-        "notes_zh": "source.kind 仅限 human_utterance（AI 写入须含 confirmation）或 conversation_summary；拒绝未确认的不确定语气以及 guess/assumed。",
+        "notes_en": "source.kind must be human_utterance (with confirmation if actor=ai) or conversation_summary; rejects hedged quotes without certainty, told_by quotes lacking speaker certainty in confirmation.quote, and guess/assumed testimony.",
+        "notes_zh": "source.kind 仅限 human_utterance（AI 写入须含 confirmation）或 conversation_summary；拒绝未确认的不确定语气、仅原话含确定词的 told_by 转述以及 guess/assumed。",
     },
     "add_question": {
         "required": ("statement",),
@@ -969,12 +969,21 @@ def _compile_batch(
                 validate_payload_structure(ev)
                 validate_human_gate(ev, working_state)
                 if ev_idx == 0:
-                    if op_label == "assert_fact" or (
+                    if op_label == "assert_fact":
+                        basis_val = op_events[1]["payload"].get("basis") if len(op_events) > 1 else None
+                        validate_hedged_fact(ev["source"], basis=basis_val)
+                    elif (
                         op_label == "add_node"
                         and ev["payload"].get("kind") == "fact"
                         and ev["source"].get("kind") == "human_utterance"
                     ):
                         validate_hedged_fact(ev["source"])
+                    elif (
+                        op_label == "add_evidence"
+                        and ev["payload"].get("kind") == "testimony"
+                        and ev["source"].get("kind") == "human_utterance"
+                    ):
+                        validate_hedged_fact(ev["source"], basis=ev["payload"].get("basis"))
                 check_event_redaction(
                     ev,
                     redaction_mode=redaction_mode,

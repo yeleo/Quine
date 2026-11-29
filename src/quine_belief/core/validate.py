@@ -98,20 +98,67 @@ def contains_certainty(text: str) -> bool:
     return bool(_CERTAINTY_POS_RE.search(masked))
 
 
-def validate_hedged_fact(source: dict[str, Any]) -> None:
-    """Reject hedged fact quotes unless source.quote or confirmation.quote asserts certainty."""
+def validate_hedged_fact(source: dict[str, Any], *, basis: str | None = None) -> None:
+    """Reject hedged fact/testimony phrasing unless explicit speaker certainty is present.
+
+    When basis == 'told_by', certainty markers inside source.quote may belong to the quoted source
+    rather than the speaker and do NOT count toward explicit certainty; only confirmation.quote
+    counts (and same_as_quote=true cannot promote source.quote to speaker certainty).
+    Uncertainty/hedging markers are still checked on both source.quote and confirmation.quote.
+    """
+    if source.get("kind") != "human_utterance":
+        return
+
     quote = source.get("quote")
-    if not isinstance(quote, str) or not quote.strip():
-        return
-    if not contains_hedging(quote):
-        return
-    if contains_certainty(quote):
-        return
+    quote_str = quote if isinstance(quote, str) and quote.strip() else ""
     confirmation = source.get("confirmation")
     conf_quote = confirmation.get("quote") if isinstance(confirmation, dict) else None
-    if isinstance(conf_quote, str) and conf_quote.strip() and contains_certainty(conf_quote):
+    conf_str = conf_quote if isinstance(conf_quote, str) and conf_quote.strip() else ""
+    same_as_quote = isinstance(confirmation, dict) and confirmation.get("same_as_quote") is True
+
+    if not quote_str and not conf_str:
+        return
+
+    has_hedging = (bool(quote_str) and contains_hedging(quote_str)) or (
+        bool(conf_str) and contains_hedging(conf_str)
+    )
+
+    if basis == "told_by":
+        conf_certain = (not same_as_quote) and bool(conf_str) and contains_certainty(conf_str)
+        source_certain = bool(quote_str) and contains_certainty(quote_str)
+        if conf_certain:
+            return
+        if source_certain:
+            raise BusinessError("TOLD_BY_NEEDS_OWN_CERTAINTY", "err.told_by_needs_own_certainty")
+        if has_hedging:
+            raise BusinessError("HEDGED_FACT", "err.hedged_fact")
+        return
+
+    if not has_hedging:
+        return
+    if (bool(quote_str) and contains_certainty(quote_str)) or (
+        bool(conf_str) and contains_certainty(conf_str)
+    ):
         return
     raise BusinessError("HEDGED_FACT", "err.hedged_fact")
+
+
+def extract_confirmation_quote(event: dict[str, Any]) -> str | None:
+    """Return effective confirmation quote for a human_utterance event (resolving same_as_quote=true)."""
+    source = event.get("source")
+    if not isinstance(source, dict) or source.get("kind") != "human_utterance":
+        return None
+    conf = source.get("confirmation")
+    if not isinstance(conf, dict):
+        return None
+    cq = conf.get("quote")
+    if isinstance(cq, str) and cq.strip():
+        return cq
+    if conf.get("same_as_quote") is True:
+        sq = source.get("quote")
+        if isinstance(sq, str) and sq.strip():
+            return sq
+    return None
 
 
 def _validate_source_confirmation(conf: object, source: dict[str, Any]) -> None:
@@ -1366,6 +1413,10 @@ def prepare_and_validate_append_batch(
         validate_envelope_structure(ev, require_id_ts=True)
         validate_payload_structure(ev)
         validate_human_gate(ev, state)
+        if ev["type"] == "node.created" and ev["payload"].get("kind") == "fact":
+            validate_hedged_fact(ev["source"])
+        elif ev["type"] == "evidence.added" and ev["payload"].get("kind") == "testimony":
+            validate_hedged_fact(ev["source"], basis=ev["payload"].get("basis"))
         check_event_redaction(
             ev,
             redaction_mode=redaction_mode,

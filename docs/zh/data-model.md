@@ -1,4 +1,4 @@
-<!-- source-sha256: 33ab8108b5ad0efad308a71df3bb04fa0e5451bbe2a39a0e77b7e1a011f307dd -->
+<!-- source-sha256: a8b65deff15fdf5bc4dabc4a99c77a451948273134001ca68b7dc17a672bc191 -->
 # Quine 数据模型与派生规则
 
 ## 工具仓库与数据目录分离
@@ -21,7 +21,7 @@
 - `subject`：节点 ID 或规范化边键（`"{src}->{type}->{dst}"`）。
 - `payload`：事件载荷对象，按事件类型白名单严格校验。
 - `source`：`{kind: "human_utterance"|"conversation_summary"|"evidence"|"derivation"|"delegated", quote?: str, ref?: str, rationale?: str, redaction_override?: str, confirmation?: {quote?, readback?, same_as_quote?, first_reaction?, rounds?}}`。
-  - **`source.confirmation` 规则：** 当 `actor.type == "ai"` 且 `source.kind == "human_utterance"` 时，`quine apply` 与 `quine append` 均强制要求提供 `source.confirmation`：`quote`（非空，且通过模糊回复检测）与 `readback`（展示给人看的复述原文），以及可选字段 `same_as_quote`（`bool`，默认 `false`）、`first_reaction`（`accepted_as_is | edited`）与 `rounds`（`int >= 1`）。当 `same_as_quote=true` 时可省略 `readback` 与 `confirmation.quote`（表示 `source.quote` 本身即人对 AI 所列选项或复述的直接回复，如 `"A"`）。不适用于 `actor.type="human"`、`source.kind="delegated"` 或 `source.kind="conversation_summary"`。
+  - **`source.confirmation` 规则：** 当 `actor.type == "ai"` 且 `source.kind == "human_utterance"` 时，`quine apply` 与 `quine append` 均强制要求提供 `source.confirmation`：`quote`（非空，且通过模糊回复检测）与 `readback`（展示给人看的复述原文），以及可选字段 `same_as_quote`（`bool`，默认 `false`）、`first_reaction`（`accepted_as_is | edited`）与 `rounds`（`int >= 1`）。当 `same_as_quote=true` 时可省略 `readback` 与 `confirmation.quote`（仅用于 `source.quote` 本身即人对 AI 所列选项的直接回复，如 `"A"`，不得用于无关操作跳过复述，也不得用于替 `basis="told_by"` 提供说话人本人确定度）。不适用于 `actor.type="human"`、`source.kind="delegated"` 或 `source.kind="conversation_summary"`。
 - `causes`：前置事件 ID 数组（可为空 `[]`），引用的事件必须存在。
 - `schema_v`：整数 `2`。在 `0.4.0` 中 `schema_v` 仍为 `2`，因为新增的事件类型、节点类型与可选字段属于向后兼容的加法扩展；T1–T4 历史事件日志可无碍重放。**向前兼容说明：** `0.2.0`/`0.3.0` 旧版引擎无法解析 `0.4.0` 新增的 `kind=question` 节点类型或 `question.answered`/`question.dropped` 事件。
 
@@ -77,13 +77,14 @@
 - `append` 与 `apply` 时：
   - 对任意事件，当 `actor.type == "ai"` 且 `source.kind == "human_utterance"` 时，必须提供 `source.confirmation`，且 `source.quote` 与 `source.confirmation.quote` 均须通过模糊确认过滤。
   - 否则，AI 写入人工闸门事件须满足 `source.kind == "conversation_summary"` 或合法的 `source.kind == "delegated"`（仅决策相关操作允许；`question.*` 与 `evidence.added` 一律禁止 `delegated`）。
-- `check` 时：对 `conversation_summary` 事件（`CONVERSATION_SUMMARY_SOURCE`）、缺 `confirmation` 的旧 AI `human_utterance` 事件（`NO_CONFIRMATION`）及缺 `basis`/`certainty` 的旧 `testimony`（`TESTIMONY_NO_BASIS`）聚合报 `WARN`；当 `source.ref` 为仓库内相对路径时，同时校验 `source.quote` 与不同于它的 `source.confirmation.quote` 在该文件（空白规范化后）中唯一命中，未命中给出 `WARN [QUOTE_NOT_FOUND]`。
+- `check` 时：对 `conversation_summary` 事件（`CONVERSATION_SUMMARY_SOURCE`）、缺 `confirmation` 的旧 AI `human_utterance` 事件（`NO_CONFIRMATION`）及缺 `basis`/`certainty` 的旧 `testimony`（`TESTIMONY_NO_BASIS`）聚合报 `WARN`；当同一条 `confirmation.quote`（空白规范化后，含 `same_as_quote=true` 解析的引文）被复用于 3 个及以上人工闸门事件、且涉及 2 个及以上不同 `subject` 时报聚合 `WARN [QUOTE_REUSED]`（仅显示涉及事件数、subject 数与前 3 个事件 ID，绝不回显引文内容）；当 `source.ref` 为仓库内相对路径时，同时校验 `source.quote` 与不同于它的 `source.confirmation.quote` 在该文件（空白规范化后）中唯一命中，未命中给出 `WARN [QUOTE_NOT_FOUND]`。
 
 ## 信任模型与已知局限（Trust model and known limitations）
 
 - 事件日志中的 `actor` 字段是自述的，AI 进程可以在形式上声称自己是 `human` 或伪造引用文本。
-- **`same_as_quote=true` 的自述边界：** `source.quote` 是否真的是人对 AI 所列选项或复述的直接回复属于自述字段，无法由机器核验；它仅应用于对选项或复述的直接选择回复（如 `"A"`），不得用于在自由陈述上跳过复述确认。
-- **不确定语气规则（`HEDGED_FACT`）的启发式边界：** 标记常量（`HEDGING_NEGATIONS`、`HEDGING_MARKERS_{ZH,EN}`、`CERTAINTY_MARKERS_{ZH,EN}`）集中维护于 `src/quine_belief/core/models.py`，当 `assert_fact` 或 `add_node(kind=fact, source.kind=human_utterance)` 的 `source.quote` 含不确定标记或否定式不确定词（如 `"不确定"`、`"not sure"`、`"uncertain"`）且 `source.quote` 与 `source.confirmation.quote` 均不含确定标记时拒绝写入（匹配前先屏蔽否定形式，确保其绝不被误判为确定标记）。由于依赖固定词表，该规则对词表外委婉表述存在漏判。
+- **`same_as_quote=true` 的自述边界：** `source.quote` 是否真的是人对 AI 所列选项的直接回复属于自述字段，无法由机器核验；它仅应用于对 AI 所列选项的直接选择回复（如 `"A"`），不得用于在自由陈述或无关操作上跳过复述确认。
+- **`QUOTE_REUSED` 的启发式边界：** 当空白规范化后的同一 `confirmation.quote` 出现在 `>= 3` 条人工闸门事件且跨 `>= 2` 个不同 `subject` 时触发 `WARN [QUOTE_REUSED]`，该规则属于**启发式**检查，既可能出现**误报**（例如 AI 在同一条 `readback` 中已逐条列出多项操作、而人以同一句“全部确认”确实同时确认多项），也可能出现**漏报**（例如复制粘贴时标点/措辞略有差异，或仅跨越 2 条闸门事件）。为防止日志内容泄露，警告仅显示事件数量与前 3 个事件 ID，不回显引文内容。
+- **不确定语气与转述句确定度边界（`HEDGED_FACT` / `TOLD_BY_NEEDS_OWN_CERTAINTY`）：** 标记常量（`HEDGING_NEGATIONS`、`HEDGING_MARKERS_{ZH,EN}`、`CERTAINTY_MARKERS_{ZH,EN}`）集中维护于 `src/quine_belief/core/models.py`，覆盖 `assert_fact`、`add_node(kind=fact, source.kind=human_utterance)` 与 `add_evidence(kind=testimony, source.kind=human_utterance)`。系统会在 `source.quote` 与 `source.confirmation.quote` **两处**同时检查不确定标记与否定式不确定词（匹配前先屏蔽否定形式，确保其绝不被误判为确定标记）。非 `told_by` 场景下，任一引文出现确定标记即可覆盖不确定语气；当 `basis="told_by"` 时，`source.quote` 中的确定标记**不计入**“明确确定”（且 `same_as_quote=true` 不能将 `source.quote` 提升为确认确定度），仅 `source.confirmation.quote` 中的确定标记计入说话人本人的确定度（若仅 `source.quote` 含确定词则以 `TOLD_BY_NEEDS_OWN_CERTAINTY` 拒绝）。**已知局限：** 转述句里语气归属无法由机器判定（机器无法分辨转述句中的确定/不确定语气究竟属于被转述者还是说话人本人），且固定词表对词表外委婉表述存在漏判。
 - **`first_reaction` 遥测代理指标与 `C1`：** 当 `config.json` 中 `telemetry="on"` 时，每次 `quine apply`（`preview`/`commit`/`rejected`）会向 `quine-data/telemetry/apply.jsonl` 追加一行隐私安全 JSON 记录 `{ts, mode, result, code?, ops, readback}`（绝不写入陈述、原话、路径、秘钥或节点 ID；未知操作记为 `"<invalid>"`）。`quine stats` 汇总预览/提交次数、按错误码分布的拒绝次数，以及报告了 `first_reaction` 的确认中 `accepted_as_is` 与 `edited` 占比。**局限说明：** `first_reaction` 由 AI 自述，只能作为衡量复述理解偏差（`C1`）的代理指标，不能替代独立金标准；需与 `C8` 人工抽检/事后修订 diff 结合评估复述确认在提交前拦截误解的实际效果。
 - `search.recorded` 的 `method` 与 `query` 字段（在 `quine apply` 中必填非空，在底层 `schema_v=2` 中为可选字段）属于执行者自述记录，而非独立验证的运行日志。
 - 来源诚实原则：节点的 `source` 必须指向真实存在的对话记录或仓库内文件（或真实派生/证据），AI 不得声称某内容来自作者未曾给出的对话。

@@ -23,7 +23,13 @@ from quine_belief.core.models import (
     SearchRecord,
 )
 from quine_belief.core.redaction import scan_event_sensitive_fields
-from quine_belief.core.validate import validate_envelope_structure, validate_payload_structure
+from quine_belief.core.sandbox import normalize_whitespace
+from quine_belief.core.validate import (
+    extract_confirmation_quote,
+    is_human_gated_event,
+    validate_envelope_structure,
+    validate_payload_structure,
+)
 
 
 def scopes_conflict(node_scope: dict[str, object], ev_scope: dict[str, object]) -> bool:
@@ -502,6 +508,12 @@ def _apply_event_impl(
     if actor.get("type") == "ai" and source.get("kind") == "human_utterance":
         if not isinstance(source.get("confirmation"), dict):
             state.no_confirmation_events.append(ev_id)
+    if is_human_gated_event(event):
+        raw_cq = extract_confirmation_quote(event)
+        if raw_cq is not None:
+            norm_cq = normalize_whitespace(raw_cq)
+            if norm_cq:
+                state.confirmation_quote_uses.setdefault(norm_cq, []).append((ev_id, subject))
     ref_val = source.get("ref")
     conf_obj = source.get("confirmation")
     conf_quote = conf_obj.get("quote") if isinstance(conf_obj, dict) else None

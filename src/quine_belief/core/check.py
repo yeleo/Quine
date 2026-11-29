@@ -321,6 +321,28 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
                         )
                     )
 
+    # WARN: QUOTE_REUSED when same normalized confirmation.quote spans >=3 gated events and >=2 subjects
+    reused_clusters = [
+        (entries[0][0], norm_cq, entries)
+        for norm_cq, entries in state.confirmation_quote_uses.items()
+        if len(entries) >= 3 and len({subj for _, subj in entries}) >= 2
+    ]
+    for _first_ev_id, _norm_cq, entries in sorted(reused_clusters):
+        ev_ids = [eid for eid, _ in entries]
+        subjects = {subj for _, subj in entries}
+        issues.append(
+            ReplayIssue(
+                severity="WARN",
+                code="QUOTE_REUSED",
+                msg_key="warn.quote_reused",
+                params={
+                    "event_count": len(ev_ids),
+                    "subject_count": len(subjects),
+                    "event_ids": ", ".join(ev_ids[:3]),
+                },
+            )
+        )
+
     # WARN: AI human_utterance events missing source.confirmation (legacy events)
     for ev_id in state.no_confirmation_events:
         issues.append(
