@@ -508,6 +508,10 @@ def _apply_event_impl(
     if actor.get("type") == "ai" and source.get("kind") == "human_utterance":
         if not isinstance(source.get("confirmation"), dict):
             state.no_confirmation_events.append(ev_id)
+        raw_sq = source.get("quote")
+        state.ai_human_utterance_events.append(
+            (ev_id, raw_sq if isinstance(raw_sq, str) else None, extract_confirmation_quote(event))
+        )
     if is_human_gated_event(event):
         raw_cq = extract_confirmation_quote(event)
         if raw_cq is not None:

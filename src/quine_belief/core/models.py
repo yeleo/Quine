@@ -364,6 +364,7 @@ class GraphState:
         default_factory=list
     )
     confirmation_quote_uses: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    ai_human_utterance_events: list[tuple[str, str | None, str | None]] = field(default_factory=list)
     no_confirmation_events: list[str] = field(default_factory=list)
     testimony_no_basis_events: list[str] = field(default_factory=list)
     sensitive_pattern_hits: list[tuple[str, str]] = field(default_factory=list)

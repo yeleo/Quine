@@ -19,6 +19,7 @@ DOC_PAIRS: tuple[tuple[str, str], ...] = (
     ("docs/en/adapters.md", "docs/zh/adapters.md"),
     ("docs/en/evaluation-plan.md", "docs/zh/evaluation-plan.md"),
     ("docs/en/literature.md", "docs/zh/literature.md"),
+    ("docs/en/trust-model-transcripts.md", "docs/zh/trust-model-transcripts.md"),
 )
 
 HEADER_RE = re.compile(r"^<!--\s*source-sha256:\s*([0-9a-f]{64})\s*-->\s*$")

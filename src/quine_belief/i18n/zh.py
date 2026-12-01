@@ -111,6 +111,7 @@ MESSAGES: dict[str, str] = {
     "err.apply_invalid_json": "操作文件 JSON 解析失败：{detail}",
     "err.simulate_option_invalid": "无法对节点 '{node_id}' 模拟选项翻转：{detail}",
     "err.replay_unknown_line": "重放 {file}:{line_no} 发生错误：{detail}",
+    "err.transcript_invalid": "对话记录 {path}:{line_no} 格式无效：{detail}",
     "err.internal": "发生未预期错误：{detail}",
     # Warnings
     "warn.needs_review": "节点 '{node_id}' 因上游状态变化而需要人工复核",
@@ -121,6 +122,7 @@ MESSAGES: dict[str, str] = {
     "warn.conversation_summary": "事件 '{event_id}' 的 source.kind 为 conversation_summary（缺少原话记录）",
     "warn.quote_not_found": "事件 '{event_id}' 的 source.quote 在引用文件 '{ref}'（空白规范化后）未唯一命中（命中 {matches} 次）",
     "warn.confirmation_quote_not_found": "事件 '{event_id}' 的 source.confirmation.quote 在引用文件 '{ref}'（空白规范化后）未唯一命中（命中 {matches} 次）",
+    "warn.quote_not_in_transcript": "事件 '{event_id}' 的原话或确认引文未在对话记录的 user 消息中命中",
     "warn.quote_reused": "同一确认引文（空白规范化后）被复用于 {event_count} 条人工闸门事件（涉及 {subject_count} 个不同 subject，前 3 个事件 ID：{event_ids}）",
     "warn.no_confirmation": "AI 写入的 human_utterance 事件 '{event_id}' 缺少 source.confirmation（旧版兼容记录）",
     "warn.testimony_no_basis": "证言事件 '{event_id}' 缺少 basis 或 certainty（旧版兼容记录）",

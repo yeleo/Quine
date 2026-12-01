@@ -119,3 +119,197 @@ class TestT7RulesAndTranscripts(unittest.TestCase):
             "事实、目标、猜想、决策和未决问题分开存放,并彼此关联。** 什么是真的、你想要什么、你只是怀疑什么、你选了什么、你还不知道什么。",
             zh_readme,
         )
+
+    def test_t7_4_check_transcript_verification(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(run_cli(["--root", str(root), "init"])[0], 0)
+
+            def _commit_ops(ops: list[dict]) -> dict:
+                f = root / "batch.json"
+                f.write_text(json.dumps({"schema": "quine-ops/1", "ops": ops}, ensure_ascii=False), encoding="utf-8", newline="\n")
+                rc_p, out_p, err_p = run_cli(
+                    ["--root", str(root), "--json", "apply", "--file", str(f), "--actor-type", "ai", "--actor-id", "bot"]
+                )
+                self.assertEqual(rc_p, 0, msg=f"{out_p} {err_p}")
+                digest = json.loads(out_p)["digest"]
+                rc_c, out_c, err_c = run_cli(
+                    [
+                        "--root", str(root), "--json", "apply", "--file", str(f),
+                        "--actor-type", "ai", "--actor-id", "bot", "--commit", "--expect-digest", digest,
+                    ]
+                )
+                self.assertEqual(rc_c, 0, msg=f"{out_c} {err_c}")
+                return json.loads(out_c)
+
+            secret_quote = "SECRET_PHRASE_DO_NOT_ECHO_1"
+            secret_conf = "SECRET_CONFIRM_DO_NOT_ECHO_2"
+            seg_quote = "Split segment one and two"
+            seg_conf = "Confirmed segment choice"
+
+            _commit_ops(
+                [
+                    {
+                        "op": "add_node",
+                        "kind": "goal",
+                        "statement": "Goal from string transcript",
+                        "source": {
+                            "kind": "human_utterance",
+                            "quote": "Build stdlib CLI",
+                            "confirmation": {
+                                "quote": "Yes, goal looks good",
+                                "readback": "Goal: Build stdlib CLI",
+                            },
+                        },
+                    },
+                    {
+                        "op": "add_node",
+                        "kind": "decision",
+                        "statement": "Decision from segment-list transcript",
+                        "source": {
+                            "kind": "human_utterance",
+                            "quote": seg_quote,
+                            "confirmation": {
+                                "quote": seg_conf,
+                                "readback": "Decision: segment test",
+                            },
+                        },
+                    },
+                    {
+                        "op": "add_node",
+                        "kind": "decision",
+                        "statement": "Decision missing from transcript",
+                        "source": {
+                            "kind": "human_utterance",
+                            "quote": secret_quote,
+                            "confirmation": {
+                                "quote": secret_conf,
+                                "readback": "Decision: missing quote",
+                            },
+                        },
+                    },
+                    {
+                        "op": "add_node",
+                        "kind": "decision",
+                        "statement": "Decision with assistant-only quote",
+                        "source": {
+                            "kind": "human_utterance",
+                            "quote": "ASSISTANT_ONLY_LINE",
+                            "confirmation": {"same_as_quote": True},
+                        },
+                    },
+                    {
+                        "op": "add_node",
+                        "kind": "decision",
+                        "statement": "Derivation node should not require transcript",
+                        "source": {"kind": "derivation", "ref": "internal"},
+                    },
+                ]
+            )
+
+            # 1. Without --transcript: behavior unchanged (0 QUOTE_NOT_IN_TRANSCRIPT warnings)
+            rc_no, out_no, _ = run_cli(["--root", str(root), "--json", "check"])
+            self.assertEqual(rc_no, 0)
+            chk_no = json.loads(out_no)
+            self.assertEqual(chk_no["warning_count"], 0)
+            self.assertNotIn("QUOTE_NOT_IN_TRANSCRIPT", chk_no["counts"]["warnings"])
+
+            # 2. Matching transcripts across repeatable --transcript files (string + segment list) -> 0 warnings
+            t_ok1 = root / "t_ok1.jsonl"
+            t_ok1.write_text(
+                "\n".join(
+                    [
+                        json.dumps({"role": "user", "text": "Please   Build\nstdlib CLI today."}),
+                        json.dumps({"role": "assistant", "content": "Got it, reading back."}),
+                        json.dumps({"role": "user", "content": "Yes, goal looks good"}),
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            t_ok2 = root / "t_ok2.jsonl"
+            t_ok2.write_text(
+                "\n".join(
+                    [
+                        json.dumps(
+                            {
+                                "role": "user",
+                                "content": [
+                                    {"type": "text", "text": "Split segment"},
+                                    {"type": "text", "text": "one and two"},
+                                ],
+                            }
+                        ),
+                        json.dumps({"role": "user", "content": [{"text": seg_conf}]}),
+                        json.dumps({"role": "assistant", "text": "ASSISTANT_ONLY_LINE"}),
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+            # Matching only first 2 events if we exclude the 3rd & 4th? Here 3rd & 4th miss -> exactly 2 warnings
+            rc_miss, out_miss, _ = run_cli(
+                [
+                    "--root", str(root), "--json", "check",
+                    "--transcript", str(t_ok1), "--transcript", str(t_ok2),
+                ]
+            )
+            self.assertEqual(rc_miss, 0, msg=out_miss)
+            chk_miss = json.loads(out_miss)
+            self.assertEqual(chk_miss["counts"]["warnings"].get("QUOTE_NOT_IN_TRANSCRIPT"), 2)
+            # Must NOT echo secret quote or transcript content in JSON or human output
+            self.assertNotIn(secret_quote, out_miss)
+            self.assertNotIn(secret_conf, out_miss)
+            self.assertNotIn("ASSISTANT_ONLY_LINE", out_miss)
+
+            rc_miss_h, out_miss_h, _ = run_cli(
+                [
+                    "--root", str(root), "--lang", "zh", "check",
+                    "--transcript", str(t_ok1), "--transcript", str(t_ok2),
+                ]
+            )
+            self.assertEqual(rc_miss_h, 0)
+            self.assertIn("WARN [QUOTE_NOT_IN_TRANSCRIPT] ×2", out_miss_h)
+            self.assertNotIn(secret_quote, out_miss_h)
+            self.assertNotIn(secret_conf, out_miss_h)
+            self.assertNotIn("ASSISTANT_ONLY_LINE", out_miss_h)
+
+            # 3. Full hit when all AI human_utterance quotes exist in role=user messages -> 0 warnings
+            t_ok3 = root / "t_ok3.jsonl"
+            t_ok3.write_text(
+                "\n".join(
+                    [
+                        json.dumps({"role": "user", "text": f"{secret_quote} and {secret_conf}"}),
+                        json.dumps({"role": "user", "content": [{"text": "ASSISTANT_ONLY_LINE"}]}),
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            rc_all, out_all, _ = run_cli(
+                [
+                    "--root", str(root), "--json", "check",
+                    "--transcript", str(t_ok1),
+                    "--transcript", str(t_ok2),
+                    "--transcript", str(t_ok3),
+                ]
+            )
+            self.assertEqual(rc_all, 0, msg=out_all)
+            self.assertEqual(json.loads(out_all)["warning_count"], 0)
+
+            # 4. Missing transcript file -> exit 2
+            rc_nf, out_nf, _ = run_cli(["--root", str(root), "--json", "check", "--transcript", str(root / "nope.jsonl")])
+            self.assertEqual(rc_nf, 2)
+            self.assertEqual(json.loads(out_nf)["code"], "FILE_NOT_FOUND")
+
+            # 5. Survey docs exist & mention dogfood limitation
+            en_tm = (REPO_ROOT / "docs" / "en" / "trust-model-transcripts.md").read_text(encoding="utf-8")
+            zh_tm = (REPO_ROOT / "docs" / "zh" / "trust-model-transcripts.md").read_text(encoding="utf-8")
+            self.assertIn("dogfood", en_tm)
+            self.assertIn("Unverified", en_tm)
+            self.assertIn("dogfood", zh_tm)
+            self.assertIn("未验证", zh_tm)

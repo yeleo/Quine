@@ -2,18 +2,20 @@
 
 from __future__ import annotations
 
+import json
 from collections import deque
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 from quine_belief.core.derive import find_confirmed_dependency_cycles
-from quine_belief.core.errors import BusinessError
+from quine_belief.core.errors import BusinessError, UsageError
 from quine_belief.core.events import format_utc_iso_ms, parse_date_or_iso_utc, utc_now_ms
 from quine_belief.core.models import GraphState, ReplayIssue
 from quine_belief.core.sandbox import (
     check_evidence_file_state,
     check_quote_in_repo_file,
     is_repo_relative_ref,
+    normalize_whitespace,
 )
 from quine_belief.core.store import get_data_dir, load_config, load_graph_state_from_log
 
@@ -79,7 +81,119 @@ def find_out_invalidation_chain(state: GraphState, start_id: str) -> str:
     return f"{start_id}(out)"
 
 
-def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, Any]:
+_TRANSCRIPT_ROLES = frozenset({"user", "assistant", "system"})
+
+
+def _extract_transcript_text(obj: dict[str, Any], path_str: str, line_no: int) -> str:
+    """Extract plain text from a normalized transcript line ('text' or 'content' string / segment list)."""
+    has_text = "text" in obj
+    has_content = "content" in obj
+    if not has_text and not has_content:
+        raise BusinessError(
+            "VALIDATION_ERROR",
+            "err.transcript_invalid",
+            path=path_str,
+            line_no=line_no,
+            detail="missing 'text' or 'content'",
+        )
+    parts: list[str] = []
+    if has_text and obj["text"] is not None:
+        if not isinstance(obj["text"], str):
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.transcript_invalid",
+                path=path_str,
+                line_no=line_no,
+                detail="'text' must be a string",
+            )
+        parts.append(obj["text"])
+    if has_content and obj["content"] is not None:
+        content = obj["content"]
+        if isinstance(content, str):
+            parts.append(content)
+        elif isinstance(content, list):
+            for item in content:
+                if not isinstance(item, dict):
+                    raise BusinessError(
+                        "VALIDATION_ERROR",
+                        "err.transcript_invalid",
+                        path=path_str,
+                        line_no=line_no,
+                        detail="'content' list entries must be JSON objects",
+                    )
+                if "text" in item and item["text"] is not None:
+                    if not isinstance(item["text"], str):
+                        raise BusinessError(
+                            "VALIDATION_ERROR",
+                            "err.transcript_invalid",
+                            path=path_str,
+                            line_no=line_no,
+                            detail="segment 'text' must be a string",
+                        )
+                    parts.append(item["text"])
+        else:
+            raise BusinessError(
+                "VALIDATION_ERROR",
+                "err.transcript_invalid",
+                path=path_str,
+                line_no=line_no,
+                detail="'content' must be a string or list of segment objects",
+            )
+    return normalize_whitespace(" ".join(parts))
+
+
+def load_transcript_user_messages(transcript_paths: Sequence[Path]) -> list[str]:
+    """Load whitespace-normalized role='user' message texts from normalized JSONL transcript files."""
+    user_messages: list[str] = []
+    for tpath in transcript_paths:
+        if not tpath.is_file():
+            raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(tpath))
+        try:
+            raw_text = tpath.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise UsageError("INVALID_ARGS", "err.invalid_args", detail=f"{tpath}: {exc}") from exc
+
+        path_str = str(tpath)
+        for line_no, raw_line in enumerate(raw_text.splitlines(), start=1):
+            if not raw_line.strip():
+                continue
+            try:
+                obj = json.loads(raw_line)
+            except json.JSONDecodeError as exc:
+                raise BusinessError(
+                    "INVALID_JSON",
+                    "err.invalid_json",
+                    detail=f"{path_str}:{line_no}: {exc}",
+                ) from exc
+            if not isinstance(obj, dict):
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.transcript_invalid",
+                    path=path_str,
+                    line_no=line_no,
+                    detail="line must be a JSON object",
+                )
+            role = obj.get("role")
+            if not isinstance(role, str) or role not in _TRANSCRIPT_ROLES:
+                raise BusinessError(
+                    "VALIDATION_ERROR",
+                    "err.transcript_invalid",
+                    path=path_str,
+                    line_no=line_no,
+                    detail="role must be one of user, assistant, system",
+                )
+            extracted = _extract_transcript_text(obj, path_str, line_no)
+            if role == "user" and extracted:
+                user_messages.append(extracted)
+    return user_messages
+
+
+def run_check(
+    project_root: Path,
+    *,
+    now_iso: str | None = None,
+    transcript_paths: Sequence[Path] | None = None,
+) -> dict[str, Any]:
     """Run all ERROR and WARN gate checks directly from the event log (read-only)."""
     data_dir = get_data_dir(project_root)
 
@@ -395,6 +509,25 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
                     subject=nid,
                 )
             )
+
+    # WARN: QUOTE_NOT_IN_TRANSCRIPT when --transcript is provided
+    if transcript_paths:
+        user_messages = load_transcript_user_messages(transcript_paths)
+        for ev_id, raw_sq, raw_cq in state.ai_human_utterance_events:
+            norm_sq = normalize_whitespace(raw_sq) if isinstance(raw_sq, str) else ""
+            norm_cq = normalize_whitespace(raw_cq) if isinstance(raw_cq, str) else ""
+            sq_ok = bool(norm_sq) and any(norm_sq in umsg for umsg in user_messages)
+            cq_ok = True if not norm_cq else any(norm_cq in umsg for umsg in user_messages)
+            if not (sq_ok and cq_ok):
+                issues.append(
+                    ReplayIssue(
+                        severity="WARN",
+                        code="QUOTE_NOT_IN_TRANSCRIPT",
+                        msg_key="warn.quote_not_in_transcript",
+                        params={"event_id": ev_id},
+                        event_id=ev_id,
+                    )
+                )
 
     # WARN: SENSITIVE_PATTERN in existing logs (only event_id and pattern name; never echo secret content)
     for ev_id, pat_name in state.sensitive_pattern_hits:

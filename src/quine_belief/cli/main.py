@@ -198,6 +198,13 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Print every individual check finding instead of aggregating by code",
     )
+    p_check.add_argument(
+        "--transcript",
+        dest="transcript_files",
+        action="append",
+        default=None,
+        help="Normalized JSONL conversation transcript file to verify AI human_utterance quotes (repeatable)",
+    )
 
     sub.add_parser("render", parents=[common], help="Render Markdown views under quine-data/views/")
     sub.add_parser("doctor", parents=[common], help="Inspect Python, SQLite, FTS5, and data dir")
@@ -736,7 +743,8 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
                 parse_date_or_iso_utc(args.now)
             except ValueError as exc:
                 raise UsageError("INVALID_ARGS", "err.invalid_ts", value=args.now) from exc
-        res = run_check(root, now_iso=args.now)
+        transcript_paths = [Path(p) for p in args.transcript_files] if args.transcript_files else None
+        res = run_check(root, now_iso=args.now, transcript_paths=transcript_paths)
         err_list = [format_issue(iss, lang) for iss in res["errors"]]
         warn_list = [format_issue(iss, lang) for iss in res["warnings"]]
         err_counts: dict[str, int] = {}
