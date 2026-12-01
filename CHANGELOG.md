@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.2] - 2026-12-01
+
+### Added
+- **Dialogue Protocol Rule 24 & `AGENTS` boundary cue:** Added Rule 24 in `docs/{en,zh}/dialogue-protocol.md` (AI executes all hands-on work; never ask humans to run commands, edit files, or click UI settings; exhaust AI alternatives before requesting unavoidable human login/2FA/credentials; never ask for tokens/passwords) and synchronized `adapters/src/agents_snippet.md` (`12` lines <= 12-line cap) and all 12 generated files under `adapters/`.
+- **Optional transcript verification (`quine check --transcript FILE`) & host storage survey (`docs/{en,zh}/trust-model-transcripts.md`):**
+  - Surveyed local transcript storage behavior for Antigravity, Claude Code, OpenAI Codex, and DeepSeek Harness (`dsh`) strictly from official docs, upstream repositories, and read-only host observations (explicitly marking unverified local items).
+  - Implemented repeatable `quine check --transcript FILE` for normalized JSONL (`role` in `user|assistant|system`, `text` or `content` string/segment list), checking whitespace-normalized `source.quote` and `confirmation.quote` on `actor.type="ai"` `human_utterance` events against `role="user"` messages and emitting aggregated `WARN [QUOTE_NOT_IN_TRANSCRIPT]` (event IDs and counts only, zero quote/content echoing; unchanged behavior when omitted), with documented `dogfood` scope limitation.
+- **Dogfood goals/decisions (`G6`, `D29`) & retained T5.5 auditability (`D30`, `Q2`):** Added `dogfood/ops/0003-t7-nodes.json` recording author-confirmed `G6`, `D29`, and proposed edge `D29->depends->G6`, while retaining T5.5 AI-authored items renumbered as `D30` and `Q2` with `source={"kind":"derivation","ref":"authored by Hydrogen in T5.5; not reviewed by author"}`.
+- **Tests (`tests/test_t4_dogfood.py`, `tests/test_t7_rules_and_transcripts.py`):** Added assertions for T7 dogfood provenance targets, zero node IDs in example human quotes (while permitting IDs in real logs), Rule 24/adapter/README checks, and `--transcript` hit/miss/segment-list/no-echo/default-parity checks.
+
+### Changed
+- **Dogfood provenance restoration (`dogfood/ops/0001-t4-nodes.json`, `dogfood/ops/0002-t5-nodes.json`, `tools/rebuild_dogfood.py`):** Replaced unauthorized `same_as_quote=true` on `G5`, `D21`, `D23`, `F10`, and `F10` legacy `testimony` (`ev-f10-legacy-t4`) with `AUTHOR_CONFIRMATION_A` and exact read-backs; restored `D25`–`D27` (`human_utterance` + `same_as_quote=true` + itemized 3-question `readback`), `D28` & `Q1` (`derivation`, `ref="T5 task book relayed by author (2026-11-28)"`), and `F11` (`conversation_summary`, `ref="quine-bootstrap-2026-11-28"`, corrected `note` and `review_after="2026-12-05"`, keeping live GitHub experiment evidence); updated `docs/{en,zh}/data-model.md` and Rule 17 to require itemized `readback` when one reply confirms multiple items; and skipped `QUOTE_NOT_FOUND` on `derivation`/`evidence` events lacking a quote (`check.py`).
+- **Dialogue examples (`docs/examples/01..09.{en,zh}.json`, `docs/{en,zh}/dialogue-examples.md`):** Replaced system-assigned node IDs inside human `source.quote` and `confirmation.quote` across all 18 example files with natural-language references (keeping IDs in AI `readback`), added annotations explaining this examples-only rule, and regenerated live preview outputs and SHA-256 parity.
+- **`README.md` / `README.zh-CN.md` & version:** Updated the first bullet under *What Quine does* / *Quine 做什么* to include open questions (`and what you don't know yet` / `你还不知道什么`), synchronized SHA-256 parity, and bumped package version to `0.4.2`.
+
 ## [0.4.1] - 2026-11-29
 
 ### Added

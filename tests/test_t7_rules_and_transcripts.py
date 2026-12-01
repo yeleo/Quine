@@ -12,6 +12,62 @@ from tests.helpers import REPO_ROOT, run_cli
 
 
 class TestT7RulesAndTranscripts(unittest.TestCase):
+    def test_t7_1_dogfood_provenance_targets(self) -> None:
+        from quine_belief.core.store import get_data_dir
+
+        dogfood_root = REPO_ROOT / "dogfood"
+        rc_chk, out_chk, err_chk = run_cli(["--root", str(dogfood_root), "--json", "check"])
+        self.assertEqual(rc_chk, 0, msg=f"{out_chk} {err_chk}")
+        chk = json.loads(out_chk)
+        self.assertEqual(chk["error_count"], 0)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_NOT_FOUND", 0), 0)
+
+        events = [
+            json.loads(line)
+            for p in sorted((get_data_dir(dogfood_root) / "events").glob("*.jsonl"))
+            for line in p.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+        created = {ev["subject"]: ev for ev in events if ev["type"] == "node.created"}
+        for nid in ("G5", "D21", "D23", "F10"):
+            conf = created[nid]["source"]["confirmation"]
+            self.assertNotIn("same_as_quote", conf, msg=nid)
+            self.assertEqual(conf["quote"], "上面你提出的对我的话的复述都没有问题 确认通过", msg=nid)
+        for nid in ("D25", "D26", "D27"):
+            self.assertEqual(created[nid]["source"]["kind"], "human_utterance", msg=nid)
+            self.assertTrue(created[nid]["source"]["confirmation"].get("same_as_quote"), msg=nid)
+        self.assertEqual(created["D28"]["source"], {"kind": "derivation", "ref": "T5 task book relayed by author (2026-11-28)"})
+        self.assertEqual(created["Q1"]["source"], {"kind": "derivation", "ref": "T5 task book relayed by author (2026-11-28)"})
+        self.assertEqual(created["F11"]["source"], {"kind": "conversation_summary", "ref": "quine-bootstrap-2026-11-28"})
+        self.assertNotIn("same_as_quote", created["G6"]["source"]["confirmation"])
+        self.assertTrue(created["D29"]["source"]["confirmation"].get("same_as_quote"))
+
+        # Derivation event with dot in ref and no quote does not trigger QUOTE_NOT_FOUND
+        with tempfile.TemporaryDirectory() as tmp:
+            troot = Path(tmp)
+            self.assertEqual(run_cli(["--root", str(troot), "init"])[0], 0)
+            ops = {
+                "schema": "quine-ops/1",
+                "ops": [
+                    {
+                        "op": "add_node",
+                        "kind": "decision",
+                        "statement": "Test dot ref",
+                        "source": {"kind": "derivation", "ref": "authored in v0.4.2; unreviewed"},
+                    }
+                ],
+            }
+            f = troot / "ops.json"
+            f.write_text(json.dumps(ops), encoding="utf-8", newline="\n")
+            p_rc, p_out, _ = run_cli(["--root", str(troot), "--json", "apply", "--file", str(f)])
+            self.assertEqual(p_rc, 0)
+            dig = json.loads(p_out)["digest"]
+            c_rc, _, _ = run_cli(["--root", str(troot), "--json", "apply", "--file", str(f), "--commit", "--expect-digest", dig])
+            self.assertEqual(c_rc, 0)
+            k_rc, k_out, _ = run_cli(["--root", str(troot), "--json", "check"])
+            self.assertEqual(k_rc, 0)
+            self.assertEqual(json.loads(k_out)["warning_count"], 0)
+
     def test_t7_2_examples_no_node_ids_in_human_quotes_and_real_data_allowed(self) -> None:
         id_pat = re.compile(r"(?<![A-Za-z0-9_])[GFCDQ]\d+(?![A-Za-z0-9_])")
         ex_dir = REPO_ROOT / "docs" / "examples"
@@ -301,10 +357,16 @@ class TestT7RulesAndTranscripts(unittest.TestCase):
             self.assertEqual(rc_all, 0, msg=out_all)
             self.assertEqual(json.loads(out_all)["warning_count"], 0)
 
-            # 4. Missing transcript file -> exit 2
+            # 4. Missing transcript file -> exit 2; invalid JSONL transcript -> exit 1
             rc_nf, out_nf, _ = run_cli(["--root", str(root), "--json", "check", "--transcript", str(root / "nope.jsonl")])
             self.assertEqual(rc_nf, 2)
             self.assertEqual(json.loads(out_nf)["code"], "FILE_NOT_FOUND")
+
+            bad_t = root / "bad.jsonl"
+            bad_t.write_text("{not valid json\n", encoding="utf-8", newline="\n")
+            rc_bad, out_bad, _ = run_cli(["--root", str(root), "--json", "check", "--transcript", str(bad_t)])
+            self.assertEqual(rc_bad, 1)
+            self.assertEqual(json.loads(out_bad)["code"], "INVALID_JSON")
 
             # 5. Survey docs exist & mention dogfood limitation
             en_tm = (REPO_ROOT / "docs" / "en" / "trust-model-transcripts.md").read_text(encoding="utf-8")

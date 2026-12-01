@@ -17,7 +17,7 @@ class TestP0RenameAndFixes(unittest.TestCase):
         import quine_belief
         from quine_belief.cli.main import entrypoint
 
-        self.assertEqual(quine_belief.__version__, "0.4.1")
+        self.assertEqual(quine_belief.__version__, "0.4.2")
         self.assertTrue(callable(entrypoint))
 
         # Check CLI via python -m quine_belief
