@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -375,3 +379,36 @@ class TestT7RulesAndTranscripts(unittest.TestCase):
             self.assertIn("Unverified", en_tm)
             self.assertIn("dogfood", zh_tm)
             self.assertIn("未验证", zh_tm)
+
+    def test_t7_5_docs_parity_utf8_stdio_under_cp1252(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            shutil.copy2(REPO_ROOT / "README.md", tmp_root / "README.md")
+            shutil.copy2(REPO_ROOT / "README.zh-CN.md", tmp_root / "README.zh-CN.md")
+            shutil.copytree(REPO_ROOT / "docs", tmp_root / "docs")
+            shutil.copytree(REPO_ROOT / "tools", tmp_root / "tools")
+
+            en_target = tmp_root / "docs" / "en" / "dialogue-protocol.md"
+            en_target.write_text(
+                en_target.read_text(encoding="utf-8") + "\n<!-- cp1252 drift -->\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+
+            env = os.environ.copy()
+            env["PYTHONUTF8"] = "0"
+            env["PYTHONIOENCODING"] = "cp1252"
+            proc = subprocess.run(
+                [sys.executable, "-X", "utf8=0", str(tmp_root / "tools" / "check_docs_parity.py")],
+                cwd=str(tmp_root),
+                env=env,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            combined = proc.stdout + proc.stderr
+            self.assertIn("译文过期", combined)
+            self.assertNotIn("UnicodeEncodeError", combined)
+            self.assertNotIn("UnicodeDecodeError", combined)

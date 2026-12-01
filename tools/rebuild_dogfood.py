@@ -18,10 +18,14 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def _run_quine(args: list[str]) -> tuple[int, str, str]:
+def _ensure_src_on_path() -> None:
     src_dir = str(REPO_ROOT / "src")
     if src_dir not in sys.path:
         sys.path.insert(0, src_dir)
+
+
+def _run_quine(args: list[str]) -> tuple[int, str, str]:
+    _ensure_src_on_path()
     from quine_belief.cli.main import main as quine_main
 
     out_buf = io.StringIO()
@@ -293,6 +297,10 @@ def rebuild_dogfood_store(
 
 
 def main(argv: list[str] | None = None) -> int:
+    _ensure_src_on_path()
+    from quine_belief.cli.output import configure_utf8_stdio
+
+    configure_utf8_stdio()
     parser = argparse.ArgumentParser(description="Rebuild dogfood store using seed base + dogfood/ops/*.json.")
     parser.add_argument(
         "--dogfood-root",

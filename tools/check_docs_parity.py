@@ -67,7 +67,19 @@ def check_parity(repo_root: Path) -> tuple[bool, list[str]]:
     return ok, messages
 
 
+def _configure_utf8_stdio() -> None:
+    """Force UTF-8 encoding on stdout and stderr regardless of Windows code page."""
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main() -> int:
+    _configure_utf8_stdio()
     root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent
     ok, messages = check_parity(root)
     for msg in messages:
