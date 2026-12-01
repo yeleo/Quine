@@ -80,3 +80,42 @@ class TestT7RulesAndTranscripts(unittest.TestCase):
             rc_chk, out_chk, _ = run_cli(["--root", str(root), "--json", "check"])
             self.assertEqual(rc_chk, 0)
             self.assertEqual(json.loads(out_chk)["warning_count"], 0)
+
+    def test_t7_3_rule24_agents_snippet_and_readme_update(self) -> None:
+        import subprocess
+        import sys
+
+        en_proto = (REPO_ROOT / "docs" / "en" / "dialogue-protocol.md").read_text(encoding="utf-8")
+        zh_proto = (REPO_ROOT / "docs" / "zh" / "dialogue-protocol.md").read_text(encoding="utf-8")
+        self.assertIn("24. **AI handles all hands-on execution:**", en_proto)
+        self.assertIn("never ask the human to share tokens or passwords", en_proto)
+        self.assertIn("24. **AI 承担全部动手工作**：", zh_proto)
+        self.assertIn("AI 严禁向人索取令牌或密码", zh_proto)
+
+        snippet = (REPO_ROOT / "adapters" / "src" / "agents_snippet.md").read_text(encoding="utf-8")
+        self.assertLessEqual(len(snippet.splitlines()), 12)
+        self.assertIn("AI 承担一切动手工作", snippet)
+        self.assertIn("tokens/passwords", snippet)
+        for required in ("先复述后确认", "不确定记猜想", "不知道记问题", "不得绕过人写", "human-gated", "改代码前先运行", "quine check"):
+            self.assertIn(required, snippet)
+
+        proc = subprocess.run(
+            [sys.executable, str(REPO_ROOT / "adapters" / "build.py"), "--check"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+
+        en_readme = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        zh_readme = (REPO_ROOT / "README.zh-CN.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "Facts, goals, hunches, decisions and open questions are kept apart — and linked.** What is true, what you want, what you only suspect, what you chose, and what you don't know yet.",
+            en_readme,
+        )
+        self.assertIn(
+            "事实、目标、猜想、决策和未决问题分开存放,并彼此关联。** 什么是真的、你想要什么、你只是怀疑什么、你选了什么、你还不知道什么。",
+            zh_readme,
+        )
