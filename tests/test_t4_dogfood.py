@@ -40,7 +40,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         # 2. Assert T4 + T5 + T7 nodes exist cleanly with required fields
         expected_ids = (
             "D20", "D21", "D22", "D23", "D24", "D25", "D26", "D27", "D28", "D29", "D30",
-            "G5", "G6", "C8", "F10", "F11", "Q1", "Q2",
+            "G5", "G6", "C8", "F10", "F11", "F12", "Q1", "Q2",
         )
         cards: dict[str, dict] = {}
         shows: dict[str, dict] = {}
@@ -99,6 +99,17 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertEqual(shows["F11"]["review_after"], "2026-12-05")
         self.assertEqual(cards["F11"]["confidence"], "supported")
         self.assertGreaterEqual(cards["F11"]["evidence_counts"]["supports"], 1)
+
+        # F12 post-push GitHub repo commits fact + experiment evidence (source.kind=evidence)
+        self.assertEqual(cards["F12"]["kind"], "fact")
+        self.assertIn("90370e25d4a9890be36bda14e014688637f273d5", cards["F12"]["statement"])
+        self.assertIn("2026-11-25T08:36:01Z", cards["F12"]["statement"])
+        self.assertEqual(cards["F12"]["confidence"], "supported")
+        f12_evs = shows["F12"]["evidence"]
+        self.assertEqual(len(f12_evs), 1)
+        self.assertEqual(f12_evs[0]["kind"], "experiment")
+        self.assertEqual(f12_evs[0]["result"], "supports")
+        self.assertTrue(f12_evs[0]["reproducible"])
 
         # Q1 restored T5 task book definition
         self.assertEqual(cards["Q1"]["kind"], "question")
@@ -191,6 +202,12 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             created_by_sub["F11"]["source"],
             {"kind": "conversation_summary", "ref": AUTHOR_CONFIRMED_CONVERSATION_NODES_REF},
         )
+        self.assertEqual(created_by_sub["F12"]["source"], {"kind": "evidence"})
+        f12_ev_events = [
+            ev for ev in events if ev["type"] == "evidence.added" and ev["subject"] == "F12"
+        ]
+        self.assertEqual(len(f12_ev_events), 1)
+        self.assertEqual(f12_ev_events[0]["source"], {"kind": "evidence"})
 
         # G6 & D29 provenance & confirmations
         g6_src = created_by_sub["G6"]["source"]

@@ -1,0 +1,31 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "fact",
+      "statement": "GitHub 仓库 https://github.com/yeleo/Quine 已完成推送并已有提交（截至 2026-12-01 共 30 个提交），首个提交哈希为 90370e25d4a9890be36bda14e014688637f273d5，提交时间为 2026-11-25T08:36:01Z。",
+      "scope": {
+        "repo": "https://github.com/yeleo/Quine",
+        "branch": "main"
+      },
+      "source": {
+        "kind": "evidence"
+      }
+    },
+    {
+      "op": "add_evidence",
+      "node": "F12",
+      "kind": "experiment",
+      "method": "HTTP GET https://api.github.com/repos/yeleo/Quine/commits?sha=main&per_page=50 and https://api.github.com/repos/yeleo/Quine/tags",
+      "result": "supports",
+      "uri": "https://api.github.com/repos/yeleo/Quine/commits",
+      "observed_at": "2026-12-01",
+      "reproducible": true,
+      "note": "2026-12-01 推送后通过 GitHub 公共 API 实测：/commits 返回 HTTP 200（main 分支 30 个提交），首个提交为 90370e25d4a9890be36bda14e014688637f273d5（2026-11-25T08:36:01Z），当前 HEAD fffd1385e7f54fe57796b4401c5c4e92b19119be；/tags 返回 v0.4.2 指向 f6534c1a27c11953fc8a38ac8a6f6f8134aa3838；GitHub Actions Run 46615052324 全部 8 个 job 结论均为 success。",
+      "source": {
+        "kind": "evidence"
+      }
+    }
+  ]
+}

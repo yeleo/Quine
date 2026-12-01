@@ -39,9 +39,9 @@ This document specifies the empirical evaluation principles, experimental design
 
 ## Dogfood Reproducibility & CI Consistency Policy
 
-For self-hosting integrity, `tools/rebuild_dogfood.py` rebuilds the repository's belief store deterministically from `seed/build_seed.py`, committed ops batches (`dogfood/ops/0001-t4-nodes.json`, `dogfood/ops/0002-t5-nodes.json`, `dogfood/ops/0003-t7-nodes.json`), and checked-in probe/legacy appends:
+For self-hosting integrity, `tools/rebuild_dogfood.py` rebuilds the repository's belief store deterministically from `seed/build_seed.py`, committed ops batches (`dogfood/ops/0001-t4-nodes.json`, `dogfood/ops/0002-t5-nodes.json`, `dogfood/ops/0003-t7-nodes.json`, `dogfood/ops/0004-post-push-fact.json`), and checked-in probe/legacy appends:
 
-- **Graph-state parity (mandatory in tests/CI):** Running `rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github` (offline-safe in CI) **must** match the committed `dogfood/` store identically across all offline/core nodes (`G1`–`G6`, `D1`–`D30`, `F1`–`F10`, `C1`–`C8`, `Q1`–`Q2`), all edge endpoints/types/states, `delegated`, `scope_universal`, `question_status`, `hearsay_only`, and `blocked_by_open_question`.
+- **Graph-state parity (mandatory in tests/CI):** Running `rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github` (offline-safe in CI) **must** match the committed `dogfood/` store identically across all offline/core nodes (`G1`–`G6`, `D1`–`D30`, `F1`–`F10`, `F12`, `C1`–`C8`, `Q1`–`Q2`), all edge endpoints/types/states, `delegated`, `scope_universal`, `question_status`, `hearsay_only`, and `blocked_by_open_question`.
 - **Allowed CI vs. committed differences:** Exact event JSONL **bytes** differ across runs because event timestamps (`ts`), random event ID suffixes, and optional live network probe evidence (`PyYAML` / `PyPI` / GitHub `yeleo/Quine` probe `F11` when `--no-pyyaml` / `--no-pypi` / `--no-github` flags or network isolation apply) depend on wall-clock time and live network availability. Offline core nodes must still agree 100% in structure and derived states.
 
 ## Telemetry & Data Inventory

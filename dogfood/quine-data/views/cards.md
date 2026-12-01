@@ -615,6 +615,21 @@
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
 - 状态摘要: `3f2801ca3983b3c42f7321f585bee693234bb0c9472d1e95ef4d42749d00c0e2`
 
+## F12
+
+- 类型: `fact`
+- Statement: GitHub 仓库 https://github.com/yeleo/Quine 已完成推送并已有提交（截至 2026-12-01 共 30 个提交），首个提交哈希为 90370e25d4a9890be36bda14e014688637f273d5，提交时间为 2026-11-25T08:36:01Z。
+- 置信度: `supported`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{"branch": "main", "repo": "https://github.com/yeleo/Quine"}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
+- 状态摘要: `bbc8178a7a6e9721d31b325caf8c04a1d66d88f1a8496b576f8586d8603859f3`
+
 ## F2
 
 - 类型: `fact`

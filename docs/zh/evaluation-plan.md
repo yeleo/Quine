@@ -1,4 +1,4 @@
-<!-- source-sha256: 8b20e22d6b2db10070becf2c408b9ee4fa5a0f50a6027db498fb8feb6cff3360 -->
+<!-- source-sha256: c78580b283489f0dfdd53709e5ccf385bf89e5c0d05c65ec121f2257b15a134a -->
 # Quine 实证评估方案
 
 本文档阐述评估 Quine（`quine-belief`）工程价值的实验原则、对照设计、指标体系、偏差控制与遥测数据清单。
@@ -40,9 +40,9 @@
 
 ## Dogfood 可复现性与 CI 一致性约定
 
-为保障自举数据可复现，`tools/rebuild_dogfood.py` 从 `seed/build_seed.py`、仓库内操作批次（`dogfood/ops/0001-t4-nodes.json`、`dogfood/ops/0002-t5-nodes.json`、`dogfood/ops/0003-t7-nodes.json`）以及遗留/探针记录确定性重建信念库：
+为保障自举数据可复现，`tools/rebuild_dogfood.py` 从 `seed/build_seed.py`、仓库内操作批次（`dogfood/ops/0001-t4-nodes.json`、`dogfood/ops/0002-t5-nodes.json`、`dogfood/ops/0003-t7-nodes.json`、`dogfood/ops/0004-post-push-fact.json`）以及遗留/探针记录确定性重建信念库：
 
-- **图状态一致（测试与 CI 强制要求）：** 在 CI 离线安全模式下运行 `rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github` 时，离线核心节点（`G1`–`G6`、`D1`–`D30`、`F1`–`F10`、`C1`–`C8`、`Q1`–`Q2`）、所有边端点/类型/状态、`delegated`、`scope_universal`、`question_status`、`hearsay_only` 与 `blocked_by_open_question` **必须**与库内提交版 `dogfood/` 完全一致。
+- **图状态一致（测试与 CI 强制要求）：** 在 CI 离线安全模式下运行 `rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github` 时，离线核心节点（`G1`–`G6`、`D1`–`D30`、`F1`–`F10`、`F12`、`C1`–`C8`、`Q1`–`Q2`）、所有边端点/类型/状态、`delegated`、`scope_universal`、`question_status`、`hearsay_only` 与 `blocked_by_open_question` **必须**与库内提交版 `dogfood/` 完全一致。
 - **允许的 CI 与提交版差异：** 事件 JSONL 原始**字节流**不要求完全相等，原因在于事件时间戳（`ts`）、随机事件 ID 后缀以及受网络状态和 `--no-pyyaml`/`--no-pypi`/`--no-github` 标志控制的外部实时探针证据（`PyYAML` / `PyPI` / GitHub `yeleo/Quine` 仓库探测 `F11`）随运行环境而变；离线核心节点的结构与派生状态仍须 100% 匹配。
 
 ## 采集数据清单
