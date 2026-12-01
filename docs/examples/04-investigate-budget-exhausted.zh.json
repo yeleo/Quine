@@ -12,7 +12,7 @@
         "quote": "查一下 Windows CI 跑符号链接测试是否需要特殊权限，最多搜 2 次就停。",
         "confirmation": {
           "readback": "待查猜想 C1：Windows 用户态创建符号链接需特殊权限或开发者模式（检索上限 2 次）。",
-          "quote": "明白，按“仍需调查”的猜想 C1 记下来。",
+          "quote": "明白，按“仍需调查”的猜想记下来。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

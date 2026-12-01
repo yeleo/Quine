@@ -52,10 +52,10 @@
       "note": "Human confirmed contradiction so both conflict and impact stay visible until resolved",
       "source": {
         "kind": "human_utterance",
-        "quote": "Record the contradiction between offline-only F1 and the telemetry heartbeat C1.",
+        "quote": "Record the contradiction between the strictly offline rule and the telemetry heartbeat.",
         "confirmation": {
           "readback": "Confirm contradicts edge C1 -[contradicts]-> F1 so quine check keeps surfacing the conflict until C1 is resolved or deprecated.",
-          "quote": "Yes, confirm that C1 contradicts F1.",
+          "quote": "Yes, confirm that the heartbeat item contradicts the offline rule.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

@@ -17,7 +17,7 @@
         "quote": "昨天运维负责人亲口告诉我的，预发布环境容器肯定跑的是 Python 3.12.7。",
         "confirmation": {
           "readback": "事实 F1（作用域 env=staging，出处 told_by 运维负责人 -> hearsay_only）：预发布运行 Python 3.12.7。由于“肯定”出现在转述句中，请确认您本人是否确定，再以 certainty='sure' 落盘。",
-          "quote": "是的，我确定他当时就是这么明确告诉我的——先按 hearsay_only 记下 F1。",
+          "quote": "是的，我确定他当时就是这么明确告诉我的——先按 hearsay_only 记下预发布 Python 版本这条。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -29,10 +29,10 @@
       "why_it_matters": "F1 目前仅靠口头转述支撑（hearsay_only），需要一手文档或实验证据才能达到 verified",
       "source": {
         "kind": "human_utterance",
-        "quote": "加上去拿预发布 Dockerfile 或实测 python --version 的提醒问题 Q1。",
+        "quote": "加上去拿预发布 Dockerfile 或实测 python --version 的提醒问题。",
         "confirmation": {
           "readback": "未决问题 Q1：收集预发布 Dockerfile 或实测 python --version，使 F1 脱离 hearsay_only 状态。",
-          "quote": "确认，加上索取预发布 Dockerfile 的问题 Q1。",
+          "quote": "确认，加上索取预发布 Dockerfile 的提醒问题。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

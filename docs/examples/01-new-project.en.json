@@ -27,7 +27,7 @@
         "quote": "How should we parse CLI arguments without third-party libraries?",
         "confirmation": {
           "readback": "Open decision D1 on CLI argument parsing (single selection, revisit if subcommands exceed 15 or require shell completion plugins).",
-          "quote": "Confirmed, log D1.",
+          "quote": "Confirmed, log the CLI argument parsing decision.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -87,10 +87,10 @@
       "note": "Human confirmed CLI parsing decision D1 supports root goal G1",
       "source": {
         "kind": "human_utterance",
-        "quote": "Yes, link decision D1 as supporting root goal G1.",
+        "quote": "Yes, link the CLI parsing decision as supporting the root goal.",
         "confirmation": {
           "readback": "Confirm edge D1 -[supports]-> G1: CLI parsing decision D1 (stdlib argparse) directly supports root goal G1.",
-          "quote": "Confirmed, D1 supports G1.",
+          "quote": "Confirmed, link the CLI parsing choice to the root goal.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

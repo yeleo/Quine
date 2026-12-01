@@ -27,7 +27,7 @@
         "quote": "不用第三方库的话，CLI 参数解析应该怎么做？",
         "confirmation": {
           "readback": "待定决策 D1：选定 CLI 参数解析策略（单选，若子命令超 15 个或需 shell 补全插件则重审）。",
-          "quote": "确认，记下决策 D1。",
+          "quote": "确认，记下这条 CLI 参数解析决策。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -87,10 +87,10 @@
       "note": "人已确认 CLI 解析决策 D1 直接支撑根目标 G1",
       "source": {
         "kind": "human_utterance",
-        "quote": "同时确认把决策 D1 链接为支撑根目标 G1。",
+        "quote": "同时确认把 CLI 解析决策关联为支撑这个根目标。",
         "confirmation": {
           "readback": "确认关联边 D1 -[supports]-> G1：CLI 参数解析决策 D1（标准库 argparse）直接支撑根目标 G1。",
-          "quote": "确认，D1 支撑 G1。",
+          "quote": "确认，CLI 解析决策直接支撑根目标。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

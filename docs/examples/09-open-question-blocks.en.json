@@ -10,7 +10,7 @@
         "quote": "I don't know whether our self-hosted Windows runners enable Developer Mode; we haven't tested it.",
         "confirmation": {
           "readback": "Open question Q1: whether self-hosted Windows CI runners enable Developer Mode for unprivileged symlinks (unknown/untested).",
-          "quote": "Yes, record Q1 as an open question.",
+          "quote": "Yes, record that Developer Mode gap as an open question.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -24,10 +24,10 @@
       "revisit_if": "Answered once CI image audit Q1 completes",
       "source": {
         "kind": "human_utterance",
-        "quote": "Create decision D1 for the Windows CI symlink test requirement.",
+        "quote": "Create a decision for the Windows CI symlink test requirement.",
         "confirmation": {
           "readback": "Decision D1: decide the Windows CI symlink permission test requirement (remains valid/in while awaiting runner audit).",
-          "quote": "Confirmed, record decision D1.",
+          "quote": "Confirmed, record the Windows CI symlink test decision.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -52,10 +52,10 @@
       "note": "D1 explicitly depends on open question Q1 without becoming validity=out",
       "source": {
         "kind": "human_utterance",
-        "quote": "Link our Windows CI symlink test decision D1 as blocked by Q1 until we test os.symlink on the runner.",
+        "quote": "Link our Windows CI symlink test decision as blocked by that Developer Mode question until we test os.symlink on the runner.",
         "confirmation": {
           "readback": "Confirm edge D1 -[depends]-> Q1: decision D1 stays valid/in while blocked by open question Q1 until os.symlink is tested on the Windows runner.",
-          "quote": "Confirmed, D1 depends on Q1 until we run os.symlink on the Windows runner.",
+          "quote": "Confirmed, the symlink test decision depends on that runner check until we run os.symlink on the Windows runner.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

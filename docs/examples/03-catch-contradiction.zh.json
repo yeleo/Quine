@@ -27,7 +27,7 @@
         "quote": "不过早期草稿里还提过每小时一次 HTTPS 心跳。",
         "confirmation": {
           "readback": "待核实猜想 C1：早期草稿曾提议每小时向遥测服务器发送一次 HTTPS 心跳。",
-          "quote": "好的，先把早期草稿的心跳项记作猜想 C1。",
+          "quote": "好的，先把早期草稿的心跳项记作待核实猜想。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -52,10 +52,10 @@
       "note": "人已确认存在冲突，保持矛盾与影响面可见直到妥善处置",
       "source": {
         "kind": "human_utterance",
-        "quote": "把完全离线约束 F1 与心跳猜想 C1 之间的矛盾记下来。",
+        "quote": "把完全离线约束与那个心跳猜想之间的矛盾记下来。",
         "confirmation": {
           "readback": "确认矛盾边 C1 -[contradicts]-> F1，使 quine check 持续暴露该冲突直到 C1 被废弃或改写。",
-          "quote": "确认，保留 C1 与 F1 的矛盾边以便持续追踪。",
+          "quote": "确认，保留这条心跳项与离线约束的冲突边以便持续追踪。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

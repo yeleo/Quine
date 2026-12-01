@@ -10,7 +10,7 @@
         "quote": "We want faster developer builds using a shared cache across Linux and Windows.",
         "confirmation": {
           "readback": "Goal G1: accelerate cross-platform developer builds via a shared cache.",
-          "quote": "Confirmed, record G1.",
+          "quote": "Confirmed, record the shared build cache goal.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -55,7 +55,7 @@
         "quote": "We haven't verified the per-repo storage quota yet.",
         "confirmation": {
           "readback": "Open question Q1: determine per-repository intranet cache quota before locking in eviction/backend options.",
-          "quote": "Yes, track Q1 explicitly before finalizing the decision.",
+          "quote": "Yes, track that per-repo quota question explicitly before finalizing options.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -72,7 +72,7 @@
         "quote": "Hold options until we list all prerequisites for the cache backend choice.",
         "confirmation": {
           "readback": "Decision D1 remains unchosen while we wire its three prerequisites: F1, C1, and Q1.",
-          "quote": "Confirmed, record decision D1 without picking an option yet.",
+          "quote": "Confirmed, record the cache backend decision without picking an option yet.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -97,10 +97,10 @@
       "note": "Prerequisite fact F1 confirmed as D1 dependency",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirm D1 depends on security fact F1.",
+        "quote": "Confirm the cache backend choice depends on the corporate-LAN security policy.",
         "confirmation": {
           "readback": "Confirm edge D1 -[depends]-> F1: intranet cache choice D1 must satisfy LAN-only security fact F1.",
-          "quote": "Confirmed, D1 depends on F1.",
+          "quote": "Confirmed, the cache backend choice depends on that security policy.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -125,10 +125,10 @@
       "note": "Unverified conjecture C1 explicitly surfaced as decision prerequisite",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirm D1 depends on throughput conjecture C1.",
+        "quote": "Confirm the cache backend choice depends on the 2 GB/s throughput conjecture.",
         "confirmation": {
           "readback": "Confirm edge D1 -[depends]-> C1: backend sizing in D1 depends on unverified 2 GB/s throughput conjecture C1.",
-          "quote": "Confirmed, D1 depends on C1.",
+          "quote": "Confirmed, the cache backend choice depends on the throughput conjecture.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -153,10 +153,10 @@
       "note": "Open question Q1 explicitly blocks finalizing D1 options",
       "source": {
         "kind": "human_utterance",
-        "quote": "Confirm D1 depends on open quota question Q1.",
+        "quote": "Confirm the cache backend choice depends on that open quota question.",
         "confirmation": {
           "readback": "Confirm edge D1 -[depends]-> Q1: finalizing D1 options is blocked by open per-repo quota question Q1.",
-          "quote": "Confirmed, D1 depends on Q1.",
+          "quote": "Confirmed, the cache backend choice depends on the open quota question.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

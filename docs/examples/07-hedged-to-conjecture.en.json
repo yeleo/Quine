@@ -12,7 +12,7 @@
         "quote": "I think the API gateway timeout should be 30 seconds, from what I remember.",
         "confirmation": {
           "readback": "Because you said 'I think ... should be ... remember', I recorded this as unverified conjecture C1 (falsifier: gateway config/probe != 30s).",
-          "quote": "Good catch, record the 30s timeout claim as conjecture C1.",
+          "quote": "Good catch, record the 30s timeout claim as a conjecture.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -24,10 +24,10 @@
       "why_it_matters": "Needed to verify conjecture C1 before client retry budgets are derived from it",
       "source": {
         "kind": "human_utterance",
-        "quote": "Open question Q1 to check the exact request_timeout in gateway.yaml.",
+        "quote": "Also log an open question to check the exact request_timeout in gateway.yaml.",
         "confirmation": {
           "readback": "Open question Q1: inspect production gateway.yaml to find the exact request_timeout setting.",
-          "quote": "Confirmed, log Q1 to check gateway.yaml.",
+          "quote": "Confirmed, log that question to check gateway.yaml.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -52,10 +52,10 @@
       "note": "Link conjecture C1 to actionable verification question Q1",
       "source": {
         "kind": "human_utterance",
-        "quote": "Link conjecture C1 as depending on Q1 until we inspect gateway.yaml.",
+        "quote": "Link the timeout conjecture as depending on that config check until we inspect gateway.yaml.",
         "confirmation": {
           "readback": "Confirm edge C1 -[depends]-> Q1: conjecture C1 relies on resolving gateway.yaml timeout question Q1.",
-          "quote": "Confirmed, C1 depends on Q1.",
+          "quote": "Confirmed, the timeout conjecture depends on checking gateway.yaml.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

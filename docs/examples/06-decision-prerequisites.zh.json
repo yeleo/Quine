@@ -10,7 +10,7 @@
         "quote": "我们想通过共享缓存加快 Linux 和 Windows 开发构建。",
         "confirmation": {
           "readback": "根目标 G1：通过跨平台共享缓存加速开发构建。",
-          "quote": "确认，记下目标 G1。",
+          "quote": "确认，记下这个共享缓存加速目标。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -55,7 +55,7 @@
         "quote": "每仓库存储配额还没测准。",
         "confirmation": {
           "readback": "未决问题 Q1：在敲定缓存淘汰与后端选型前，需查明内网集群单仓库配额。",
-          "quote": "对，先单独记成待查问题 Q1。",
+          "quote": "对，先把那个配额问题单独记成待查问题。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -72,7 +72,7 @@
         "quote": "选存储方案前，先把这几项前置条件挂到决策上，暂不敲定选项。",
         "confirmation": {
           "readback": "创建决策 D1（暂不选定选项），接下来为其逐条挂接前置条件 F1、C1 与 Q1。",
-          "quote": "确认，先记下未敲定选项的决策 D1。",
+          "quote": "确认，先记下暂不敲定选项的缓存后端决策。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -97,10 +97,10 @@
       "note": "已确认安全事实 F1 为 D1 的前置依赖",
       "source": {
         "kind": "human_utterance",
-        "quote": "把安全策略事实 F1 确认为 D1 的前置依赖。",
+        "quote": "把安全策略那条确认为缓存后端选型的前置依赖。",
         "confirmation": {
           "readback": "确认依赖边 D1 -[depends]-> F1：内网缓存选型 D1 必须遵守仅限企业内网的安全事实 F1。",
-          "quote": "确认，D1 依赖 F1。",
+          "quote": "确认，缓存选型依赖那条安全策略。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -125,10 +125,10 @@
       "note": "已将未验证猜想 C1 显式列为决策前置依赖",
       "source": {
         "kind": "human_utterance",
-        "quote": "把吞吐量猜想 C1 确认为 D1 的前置依赖。",
+        "quote": "把吞吐量那条猜想确认为缓存后端选型的前置依赖。",
         "confirmation": {
           "readback": "确认依赖边 D1 -[depends]-> C1：后端选型 D1 依赖尚未压测验证的 2 GB/s 吞吐猜想 C1。",
-          "quote": "确认，D1 依赖 C1。",
+          "quote": "确认，缓存选型依赖那条吞吐量猜想。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -153,10 +153,10 @@
       "note": "未决问题 Q1 显式阻塞 D1 最终选型",
       "source": {
         "kind": "human_utterance",
-        "quote": "把未决配额问题 Q1 确认为 D1 的阻塞依赖。",
+        "quote": "把那个配额问题确认为缓存后端选型的阻塞依赖。",
         "confirmation": {
           "readback": "确认依赖边 D1 -[depends]-> Q1：在查明单仓库配额问题 Q1 前，D1 暂不敲定最终选项。",
-          "quote": "确认，D1 依赖 Q1。",
+          "quote": "确认，缓存选型依赖那个配额问题。",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }

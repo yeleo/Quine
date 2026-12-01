@@ -17,7 +17,7 @@
         "quote": "Our ops lead told me yesterday that staging containers definitely run Python 3.12.7.",
         "confirmation": {
           "readback": "Fact F1 (scope env=staging, basis=told_by ops lead -> hearsay_only): staging runs Python 3.12.7. Since 'definitely' was reported from the ops lead, please confirm whether you yourself are sure before we record certainty='sure'.",
-          "quote": "Yes, I'm sure he confirmed 3.12.7 directly — record F1 as hearsay_only.",
+          "quote": "Yes, I'm sure he confirmed 3.12.7 directly — record this staging Python version claim as hearsay_only.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
@@ -32,7 +32,7 @@
         "quote": "Also add a follow-up question to fetch the staging Dockerfile or run python --version.",
         "confirmation": {
           "readback": "Open question Q1: obtain the staging Dockerfile or run python --version in staging to upgrade F1 beyond hearsay_only.",
-          "quote": "Confirmed, add Q1 for the staging Dockerfile check.",
+          "quote": "Confirmed, add that follow-up question for the staging Dockerfile check.",
           "first_reaction": "accepted_as_is",
           "rounds": 1
         }
