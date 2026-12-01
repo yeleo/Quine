@@ -18,60 +18,73 @@
     {
       "op": "add_node",
       "kind": "decision",
-      "statement": "所有从 T5 起经 AI human_utterance 写入的事件必须提供 source.confirmation，事实性证言必须带框架字段（basis/certainty，涉及范围带 scope 或明确 scope_universal=true）。",
+      "statement": "事实落地中，人对复述的确认回答单独记为一条原话（source.confirmation），与最初原话一起保存。",
       "selection": "single",
       "source": {
-        "kind": "conversation_summary",
-        "ref": "T5 task book approved by author (2026-11-28)"
+        "kind": "human_utterance",
+        "quote": "三个问题都选 A 按照你的推荐方案走",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "①复述之后,人的确认回答单独记成一条原话,与最初原话一起保存;②带不确定语气的话默认记为猜想,人明确说确定或亲眼见过才记为事实;③'不知道'记为未决问题,依赖它的决策被标记。"
+        }
       }
     },
     {
       "op": "add_node",
       "kind": "decision",
-      "statement": "不确定语气的陈述禁止直接记为 fact，必须落为 conjecture 并发起核实；不知道的问题记录为 question 节点并用 confirmed depends 链接受阻塞决策（不导致决策变为 out）。",
+      "statement": "带不确定语气的话默认记为猜想；人明确说确定或亲眼所见才记为事实。",
       "selection": "single",
       "source": {
-        "kind": "conversation_summary",
-        "ref": "T5 task book approved by author (2026-11-28)"
+        "kind": "human_utterance",
+        "quote": "三个问题都选 A 按照你的推荐方案走",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "①复述之后,人的确认回答单独记成一条原话,与最初原话一起保存;②带不确定语气的话默认记为猜想,人明确说确定或亲眼见过才记为事实;③'不知道'记为未决问题,依赖它的决策被标记。"
+        }
       }
     },
     {
       "op": "add_node",
       "kind": "decision",
-      "statement": "通过只记录操作类型、错误码与 first_reaction 的本地 telemetry/apply.jsonl 与 quine stats 收集复述误解率等统计指标，作为 C1 与 C8 的代理度量（不落盘原话/明文）。",
+      "statement": "新增“未决问题”节点类型（question），依赖它的决策被标记。",
       "selection": "single",
       "source": {
-        "kind": "conversation_summary",
-        "ref": "T5 task book approved by author (2026-11-28)"
+        "kind": "human_utterance",
+        "quote": "三个问题都选 A 按照你的推荐方案走",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "①复述之后,人的确认回答单独记成一条原话,与最初原话一起保存;②带不确定语气的话默认记为猜想,人明确说确定或亲眼见过才记为事实;③'不知道'记为未决问题,依赖它的决策被标记。"
+        }
       }
     },
     {
       "op": "add_node",
       "kind": "decision",
-      "statement": "所有提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，并将仓库主分支配置关联至 GitHub yeleo/Quine。",
+      "statement": "事实框架槽位（basis、certainty、scope、told_by）与 hearsay_only 标记。",
       "selection": "single",
       "source": {
-        "kind": "conversation_summary",
-        "ref": "T5 task book approved by author (2026-11-28)"
+        "kind": "derivation",
+        "ref": "T5 task book relayed by author (2026-11-28)"
       }
     },
     {
       "op": "add_node",
       "kind": "fact",
-      "statement": "GitHub 仓库 yeleo/Quine 存在但当前仍为空仓库（default_branch=main，commits 接口返回 409 Git Repository is empty）。",
-      "scope_universal": true,
+      "statement": "项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。",
+      "note": "awaiting read-back confirmation; reviewer's 2026-11-25 read-back date was wrong, corrected to 2026-11-28",
+      "review_after": "2026-12-05",
       "source": {
         "kind": "conversation_summary",
-        "ref": "T5 task book approved by author (2026-11-28)"
+        "ref": "quine-bootstrap-2026-11-28"
       }
     },
     {
       "op": "add_question",
-      "statement": "首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?",
-      "why_it_matters": "仓库尚未公开推送前仍可通过最后检查与清理历史备份规避永久泄露；一旦推送至 GitHub，残留路径或旧邮箱将难以彻底撤回。",
+      "statement": "评估实验的第三方盲评者与被试来源尚未确定。",
+      "why_it_matters": "决定 C8 能否被检验",
       "source": {
-        "kind": "conversation_summary",
-        "ref": "T5 task book approved by author (2026-11-28)"
+        "kind": "derivation",
+        "ref": "T5 task book relayed by author (2026-11-28)"
       }
     },
     {
@@ -79,10 +92,10 @@
       "src": "D25",
       "dst": "G1",
       "type": "depends",
-      "rationale": "事实落地门禁 D25 直接落实核心人机协同目标 G1（proposed，待人确认）",
+      "rationale": "复述确认原话记录决策 D25 直接落实核心人机协同目标 G1（proposed，待人确认）",
       "source": {
         "kind": "derivation",
-        "ref": "T5 task book approved by author (2026-11-28)"
+        "ref": "T5 task book relayed by author (2026-11-28)"
       }
     },
     {
@@ -90,10 +103,10 @@
       "src": "D26",
       "dst": "G1",
       "type": "depends",
-      "rationale": "不确定降猜想与未决问题节点设计 D26 支撑目标 G1（proposed，待人确认）",
+      "rationale": "不确定语气默认记为猜想决策 D26 支撑目标 G1（proposed，待人确认）",
       "source": {
         "kind": "derivation",
-        "ref": "T5 task book approved by author (2026-11-28)"
+        "ref": "T5 task book relayed by author (2026-11-28)"
       }
     },
     {
@@ -101,21 +114,10 @@
       "src": "D27",
       "dst": "G1",
       "type": "depends",
-      "rationale": "隐私安全遥测与 C1/C8 评估口径 D27 支撑目标 G1（proposed，待人确认）",
+      "rationale": "未决问题节点类型与依赖标记决策 D27 支撑目标 G1（proposed，待人确认）",
       "source": {
         "kind": "derivation",
-        "ref": "T5 task book approved by author (2026-11-28)"
-      }
-    },
-    {
-      "op": "link",
-      "src": "D28",
-      "dst": "Q1",
-      "type": "depends",
-      "rationale": "推送仓库关联与隐私核查 Q1 相关联（proposed，待人确认）",
-      "source": {
-        "kind": "derivation",
-        "ref": "T5 task book approved by author (2026-11-28)"
+        "ref": "T5 task book relayed by author (2026-11-28)"
       }
     }
   ]

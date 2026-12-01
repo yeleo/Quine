@@ -1,4 +1,4 @@
-<!-- source-sha256: a8b65deff15fdf5bc4dabc4a99c77a451948273134001ca68b7dc17a672bc191 -->
+<!-- source-sha256: e78a61a9584d6ffcea3e15cdaa6c0a871441d592a8139a409af238ce21f86ec4 -->
 # Quine 数据模型与派生规则
 
 ## 工具仓库与数据目录分离
@@ -21,7 +21,7 @@
 - `subject`：节点 ID 或规范化边键（`"{src}->{type}->{dst}"`）。
 - `payload`：事件载荷对象，按事件类型白名单严格校验。
 - `source`：`{kind: "human_utterance"|"conversation_summary"|"evidence"|"derivation"|"delegated", quote?: str, ref?: str, rationale?: str, redaction_override?: str, confirmation?: {quote?, readback?, same_as_quote?, first_reaction?, rounds?}}`。
-  - **`source.confirmation` 规则：** 当 `actor.type == "ai"` 且 `source.kind == "human_utterance"` 时，`quine apply` 与 `quine append` 均强制要求提供 `source.confirmation`：`quote`（非空，且通过模糊回复检测）与 `readback`（展示给人看的复述原文），以及可选字段 `same_as_quote`（`bool`，默认 `false`）、`first_reaction`（`accepted_as_is | edited`）与 `rounds`（`int >= 1`）。当 `same_as_quote=true` 时可省略 `readback` 与 `confirmation.quote`（仅用于 `source.quote` 本身即人对 AI 所列选项的直接回复，如 `"A"`，不得用于无关操作跳过复述，也不得用于替 `basis="told_by"` 提供说话人本人确定度）。不适用于 `actor.type="human"`、`source.kind="delegated"` 或 `source.kind="conversation_summary"`。
+  - **`source.confirmation` 规则：** 当 `actor.type == "ai"` 且 `source.kind == "human_utterance"` 时，`quine apply` 与 `quine append` 均强制要求提供 `source.confirmation`：`quote`（非空，且通过模糊回复检测）与 `readback`（展示给人看的复述原文），以及可选字段 `same_as_quote`（`bool`，默认 `false`）、`first_reaction`（`accepted_as_is | edited`）与 `rounds`（`int >= 1`）。当 `same_as_quote=true` 时可省略 `readback` 与 `confirmation.quote`（仅用于 `source.quote` 本身即人对 AI 所列选项的直接回复，如 `"A"`，不得用于无关操作跳过复述，也不得用于替 `basis="told_by"` 提供说话人本人确定度）。一次回复确认多项时，`readback` 必须逐条列出每项内容。不适用于 `actor.type="human"`、`source.kind="delegated"` 或 `source.kind="conversation_summary"`。
 - `causes`：前置事件 ID 数组（可为空 `[]`），引用的事件必须存在。
 - `schema_v`：整数 `2`。在 `0.4.0` 中 `schema_v` 仍为 `2`，因为新增的事件类型、节点类型与可选字段属于向后兼容的加法扩展；T1–T4 历史事件日志可无碍重放。**向前兼容说明：** `0.2.0`/`0.3.0` 旧版引擎无法解析 `0.4.0` 新增的 `kind=question` 节点类型或 `question.answered`/`question.dropped` 事件。
 

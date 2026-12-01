@@ -118,7 +118,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `53ed0733060db9368c3d4d7d2710db1a6368a89f25eb05fb4471eea2c44d6b0c`
+- 状态摘要: `b80f3d454afc5b28aa87a7cf09f126716157b4881a4fa990330dce6682b11c27`
 
 ## D1
 
@@ -313,7 +313,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `86c795515934733aa52358ac9de5d332feb7eae0f706d18f796f0a0a20f9d5a3`
+- 状态摘要: `bf226347c8435108f5b829121610dac1878555fb7bf9d51ee80d8fbf244f0fb6`
 
 ## D21
 
@@ -328,7 +328,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `e082ab3b951b85c2603c025a56acdcacb42030b03e5a1402240057bb4a338dc3`
+- 状态摘要: `a9bfba390c4e6da2e860a5b7b0c5499c2f3e19c8fe2a7863038d6e00a1b27ad9`
 
 ## D22
 
@@ -343,7 +343,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `684cba208ff4e886576226e9649234cba34624af0e3ef4f622a9cedf473e50e6`
+- 状态摘要: `21b2aa679ec24adb162ccecc40d075898b476564e81bb8f8ff6e115ab93198a0`
 
 ## D23
 
@@ -358,7 +358,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `ec4b2988cd0dc3d15e05f780ce73c9200a506418c03d271acca66fc7503158f8`
+- 状态摘要: `5b157aa2dc2e7a98cc6bd0f6c4de4c8e9fd73a1246466644bf98a6f7e4b23b7e`
 
 ## D24
 
@@ -373,12 +373,12 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `e712a60ca31063fd99c9d43c882ebe4dda411b8934895c30a8fc52e4305bbf96`
+- 状态摘要: `025b8a91ee9d1c1d6661e5a9c87e487b3a7160e5a1dc4fa0cb035714e10a97b1`
 
 ## D25
 
 - 类型: `decision`
-- Statement: 所有从 T5 起经 AI human_utterance 写入的事件必须提供 source.confirmation，事实性证言必须带框架字段（basis/certainty，涉及范围带 scope 或明确 scope_universal=true）。
+- Statement: 事实落地中，人对复述的确认回答单独记为一条原话（source.confirmation），与最初原话一起保存。
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
@@ -388,12 +388,12 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `e4756e38e09cc0e9bdcbb10b395b02e8d0190ea1e23bafeb3bd6174012bc8e33`
+- 状态摘要: `d6ee92fbeeead09627752a10bbe07229fe689001f2be84c7057ee4bdd7d3557e`
 
 ## D26
 
 - 类型: `decision`
-- Statement: 不确定语气的陈述禁止直接记为 fact，必须落为 conjecture 并发起核实；不知道的问题记录为 question 节点并用 confirmed depends 链接受阻塞决策（不导致决策变为 out）。
+- Statement: 带不确定语气的话默认记为猜想；人明确说确定或亲眼所见才记为事实。
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
@@ -403,12 +403,12 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `c5ebfd2687de69218d1a4e8ba64273812aabbd5f504fe9cc5fea0f9a2578686f`
+- 状态摘要: `7a704e65824a70883cb61a3400e8235f1bdf551a6d6c6eec72de7e6a0ad2e2b6`
 
 ## D27
 
 - 类型: `decision`
-- Statement: 通过只记录操作类型、错误码与 first_reaction 的本地 telemetry/apply.jsonl 与 quine stats 收集复述误解率等统计指标，作为 C1 与 C8 的代理度量（不落盘原话/明文）。
+- Statement: 新增“未决问题”节点类型（question），依赖它的决策被标记。
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
@@ -418,12 +418,12 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `66854c66f4396c3d5433229dcca0a4d311a39d57f151948e3e031ff9925b00a2`
+- 状态摘要: `63646ee81fbf0de689e7e58bc58861030ba7e0f86d34fe5291c18b5e210aba63`
 
 ## D28
 
 - 类型: `decision`
-- Statement: 所有提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，并将仓库主分支配置关联至 GitHub yeleo/Quine。
+- Statement: 事实框架槽位（basis、certainty、scope、told_by）与 hearsay_only 标记。
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
@@ -433,7 +433,22 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `d27e54052ed54621893b5a146043d4358cc14b9657586fda73ed2fd808a3ade9`
+- 状态摘要: `b157bedfda031771329e60dd1aaa5fe23a81bab0d7658d011aa2de68d2bb9c2d`
+
+## D29
+
+- 类型: `decision`
+- Statement: AI 不要求人类运行命令、编辑文件或点击设置;确实只有人才能做的事(登录、双因素、凭据,以及批准不可逆动作),AI 必须说明原因并给出最小操作。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `3f98bbba7b5c50bc6ba6008d7635d28db2682e1f5c01203e19370ca420ee400d`
 
 ## D3
 
@@ -449,6 +464,21 @@
 - 依赖项: D9(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
 - 状态摘要: `473d469bc6ab3c260a2fb9402c47a18cfa2e2a54326258bcc1a98a2b8c344586`
+
+## D30
+
+- 类型: `decision`
+- Statement: T5.0 中已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱（后续主分支关联与推送至 yeleo/Quine 须待作者另行确认；本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `f15f739df72349e3ff29103a37affad6dffeb08ff8eeb2dabef2ca774da86c8f`
 
 ## D4
 
@@ -568,12 +598,12 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 2, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 2}`
-- 状态摘要: `58039587cb862d0b74753e862808ef5cee397d87102bb8bc041df21476023245`
+- 状态摘要: `434fd32c102a9ec82204911afc28042b91c8164fc38915084ba632ff5de9e3da`
 
 ## F11
 
 - 类型: `fact`
-- Statement: GitHub 仓库 yeleo/Quine 存在但当前仍为空仓库（default_branch=main，commits 接口返回 409 Git Repository is empty）。
+- Statement: 项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
@@ -583,7 +613,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `9a56831234cc8872baa89152a3faf5fe17deb9e169da19f4215f93cc39e56612`
+- 状态摘要: `3f2801ca3983b3c42f7321f585bee693234bb0c9472d1e95ef4d42749d00c0e2`
 
 ## F2
 
@@ -778,12 +808,27 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `5635f9d3b32d3b2960699bd79a1538ff2d6ea5458cf1fe4bda9a87987dee8879`
+- 状态摘要: `18bbcb588cdcc672082fdea32f6befc0f8de0a187bc3277fbd901c26373db473`
+
+## G6
+
+- 类型: `goal`
+- Statement: 人类只负责提供最基础的事实、决策、目标等信息;所有需要动手的工作,包括执行命令、改文件、配置、发布,都交给 AI 模型完成。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `80562b231b34eaf96dd5b82d32eba4e746f9d7680eef5a9dd1e48b2218aff140`
 
 ## Q1
 
 - 类型: `question`
-- Statement: 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?
+- Statement: 评估实验的第三方盲评者与被试来源尚未确定。
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
@@ -794,4 +839,20 @@
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
 - Question status: `open`
-- 状态摘要: `6336fa96d8fe46268882d39e4e0314a21b7eec4103e18a2d602aed6ae7749986`
+- 状态摘要: `c3c655f48b555ce367bca898185e2d4ce0ccc878be2ca1e8da09532c2d58bab9`
+
+## Q2
+
+- 类型: `question`
+- Statement: 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- Question status: `open`
+- 状态摘要: `36807e2cfe3ef470c7e7df9fab889a43f31767a14eeba06696ecb32bfeb0e353`

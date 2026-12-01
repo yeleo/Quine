@@ -294,7 +294,7 @@ def run_check(project_root: Path, *, now_iso: str | None = None) -> dict[str, An
     # WARN: QUOTE_NOT_FOUND when source.ref is a repo-relative file path
     for ev_id, subj, skind, quote, conf_quote, ref_path in state.quote_source_events:
         if is_repo_relative_ref(project_root, ref_path):
-            if not (skind == "conversation_summary" and quote is None):
+            if not (skind in ("conversation_summary", "derivation", "evidence") and quote is None):
                 ok_quote, matches = check_quote_in_repo_file(project_root, ref_path, quote)
                 if not ok_quote:
                     issues.append(

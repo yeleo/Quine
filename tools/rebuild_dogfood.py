@@ -55,8 +55,10 @@ def _append_f10_legacy_testimony(target_root: Path) -> None:
             "kind": "human_utterance",
             "quote": "DeepSeek 公司开发的Agent 桌面程序",
             "confirmation": {
-                "same_as_quote": True,
-                "readback": "T4 对话经作者确认后的补录：保留 F10 原口头证言证据（按作者原话记录，未代填 basis/certainty）。",
+                "quote": "上面你提出的对我的话的复述都没有问题 确认通过",
+                "readback": "dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。适用范围不限;来源是作者给出官网链接。",
+                "first_reaction": "accepted_as_is",
+                "rounds": 1,
             },
         },
         "causes": [created_ev_id],
@@ -212,7 +214,12 @@ def rebuild_dogfood_store(
             tmp_jsonl.unlink()
 
     for op_file in sorted(ops_dir.glob("*.json")):
-        actor_id = "quine-t4-bootstrap" if op_file.name.startswith("0001-") else "quine-t5-bootstrap"
+        if op_file.name.startswith("0001-"):
+            actor_id = "quine-t4-bootstrap"
+        elif op_file.name.startswith("0002-"):
+            actor_id = "quine-t5-bootstrap"
+        else:
+            actor_id = "quine-t7-bootstrap"
         rc_p, out_p, err_p = _run_quine(
             [
                 "--root",

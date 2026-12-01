@@ -2,10 +2,10 @@
 
 ## 概览统计
 
-- 节点数: 53
-- 边数: 24
+- 节点数: 57
+- 边数: 25
 - 活跃冲突: 0
-- 待定/调查中边: 16
+- 待定/调查中边: 17
 
 ## 节点列表（按类型）
 
@@ -16,6 +16,7 @@
 - **G3** (`in`, conf=`null`): 完全开源,方法论优先。
 - **G4** (`in`, conf=`null`): 中文将逐步成为核心沟通语言,与英文同等重要。
 - **G5** (`in`, conf=`null`): 在同等的人力、时间与 token 配额下，通过对比使用与不使用 Quine 的效果，证明 Quine 的价值；远期目标是形成论文。
+- **G6** (`in`, conf=`null`): 人类只负责提供最基础的事实、决策、目标等信息;所有需要动手的工作,包括执行命令、改文件、配置、发布,都交给 AI 模型完成。
 
 ### decision
 
@@ -36,11 +37,13 @@
 - **D22** (`in`, conf=`null`): 写入前的敏感信息检查默认开启，可配置为 on|warn|off。
 - **D23** (`in`, conf=`null`): 路线：先完成自举，再为 Antigravity、Claude Code、dsh、Codex 等平台做适配，最后在实际项目中结合不同 AI 模型与 IDE 环境测试。
 - **D24** (`in`, conf=`null`): T4 中先实现高层命令，再做适配器。
-- **D25** (`in`, conf=`null`): 所有从 T5 起经 AI human_utterance 写入的事件必须提供 source.confirmation，事实性证言必须带框架字段（basis/certainty，涉及范围带 scope 或明确 scope_universal=true）。
-- **D26** (`in`, conf=`null`): 不确定语气的陈述禁止直接记为 fact，必须落为 conjecture 并发起核实；不知道的问题记录为 question 节点并用 confirmed depends 链接受阻塞决策（不导致决策变为 out）。
-- **D27** (`in`, conf=`null`): 通过只记录操作类型、错误码与 first_reaction 的本地 telemetry/apply.jsonl 与 quine stats 收集复述误解率等统计指标，作为 C1 与 C8 的代理度量（不落盘原话/明文）。
-- **D28** (`in`, conf=`null`): 所有提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，并将仓库主分支配置关联至 GitHub yeleo/Quine。
+- **D25** (`in`, conf=`null`): 事实落地中，人对复述的确认回答单独记为一条原话（source.confirmation），与最初原话一起保存。
+- **D26** (`in`, conf=`null`): 带不确定语气的话默认记为猜想；人明确说确定或亲眼所见才记为事实。
+- **D27** (`in`, conf=`null`): 新增“未决问题”节点类型（question），依赖它的决策被标记。
+- **D28** (`in`, conf=`null`): 事实框架槽位（basis、certainty、scope、told_by）与 hearsay_only 标记。
+- **D29** (`in`, conf=`null`): AI 不要求人类运行命令、编辑文件或点击设置;确实只有人才能做的事(登录、双因素、凭据,以及批准不可逆动作),AI 必须说明原因并给出最小操作。
 - **D3** (`in`, conf=`null`): 核心仅用 Python 标准库,可选扩展隔离。
+- **D30** (`in`, conf=`null`): T5.0 中已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱（后续主分支关联与推送至 yeleo/Quine 须待作者另行确认；本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）。
 - **D4** (`in`, conf=`null`): 许可证 Apache-2.0,贡献流程用 DCO。
 - **D5** (`in`, conf=`null`): 最低 Python 版本为 3.12。
 - **D6** (`in`, conf=`null`): 四类节点(猜想、事实、目标、决策);置信度为有序等级且由证据派生;AI 提议统一采用三态(确认、否决、需要调查);采用结论卡。
@@ -50,7 +53,8 @@
 
 ### question
 
-- **Q1** (`in`, conf=`null`) [status=open]: 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?
+- **Q1** (`in`, conf=`null`) [status=open]: 评估实验的第三方盲评者与被试来源尚未确定。
+- **Q2** (`in`, conf=`null`) [status=open]: 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）
 
 ### conjecture
 
@@ -67,7 +71,7 @@
 
 - **F1** (`in`, conf=`supported`): AI 的算力和耐心近似不受限,但单次推理上下文有限,需要索引分片保证全量检查不遗漏。
 - **F10** (`in`, conf=`supported`): dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。
-- **F11** (`in`, conf=`supported`): GitHub 仓库 yeleo/Quine 存在但当前仍为空仓库（default_branch=main，commits 接口返回 409 Git Repository is empty）。
+- **F11** (`in`, conf=`supported`): 项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。
 - **F2** (`in`, conf=`supported`): 某台目标环境的 Python 版本输出为 3.10.22
 - **F3** (`in`, conf=`supported`): PyYAML(YAML 1.1)会把未加引号的 yes/no 解析为布尔值。
 - **F4** (`in`, conf=`supported`): Windows 下 python3 可能解析到 .bat 垫片。
@@ -108,8 +112,9 @@
 - `D25` -[depends, `proposed`]-> `G1`
 - `D26` -[depends, `proposed`]-> `G1`
 - `D27` -[depends, `proposed`]-> `G1`
-- `D28` -[depends, `proposed`]-> `Q1`
+- `D29` -[depends, `proposed`]-> `G6`
 - `D3` -[depends, `confirmed`]-> `D9`
+- `D30` -[depends, `proposed`]-> `Q2`
 - `D5` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `F5`
 - `D8` -[depends, `confirmed`]-> `G1`

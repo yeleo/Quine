@@ -1,4 +1,4 @@
-"""T4.6 & T5.5 tests: dogfood rebuild via tools/rebuild_dogfood.py, T5 node/question checks, and CI parity."""
+"""T4.6, T5.5 & T7.1 tests: dogfood rebuild via tools/rebuild_dogfood.py, provenance fixes, and CI parity."""
 
 from __future__ import annotations
 
@@ -12,35 +12,63 @@ from pathlib import Path
 from quine_belief.core.store import get_data_dir
 from tests.helpers import REPO_ROOT, run_cli
 
+AUTHOR_CONFIRMED_CONVERSATION_NODES_REF = "quine-bootstrap-2026-11-28"
+AUTHOR_CONFIRMATION_A = "上面你提出的对我的话的复述都没有问题 确认通过"
+T5_THREE_Q_QUOTE = "三个问题都选 A 按照你的推荐方案走"
+T5_THREE_Q_READBACK = (
+    "①复述之后,人的确认回答单独记成一条原话,与最初原话一起保存;"
+    "②带不确定语气的话默认记为猜想,人明确说确定或亲眼见过才记为事实;"
+    "③'不知道'记为未决问题,依赖它的决策被标记。"
+)
+T5_RELAYED_REF = "T5 task book relayed by author (2026-11-28)"
+T55_AUTHORED_REF = "authored by Hydrogen in T5.5; not reviewed by author"
+
 
 class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
     def test_dogfood_rebuild_via_apply_and_t5_node_assertions(self) -> None:
         dogfood_root = REPO_ROOT / "dogfood"
 
-        # 1. Committed dogfood store must check with exit 0
+        # 1. Committed dogfood store must check with exit 0 and zero QUOTE_NOT_FOUND / NO_CONFIRMATION
         c_chk, out_chk, err_chk = run_cli(["--root", str(dogfood_root), "--json", "check"])
         self.assertEqual(c_chk, 0, msg=f"{out_chk} {err_chk}")
         chk = json.loads(out_chk)
         self.assertTrue(chk["ok"])
         self.assertEqual(chk["error_count"], 0)
         self.assertEqual(chk["counts"]["warnings"].get("NO_CONFIRMATION", 0), 0)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_NOT_FOUND", 0), 0)
 
-        # 2. Assert T4 + T5 nodes D20..D28, G5, C8, F10, F11, Q1 exist cleanly with required fields
+        # 2. Assert T4 + T5 + T7 nodes exist cleanly with required fields
         expected_ids = (
-            "D20", "D21", "D22", "D23", "D24", "D25", "D26", "D27", "D28",
-            "G5", "C8", "F10", "F11", "Q1",
+            "D20", "D21", "D22", "D23", "D24", "D25", "D26", "D27", "D28", "D29", "D30",
+            "G5", "G6", "C8", "F10", "F11", "Q1", "Q2",
         )
         cards: dict[str, dict] = {}
+        shows: dict[str, dict] = {}
         for nid in expected_ids:
             c_c, out_c, err_c = run_cli(["--root", str(dogfood_root), "--json", "card", nid])
             self.assertEqual(c_c, 0, msg=f"card {nid} failed: {out_c} {err_c}")
             cards[nid] = json.loads(out_c)
+            c_s, out_s, err_s = run_cli(["--root", str(dogfood_root), "--json", "show", nid])
+            self.assertEqual(c_s, 0, msg=f"show {nid} failed: {out_s} {err_s}")
+            shows[nid] = json.loads(out_s)
 
         self.assertIn("委托", cards["D21"]["statement"])
-        self.assertIn("source.confirmation", cards["D25"]["statement"])
-        self.assertIn("conjecture", cards["D26"]["statement"])
-        self.assertIn("telemetry/apply.jsonl", cards["D27"]["statement"])
-        self.assertIn("yeleo/Quine", cards["D28"]["statement"])
+        self.assertEqual(
+            cards["D25"]["statement"],
+            "事实落地中，人对复述的确认回答单独记为一条原话（source.confirmation），与最初原话一起保存。",
+        )
+        self.assertEqual(
+            cards["D26"]["statement"],
+            "带不确定语气的话默认记为猜想；人明确说确定或亲眼所见才记为事实。",
+        )
+        self.assertEqual(
+            cards["D27"]["statement"],
+            "新增“未决问题”节点类型（question），依赖它的决策被标记。",
+        )
+        self.assertEqual(
+            cards["D28"]["statement"],
+            "事实框架槽位（basis、certainty、scope、told_by）与 hearsay_only 标记。",
+        )
 
         # F10 exact §1.3 statement, scope_universal, testimony(no basis/certainty) + document evidence, supported, no search
         self.assertEqual(cards["F10"]["kind"], "fact")
@@ -48,9 +76,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertTrue(cards["F10"]["scope_universal"])
         self.assertEqual(cards["F10"]["confidence"], "supported")
         self.assertFalse(cards["F10"]["hearsay_only"])
-        c_f10s, out_f10s, _ = run_cli(["--root", str(dogfood_root), "--json", "show", "F10"])
-        self.assertEqual(c_f10s, 0)
-        f10_show = json.loads(out_f10s)
+        f10_show = shows["F10"]
         self.assertEqual(len(f10_show["searches"]), 0)
         ev_kinds = {e["kind"]: e for e in f10_show["evidence"]}
         self.assertIn("testimony", ev_kinds)
@@ -60,45 +86,147 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertEqual(ev_kinds["document"]["uri"], "https://www.deepseek.com/harness/")
         self.assertTrue(ev_kinds["document"]["reproducible"])
 
-        # F11 verified via live GitHub API probe
+        # F11 restored T5 task book definition + live GitHub API experiment evidence preserved
         self.assertEqual(cards["F11"]["kind"], "fact")
-        self.assertTrue(cards["F11"]["scope_universal"])
+        self.assertEqual(
+            cards["F11"]["statement"],
+            "项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。",
+        )
+        self.assertEqual(
+            shows["F11"]["note"],
+            "awaiting read-back confirmation; reviewer's 2026-11-25 read-back date was wrong, corrected to 2026-11-28",
+        )
+        self.assertEqual(shows["F11"]["review_after"], "2026-12-05")
         self.assertEqual(cards["F11"]["confidence"], "supported")
         self.assertGreaterEqual(cards["F11"]["evidence_counts"]["supports"], 1)
 
-        # Q1 open question
+        # Q1 restored T5 task book definition
         self.assertEqual(cards["Q1"]["kind"], "question")
+        self.assertEqual(cards["Q1"]["statement"], "评估实验的第三方盲评者与被试来源尚未确定。")
+        self.assertEqual(shows["Q1"]["why_it_matters"], "决定 C8 能否被检验")
         self.assertEqual(cards["Q1"]["question_status"], "open")
         self.assertEqual(cards["Q1"]["validity"], "in")
         self.assertIsNone(cards["Q1"]["confidence"])
 
-        # 3. Verify confirmation & source.kind on T4 AI human_utterance events (G5, D20, D21, D23, D24, F10) and F11
+        # G6 & D29
+        g6_stmt = (
+            "人类只负责提供最基础的事实、决策、目标等信息;所有需要动手的工作,"
+            "包括执行命令、改文件、配置、发布,都交给 AI 模型完成。"
+        )
+        d29_stmt = (
+            "AI 不要求人类运行命令、编辑文件或点击设置;确实只有人才能做的事"
+            "(登录、双因素、凭据,以及批准不可逆动作),AI 必须说明原因并给出最小操作。"
+        )
+        self.assertEqual(cards["G6"]["kind"], "goal")
+        self.assertEqual(cards["G6"]["statement"], g6_stmt)
+        self.assertEqual(cards["D29"]["kind"], "decision")
+        self.assertEqual(cards["D29"]["statement"], d29_stmt)
+
+        # 3. Verify T7 §1.2 & §1.3 exact event provenance & confirmations
         events = [
             json.loads(line)
             for p in sorted((get_data_dir(dogfood_root) / "events").glob("*.jsonl"))
             for line in p.read_text(encoding="utf-8").splitlines()
             if line.strip()
         ]
-        by_sub = {
-            (ev["type"], ev["subject"]): ev
+        created_by_sub = {
+            ev["subject"]: ev
             for ev in events
-            if ev["type"] == "node.created" and ev["subject"] in {"G5", "D20", "D21", "D23", "D24", "F10", "F11"}
+            if ev["type"] == "node.created"
         }
-        self.assertEqual(len(by_sub), 7)
-        for key, ev in by_sub.items():
-            if key[1] == "F11":
-                self.assertEqual(ev["source"]["kind"], "conversation_summary")
-                continue
-            self.assertEqual(ev["source"]["kind"], "human_utterance", msg=f"wrong kind on {key}")
-            conf = ev["source"].get("confirmation")
-            self.assertIsInstance(conf, dict, msg=f"missing confirmation on {key}")
-            self.assertTrue(conf.get("readback"), msg=f"missing readback on {key}")
+
+        expected_readbacks_a = {
+            "G5": "在同等的人力、时间与 token 配额下,通过对比使用与不使用 Quine 的效果来证明 Quine 的价值;远期希望形成论文。",
+            "D21": "委托来源只适用于决策,事实不能被委托;委托产生的决策带 delegated 标记,不强制复核;拿不准时再问人。",
+            "D23": "路线:先完成 Quine 自举,再为 Antigravity、Claude Code、DeepSeek Harness(dsh)、Codex 等平台做适配,最后在真实项目中结合不同 AI 模型与 IDE 环境测试。",
+            "F10": "dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。适用范围不限;来源是作者给出官网链接。",
+        }
+        for nid, expected_rb in expected_readbacks_a.items():
+            ev = created_by_sub[nid]
+            self.assertEqual(ev["source"]["kind"], "human_utterance", msg=nid)
+            conf = ev["source"]["confirmation"]
+            self.assertEqual(conf["quote"], AUTHOR_CONFIRMATION_A, msg=nid)
+            self.assertEqual(conf["readback"], expected_rb, msg=nid)
+            self.assertEqual(conf["first_reaction"], "accepted_as_is", msg=nid)
+            self.assertEqual(conf["rounds"], 1, msg=nid)
+            self.assertNotIn("same_as_quote", conf, msg=nid)
+
+        f10_testimonies = [
+            ev
+            for ev in events
+            if ev["type"] == "evidence.added"
+            and ev["subject"] == "F10"
+            and ev["payload"].get("kind") == "testimony"
+        ]
+        self.assertEqual(len(f10_testimonies), 1)
+        f10_t_conf = f10_testimonies[0]["source"]["confirmation"]
+        self.assertEqual(f10_testimonies[0]["source"]["kind"], "human_utterance")
+        self.assertEqual(f10_t_conf["quote"], AUTHOR_CONFIRMATION_A)
+        self.assertEqual(f10_t_conf["readback"], expected_readbacks_a["F10"])
+        self.assertEqual(f10_t_conf["first_reaction"], "accepted_as_is")
+        self.assertEqual(f10_t_conf["rounds"], 1)
+        self.assertNotIn("same_as_quote", f10_t_conf)
+
+        for nid in ("D20", "D24"):
+            ev = created_by_sub[nid]
+            self.assertEqual(ev["source"]["kind"], "human_utterance", msg=nid)
+            self.assertTrue(ev["source"]["confirmation"].get("same_as_quote"), msg=nid)
+
+        for nid in ("D25", "D26", "D27"):
+            ev = created_by_sub[nid]
+            self.assertEqual(ev["source"]["kind"], "human_utterance", msg=nid)
+            self.assertEqual(ev["source"]["quote"], T5_THREE_Q_QUOTE, msg=nid)
+            conf = ev["source"]["confirmation"]
+            self.assertTrue(conf.get("same_as_quote"), msg=nid)
+            self.assertEqual(conf["readback"], T5_THREE_Q_READBACK, msg=nid)
+
+        for nid in ("D28", "Q1"):
+            self.assertEqual(
+                created_by_sub[nid]["source"],
+                {"kind": "derivation", "ref": T5_RELAYED_REF},
+                msg=nid,
+            )
+
+        self.assertEqual(
+            created_by_sub["F11"]["source"],
+            {"kind": "conversation_summary", "ref": AUTHOR_CONFIRMED_CONVERSATION_NODES_REF},
+        )
+
+        # G6 & D29 provenance & confirmations
+        g6_src = created_by_sub["G6"]["source"]
+        self.assertEqual(g6_src["kind"], "human_utterance")
+        self.assertEqual(
+            " ".join(g6_src["quote"].split()),
+            " ".join("注意  人类只管最基础的事实、决策、目标等信息  所有需要动手的都应该交由ai模型完成".split()),
+        )
+        self.assertEqual(g6_src["quote"], "注意  人类只管最基础的事实、决策、目标等信息  所有需要动手的都应该交由ai模型完成")
+        self.assertEqual(g6_src["confirmation"]["quote"], "G6 确认")
+        self.assertEqual(g6_src["confirmation"]["readback"], g6_stmt)
+        self.assertEqual(g6_src["confirmation"]["first_reaction"], "accepted_as_is")
+        self.assertEqual(g6_src["confirmation"]["rounds"], 1)
+        self.assertNotIn("same_as_quote", g6_src["confirmation"])
+
+        d29_src = created_by_sub["D29"]["source"]
+        self.assertEqual(d29_src["kind"], "human_utterance")
+        self.assertEqual(d29_src["quote"], "D29 确认")
+        self.assertTrue(d29_src["confirmation"]["same_as_quote"])
+        self.assertEqual(d29_src["confirmation"]["readback"], d29_stmt)
+        self.assertEqual(d29_src["confirmation"]["first_reaction"], "accepted_as_is")
+        self.assertEqual(d29_src["confirmation"]["rounds"], 1)
+
+        # Retained T5.5 Hydrogen-authored items D30 & Q2
+        for nid in ("D30", "Q2"):
+            self.assertEqual(
+                created_by_sub[nid]["source"],
+                {"kind": "derivation", "ref": T55_AUTHORED_REF},
+                msg=nid,
+            )
+            self.assertNotIn("经作者批准", created_by_sub[nid]["payload"]["statement"])
+            self.assertNotIn("approved by author", created_by_sub[nid]["source"]["ref"])
 
         # 4. Proposed edges remain proposed
-        for src, expected_dst in (("C8", "G5"), ("D25", "G1"), ("D26", "G1"), ("D27", "G1"), ("D28", "Q1")):
-            c_e, out_e, _ = run_cli(["--root", str(dogfood_root), "--json", "show", src])
-            self.assertEqual(c_e, 0)
-            outgoing = json.loads(out_e)["edges"]["outgoing"]
+        for src, expected_dst in (("C8", "G5"), ("D25", "G1"), ("D26", "G1"), ("D27", "G1"), ("D29", "G6"), ("D30", "Q2")):
+            outgoing = shows[src]["edges"]["outgoing"]
             self.assertTrue(
                 any(e["dst"] == expected_dst and e["state"] == "proposed" for e in outgoing),
                 msg=f"expected proposed edge {src}->{expected_dst} in {outgoing}",
@@ -129,15 +257,12 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             self.assertEqual(c_tchk, 0, msg=out_tchk)
 
             # Verify node/edge parity per docs/en/evaluation-plan.md (CI offline probes omit live PyYAML/PyPI/GitHub evidence on F7, F11, C6)
-            _, out_tree_commit, _ = run_cli(["--root", str(dogfood_root), "--json", "tree"])
-            _, out_tree_tmp, _ = run_cli(["--root", tmp, "--json", "tree"])
-            # Compare every committed node's card fields cleanly
             c_q, out_q, _ = run_cli(["--root", str(dogfood_root), "--json", "questions"])
             self.assertEqual(c_q, 0)
-            self.assertEqual(json.loads(out_q)["count"], 1)
+            self.assertEqual(json.loads(out_q)["count"], 2)
             c_qt, out_qt, _ = run_cli(["--root", tmp, "--json", "questions"])
             self.assertEqual(c_qt, 0)
-            self.assertEqual(json.loads(out_qt)["count"], 1)
+            self.assertEqual(json.loads(out_qt)["count"], 2)
 
             probe_nodes = {"F7", "F11", "C6"}
             c_l, out_l, _ = run_cli(["--root", str(dogfood_root), "--json", "tree", "--view", "layers"])

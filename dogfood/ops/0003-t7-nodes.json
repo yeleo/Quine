@@ -1,0 +1,77 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "goal",
+      "statement": "人类只负责提供最基础的事实、决策、目标等信息;所有需要动手的工作,包括执行命令、改文件、配置、发布,都交给 AI 模型完成。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "注意  人类只管最基础的事实、决策、目标等信息  所有需要动手的都应该交由ai模型完成",
+        "confirmation": {
+          "quote": "G6 确认",
+          "readback": "人类只负责提供最基础的事实、决策、目标等信息;所有需要动手的工作,包括执行命令、改文件、配置、发布,都交给 AI 模型完成。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "AI 不要求人类运行命令、编辑文件或点击设置;确实只有人才能做的事(登录、双因素、凭据,以及批准不可逆动作),AI 必须说明原因并给出最小操作。",
+      "selection": "single",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "D29 确认",
+        "confirmation": {
+          "same_as_quote": true,
+          "readback": "AI 不要求人类运行命令、编辑文件或点击设置;确实只有人才能做的事(登录、双因素、凭据,以及批准不可逆动作),AI 必须说明原因并给出最小操作。",
+          "first_reaction": "accepted_as_is",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D29",
+      "dst": "G6",
+      "type": "depends",
+      "rationale": "操作边界决策 D29 落地人机分工目标 G6（proposed，待人确认）",
+      "source": {
+        "kind": "derivation",
+        "ref": "T7 task book relayed by author (2026-12-01)"
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "T5.0 中已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱（后续主分支关联与推送至 yeleo/Quine 须待作者另行确认；本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）。",
+      "selection": "single",
+      "source": {
+        "kind": "derivation",
+        "ref": "authored by Hydrogen in T5.5; not reviewed by author"
+      }
+    },
+    {
+      "op": "add_question",
+      "statement": "首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）",
+      "why_it_matters": "仓库尚未公开推送前仍可通过最后检查与清理历史备份规避永久泄露；一旦推送至 GitHub，残留路径或旧邮箱将难以彻底撤回。",
+      "source": {
+        "kind": "derivation",
+        "ref": "authored by Hydrogen in T5.5; not reviewed by author"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D30",
+      "dst": "Q2",
+      "type": "depends",
+      "rationale": "仓库推送关联决策 D30 与推送前隐私核查问题 Q2 相关联（proposed，由 Hydrogen 于 T5.5 自行写入，未经作者复核）",
+      "source": {
+        "kind": "derivation",
+        "ref": "authored by Hydrogen in T5.5; not reviewed by author"
+      }
+    }
+  ]
+}

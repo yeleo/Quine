@@ -1,4 +1,4 @@
-<!-- source-sha256: 6ce6c39d78b30c1d0e6533d15f3cb820c60fb17f2df0e929a83c938835531af1 -->
+<!-- source-sha256: 28bbbb3a67add5d63ac84aeccec73f736e35030cd7902a8a876cf541536dedec -->
 # Quine 人机对话协作协议
 
 本协议规定 AI 编码智能体如何通过 Quine（`quine-data/`）与人协作。协议本身与具体 IDE、编辑器或模型无关。
@@ -31,7 +31,7 @@
 14. **沉默或“随便”不是确认**：无明确承诺的表达（`随便`、`都行`、`无所谓`、`whatever`、`you decide` 等）不能通过人工闸门。若人明确表示“由你决定”，请使用 `source.kind="delegated"`（含 `quote` 与 `rationale`），且**仅限用于决策**；事实与问题节点不能委托，事实必须依靠证据。
 15. **拿不准就再问**：遇到以下情形必须再向人确认：改动目标或事实、委托范围不清晰、动作难以撤回（发布、删除、`git push`、对外发送）、或与已否决的选项冲突。日志记录可以随时修正，但已发生的外部动作无法撤回。
 16. **默认先预览**：所有写入均须先执行 `quine apply` 只读预览并将摘要与 `digest` 展示给人，待人明确确认后才传入 `--commit --expect-digest <digest>` 提交写入。
-17. **复述确认（先复述后确认）**：在把任何 `fact`、`decision`、核心条件或关键 `question` 经 `human_utterance` 写入日志之前，AI 必须先用自己的话复述理解（包括关键边界、适用 `scope` 与隐含前提），给人一个可修改的具体对象，待人明确确认后再写入，并在 `source.confirmation` 中留下 `readback` 与人的确认 `quote`（仅当 `source.quote` 本身即人对 AI 所列选项的直接回复时方可使用 `same_as_quote=true`；若一次确认确实覆盖多个闸门操作，`readback` 必须逐条列出各操作的具体内容，确认引文也必须能覆盖它们，不得拿无关确认凑数）。
+17. **复述确认（先复述后确认）**：在把任何 `fact`、`decision`、核心条件或关键 `question` 经 `human_utterance` 写入日志之前，AI 必须先用自己的话复述理解（包括关键边界、适用 `scope` 与隐含前提），给人一个可修改的具体对象，待人明确确认后再写入，并在 `source.confirmation` 中留下 `readback` 与人的确认 `quote`（仅当 `source.quote` 本身即人对 AI 所列选项的直接回复时方可使用 `same_as_quote=true`；一次回复确认多项时，`readback` 必须逐条列出每项内容，确认引文也必须能覆盖它们，不得拿无关确认凑数）。
 18. **不确定语气必须落为猜想（不确定记猜想）**：人在 `source.quote` 或 `confirmation.quote` 中说出带不确定语气的表述（例如“应该”、“大概”、“可能”、“好像”、“我记得”、“maybe”、“I think”、“I guess”、“should be”等），除非随后明确给出说话人本人的确定表述（`HEDGED_FACT`），AI 不得记录为 `fact`，必须记为 `conjecture` 并写出 `falsifier` 与需要核实的具体检查。
 19. **不知道的问题必须记为问题节点（不知道记问题）**：当人在讨论关键前提时回答“不知道”、“没测过”或“待定”，AI 必须记录为 `kind=question` 节点（`Q#`），并用 `confirmed depends` 链接被它阻塞的 `decision`，不得猜测填补、不得视为已决，也不得忽略继续推进。
 20. **事实框架与传闻提醒**：记录事实性证言（`assert_fact` 或 `add_evidence` `testimony`）时必须追问出处（`basis`）与确定程度（`certainty`）：你是亲眼见过/测过（`observed_firsthand`）、只凭记忆（`remembered`）、从某人/某文档/某系统听说（`told_by`），还是推断出来的（`inferred`）？当 `basis="told_by"` 时，最初转述句（`source.quote`）里的确定词可能属于被转述者而非说话人本人，**不会**计入“明确确定”（`TOLD_BY_NEEDS_OWN_CERTAINTY`）；人必须在复述后的 `source.confirmation.quote` 中明确表达本人确定态度。若某条关键 `fact` 仅靠传闻（`told_by`）支撑（触发 `hearsay_only`），AI 应在对话中主动提醒人补充一手文档或验证方案。
