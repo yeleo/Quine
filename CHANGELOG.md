@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.3] - 2026-12-02
+
+### Fixed & Changed
+- **Windows CI UTF-8 stdio fix & post-`v0.4.2` consolidation:** Tag `v0.4.2` remains untouched on commit `f6534c1`, where GitHub Actions Windows jobs (`windows-latest` on Python `3.12`, `3.13`, and `3.14`, run `46592190476`) failed under non-UTF-8 Windows console locales. Subsequent commits on `main` fixed UTF-8 `stdout`/`stderr` reconfiguration in `tools/check_docs_parity.py` and `tools/rebuild_dogfood.py` (with regression test `test_t7_5_docs_parity_utf8_stdio_under_cp1252`), making `0.4.3` the first all-green release point across both Ubuntu and Windows (Python `3.12`–`3.15`), including the T7 fixes introduced in `0.4.2` (dogfood provenance restoration, removal of node IDs from human quotes in `docs/examples/`, Dialogue Protocol Rule 24, and `quine check --transcript`).
+- **CI workflow & verification docs:** Upgraded GitHub Actions workflow steps in `.github/workflows/ci.yml` (`actions/checkout@v7`, `actions/setup-python@v7`), recorded post-push GitHub commit fact `F12` in `dogfood` (`dogfood/ops/0004-post-push-fact.json`), and documented verified fresh-clone and `pip install git+https://github.com/yeleo/Quine` runs in `docs/{en,zh}/install.md`.
+- **Version bump:** Bumped package version to `0.4.3` in `pyproject.toml`, `src/quine_belief/__init__.py`, `tests/test_p0.py`, and `tools/rebuild_dogfood.py`.
+
 ## [0.4.2] - 2026-12-01
 
 ### Added

@@ -83,7 +83,7 @@ def _probe_github_repo_f11(target_root: Path) -> None:
     """Optionally probe GitHub API for yeleo/Quine and add experiment evidence on F11."""
     repo_url = "https://api.github.com/repos/yeleo/Quine"
     commits_url = "https://api.github.com/repos/yeleo/Quine/commits"
-    headers = {"User-Agent": "Quine-Dogfood-Rebuild/0.4.2"}
+    headers = {"User-Agent": "Quine-Dogfood-Rebuild/0.4.3"}
     try:
         with urllib.request.urlopen(urllib.request.Request(repo_url, headers=headers), timeout=15) as r_repo:
             repo_meta = json.loads(r_repo.read().decode("utf-8"))
