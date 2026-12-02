@@ -1,0 +1,41 @@
+{
+  "description": "Generic tracked privacy scan patterns for Quine (no personal addresses, usernames, or local machine paths)",
+  "email_suffix_allowlist": [
+    "@users.noreply.github.com",
+    "@example.com"
+  ],
+  "literal_allowlist": [
+    {
+      "path": "tests/test_sandbox_and_check.py",
+      "substring": "C:\\Windows\\win.ini",
+      "reason": "Synthetic Windows system path fixture used to test absolute-path sandbox rejection (contains no user profile or local machine identifier)."
+    }
+  ],
+  "patterns": [
+    {
+      "id": "GEN01_non_noreply_email",
+      "kind": "email_regex",
+      "pattern": "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"
+    },
+    {
+      "id": "GEN02_win_users_path",
+      "kind": "regex",
+      "pattern": "[A-Za-z]:[\\\\/]+Users[\\\\/]+(?!(?:<[^>]+>|%[^%]+%|\\$\\{?(?:USER|USERNAME)\\}?|\\.\\.\\.))[A-Za-z0-9._-][^\\s\"'`<>|()\\[\\]\\\\/]*"
+    },
+    {
+      "id": "GEN03_win_programdata_appdata",
+      "kind": "regex",
+      "pattern": "[A-Za-z]:[\\\\/]+(?:ProgramData|AppData)[\\\\/]+(?!(?:<[^>]+>|%[^%]+%|\\.\\.\\.))[A-Za-z0-9._-][^\\s\"'`<>|()\\[\\]]*"
+    },
+    {
+      "id": "GEN04_posix_home_users",
+      "kind": "regex",
+      "pattern": "(?<![A-Za-z0-9_:/])(?:/home/|/Users/)(?!(?:runner|user|<[^>]+>|\\$\\{?(?:USER|HOME)\\}?|\\.\\.\\.)(?:/|\\b))[A-Za-z0-9._-][^\\s\"'`<>|()\\[\\]]*"
+    },
+    {
+      "id": "GEN05_wsl_mnt_path",
+      "kind": "regex",
+      "pattern": "(?<![A-Za-z0-9_:/])/mnt/[a-z]/(?!(?:<[^>]+>|\\.\\.\\.))[A-Za-z0-9._-][^\\s\"'`<>|()\\[\\]]*"
+    }
+  ]
+}
