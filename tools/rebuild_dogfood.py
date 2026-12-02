@@ -217,13 +217,18 @@ def rebuild_dogfood_store(
         if tmp_jsonl.exists():
             tmp_jsonl.unlink()
 
+    _ops_actor_by_prefix = (
+        ("0001-", "quine-t4-bootstrap"),
+        ("0002-", "quine-t5-bootstrap"),
+        ("0003-", "quine-t7-bootstrap"),
+        ("0004-", "quine-t7-release"),
+        ("0005-", "quine-t8"),
+    )
     for op_file in sorted(ops_dir.glob("*.json")):
-        if op_file.name.startswith("0001-"):
-            actor_id = "quine-t4-bootstrap"
-        elif op_file.name.startswith("0002-"):
-            actor_id = "quine-t5-bootstrap"
-        else:
-            actor_id = "quine-t7-bootstrap"
+        actor_id = next(
+            (aid for pfx, aid in _ops_actor_by_prefix if op_file.name.startswith(pfx)),
+            "quine-t8",
+        )
         rc_p, out_p, err_p = _run_quine(
             [
                 "--root",

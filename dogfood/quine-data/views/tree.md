@@ -2,7 +2,7 @@
 
 ## 概览统计
 
-- 节点数: 58
+- 节点数: 59
 - 边数: 25
 - 活跃冲突: 0
 - 待定/调查中边: 17
@@ -43,7 +43,7 @@
 - **D28** (`in`, conf=`null`): 事实框架槽位（basis、certainty、scope、told_by）与 hearsay_only 标记。
 - **D29** (`in`, conf=`null`): AI 不要求人类运行命令、编辑文件或点击设置;确实只有人才能做的事(登录、双因素、凭据,以及批准不可逆动作),AI 必须说明原因并给出最小操作。
 - **D3** (`in`, conf=`null`): 核心仅用 Python 标准库,可选扩展隔离。
-- **D30** (`in`, conf=`null`): T5.0 中已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱（后续主分支关联与推送至 yeleo/Quine 须待作者另行确认；本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）。
+- **D30** (`in`, conf=`null`): T5.0 已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，仓库已关联并推送至 https://github.com/yeleo/Quine 的 main 分支（历史标签 v0.4.2 仍指向 f6534c1 保留不动）。（本条目由 Hydrogen 于 T5.5 自行写入；T8 修订，修订文本经作者预览确认。）
 - **D4** (`in`, conf=`null`): 许可证 Apache-2.0,贡献流程用 DCO。
 - **D5** (`in`, conf=`null`): 最低 Python 版本为 3.12。
 - **D6** (`in`, conf=`null`): 四类节点(猜想、事实、目标、决策);置信度为有序等级且由证据派生;AI 提议统一采用三态(确认、否决、需要调查);采用结论卡。
@@ -54,7 +54,7 @@
 ### question
 
 - **Q1** (`in`, conf=`null`) [status=open]: 评估实验的第三方盲评者与被试来源尚未确定。
-- **Q2** (`in`, conf=`null`) [status=open]: 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）
+- **Q2** (`in`, conf=`null`) [status=answered]: 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）
 
 ### conjecture
 
@@ -73,6 +73,7 @@
 - **F10** (`in`, conf=`supported`): dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。
 - **F11** (`in`, conf=`supported`): 项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。
 - **F12** (`in`, conf=`supported`): GitHub 仓库 https://github.com/yeleo/Quine 已完成推送并已有提交（截至 2026-12-01 共 30 个提交），首个提交哈希为 90370e25d4a9890be36bda14e014688637f273d5，提交时间为 2026-11-25T08:36:01Z。
+- **F13** (`in`, conf=`supported`): 在 5 个通用模式（tools/privacy_patterns.generic.json，sha256=27d28b9c755e5e381c3a815352d1504e86a2207ca0e0b7f4ac988bf0c46974a2）覆盖范围内，截至当前 main（498b2b1）对全部 36 个提交元数据、2 个附注标签对象、428 个历史对象与 124 个工作树受跟踪文件的扫描结果：非 noreply 邮箱 0 处；提交元数据、附注标签对象与当前工作树均 0 处匹配；未重写的历史对象中残留 6 处本机路径匹配（blobs 8b4df31/904c37a 共 4 处，v0.4.2、v0.4.3 标签的快照仍含旧版文档里的路径；blobs 596b7bb/83ae222 共 2 处，T2.P0 前早期对象），仓库历史未重写。
 - **F2** (`in`, conf=`supported`): 某台目标环境的 Python 版本输出为 3.10.22
 - **F3** (`in`, conf=`supported`): PyYAML(YAML 1.1)会把未加引号的 yes/no 解析为布尔值。
 - **F4** (`in`, conf=`supported`): Windows 下 python3 可能解析到 .bat 垫片。

@@ -40,7 +40,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         # 2. Assert T4 + T5 + T7 nodes exist cleanly with required fields
         expected_ids = (
             "D20", "D21", "D22", "D23", "D24", "D25", "D26", "D27", "D28", "D29", "D30",
-            "G5", "G6", "C8", "F10", "F11", "F12", "Q1", "Q2",
+            "G5", "G6", "C8", "F10", "F11", "F12", "F13", "Q1", "Q2",
         )
         cards: dict[str, dict] = {}
         shows: dict[str, dict] = {}
@@ -110,6 +110,24 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertEqual(f12_evs[0]["kind"], "experiment")
         self.assertEqual(f12_evs[0]["result"], "supports")
         self.assertTrue(f12_evs[0]["reproducible"])
+
+        # F13 privacy scan fact + experiment evidence (T8 part 2)
+        self.assertEqual(cards["F13"]["kind"], "fact")
+        self.assertIn("498b2b1", cards["F13"]["statement"])
+        self.assertIn("非 noreply 邮箱 0 处", cards["F13"]["statement"])
+        self.assertEqual(cards["F13"]["confidence"], "supported")
+        f13_evs = shows["F13"]["evidence"]
+        self.assertEqual(len(f13_evs), 1)
+        self.assertEqual(f13_evs[0]["kind"], "experiment")
+        self.assertEqual(f13_evs[0]["result"], "supports")
+        self.assertTrue(f13_evs[0]["reproducible"])
+
+        # D30 revised in T8 & Q2 answered by F13 (preserving original T5.5 node.created events)
+        self.assertIn("T8 修订，修订文本经作者预览确认", cards["D30"]["statement"])
+        self.assertNotIn("CI 全部", cards["D30"]["statement"])
+        self.assertNotIn("须待作者另行确认", cards["D30"]["statement"])
+        self.assertEqual(cards["Q2"]["question_status"], "answered")
+        self.assertEqual(cards["Q2"]["answer_node"], "F13")
 
         # Q1 restored T5 task book definition
         self.assertEqual(cards["Q1"]["kind"], "question")
@@ -231,7 +249,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertEqual(d29_src["confirmation"]["first_reaction"], "accepted_as_is")
         self.assertEqual(d29_src["confirmation"]["rounds"], 1)
 
-        # Retained T5.5 Hydrogen-authored items D30 & Q2
+        # Retained T5.5 Hydrogen-authored items D30 & Q2 (node.created preserved; revised/answered in T8)
         for nid in ("D30", "Q2"):
             self.assertEqual(
                 created_by_sub[nid]["source"],
@@ -240,6 +258,14 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             )
             self.assertNotIn("经作者批准", created_by_sub[nid]["payload"]["statement"])
             self.assertNotIn("approved by author", created_by_sub[nid]["source"]["ref"])
+        revised_d30 = [ev for ev in events if ev["type"] == "node.revised" and ev["subject"] == "D30"]
+        self.assertEqual(len(revised_d30), 1)
+        self.assertEqual(revised_d30[0]["source"]["quote"], "可以")
+        self.assertEqual(revised_d30[0]["source"]["confirmation"]["quote"], "可以")
+        answered_q2 = [ev for ev in events if ev["type"] == "question.answered" and ev["subject"] == "Q2"]
+        self.assertEqual(len(answered_q2), 1)
+        self.assertEqual(answered_q2[0]["source"]["quote"], "可以")
+        self.assertEqual(answered_q2[0]["source"]["confirmation"]["quote"], "可以")
 
         # 4. Proposed edges remain proposed
         for src, expected_dst in (("C8", "G5"), ("D25", "G1"), ("D26", "G1"), ("D27", "G1"), ("D29", "G6"), ("D30", "Q2")):
@@ -270,6 +296,21 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+            rebuild_summary = json.loads(proc.stdout)
+            self.assertEqual(
+                rebuild_summary["applied_ops_files"],
+                [
+                    "0001-t4-nodes.json",
+                    "0002-t5-nodes.json",
+                    "0003-t7-nodes.json",
+                    "0004-post-push-fact.json",
+                    "0005-t8-f13-q2-d30.json",
+                ],
+            )
+            self.assertEqual(rebuild_summary["nodes"], 59)
+            self.assertEqual(rebuild_summary["edges"], 25)
+            self.assertEqual(rebuild_summary["total_events"], 113)
+            self.assertEqual(rebuild_summary["errors"], 0)
             c_tchk, out_tchk, _ = run_cli(["--root", tmp, "--json", "check"])
             self.assertEqual(c_tchk, 0, msg=out_tchk)
 
@@ -277,6 +318,9 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             c_q, out_q, _ = run_cli(["--root", str(dogfood_root), "--json", "questions"])
             self.assertEqual(c_q, 0)
             self.assertEqual(json.loads(out_q)["count"], 2)
+            c_qo, out_qo, _ = run_cli(["--root", str(dogfood_root), "--json", "questions", "--open"])
+            self.assertEqual(c_qo, 0)
+            self.assertEqual(json.loads(out_qo)["count"], 1)
             c_qt, out_qt, _ = run_cli(["--root", tmp, "--json", "questions"])
             self.assertEqual(c_qt, 0)
             self.assertEqual(json.loads(out_qt)["count"], 2)

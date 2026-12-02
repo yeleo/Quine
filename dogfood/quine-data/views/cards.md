@@ -468,7 +468,7 @@
 ## D30
 
 - 类型: `decision`
-- Statement: T5.0 中已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱（后续主分支关联与推送至 yeleo/Quine 须待作者另行确认；本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核）。
+- Statement: T5.0 已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，仓库已关联并推送至 https://github.com/yeleo/Quine 的 main 分支（历史标签 v0.4.2 仍指向 f6534c1 保留不动）。（本条目由 Hydrogen 于 T5.5 自行写入；T8 修订，修订文本经作者预览确认。）
 - 置信度: `null`
 - 有效性: `in`
 - 需复核: `False`
@@ -478,7 +478,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `f15f739df72349e3ff29103a37affad6dffeb08ff8eeb2dabef2ca774da86c8f`
+- 状态摘要: `80d39aa1ab9b14d942915e9a34e5d654dab1eb797e081fec57dccf1a541d4069`
 
 ## D4
 
@@ -629,6 +629,21 @@
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
 - 状态摘要: `bbc8178a7a6e9721d31b325caf8c04a1d66d88f1a8496b576f8586d8603859f3`
+
+## F13
+
+- 类型: `fact`
+- Statement: 在 5 个通用模式（tools/privacy_patterns.generic.json，sha256=27d28b9c755e5e381c3a815352d1504e86a2207ca0e0b7f4ac988bf0c46974a2）覆盖范围内，截至当前 main（498b2b1）对全部 36 个提交元数据、2 个附注标签对象、428 个历史对象与 124 个工作树受跟踪文件的扫描结果：非 noreply 邮箱 0 处；提交元数据、附注标签对象与当前工作树均 0 处匹配；未重写的历史对象中残留 6 处本机路径匹配（blobs 8b4df31/904c37a 共 4 处，v0.4.2、v0.4.3 标签的快照仍含旧版文档里的路径；blobs 596b7bb/83ae222 共 2 处，T2.P0 前早期对象），仓库历史未重写。
+- 置信度: `supported`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{"branch": "main", "head": "498b2b1c0eb337f1d20293a2fde6d77da194563a", "repo": "https://github.com/yeleo/Quine"}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
+- 状态摘要: `2d126bf1e70fa1f971f4d0bbb7370d2b37728611b9ff4e85b5652c767c29eb0d`
 
 ## F2
 
@@ -869,5 +884,5 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- Question status: `open`
-- 状态摘要: `36807e2cfe3ef470c7e7df9fab889a43f31767a14eeba06696ecb32bfeb0e353`
+- Question status: `answered`
+- 状态摘要: `32f1d6bba42431aba27e689bf74a36737ff9062a69c92fe6f9c41697f86c3584`
