@@ -1,4 +1,4 @@
-<!-- source-sha256: 136fce71b5054ab91b97f27b6136c9013f77077a98bf949ed6b27faf6b972507 -->
+<!-- source-sha256: 0dc6029e18096d9db23fc51c966f1da05a3cb665fa2662e69680f6f01f439dbe -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -98,4 +98,12 @@
 - 无
 
 已裁剪：结论卡 13 条、被推翻的假设 1 条、待办 13 条、有效决策 30 条、未决问题 1 条、目标 2 条（共 60 条）
+```
+
+未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 被推翻的假设（1/1）` 节示例：
+
+```markdown
+## 7. 被推翻的假设（1/1）
+
+- **C5** (conjecture): 100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。 [来源: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | 推翻方: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [推翻方来源: kind=evidence | ref="T2 1M benchmark observation on Windows-11 (2026-11-25)"]
 ```

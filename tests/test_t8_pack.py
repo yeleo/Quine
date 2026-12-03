@@ -478,6 +478,82 @@ class TestQuinePack(unittest.TestCase):
             self.assertIn("ev-cr", out_m)
             self.assertIn("def-1", out_m)
 
+    def test_refuted_markdown_no_nested_parens_or_source_brackets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "rf_fmt_proj"
+            root.mkdir()
+            _init_repo(root)
+
+            events = [
+                make_event(
+                    "node.created",
+                    "C1",
+                    {"kind": "conjecture", "statement": "Hypothesis one", "falsifier": "benchmark fails"},
+                    ts_offset_ms=100,
+                    source={"kind": "derivation", "ref": "hyp-ref-1"},
+                ),
+                make_event(
+                    "evidence.added",
+                    "C1",
+                    {
+                        "evidence_id": "ev-1",
+                        "kind": "observation",
+                        "method": "python bench.py --mode (fast & `safe`)",
+                        "result": "refutes",
+                        "observed_at": "2026-11-25T00:00:00Z",
+                        "reproducible": True,
+                    },
+                    ts_offset_ms=200,
+                    actor={"type": "ai", "id": "tester"},
+                    source={"kind": "evidence", "ref": "ev-ref-1"},
+                ),
+                make_event(
+                    "node.created",
+                    "C2",
+                    {"kind": "conjecture", "statement": "Hypothesis two", "falsifier": "counterexample"},
+                    ts_offset_ms=300,
+                    source={"kind": "conversation_summary", "ref": "hyp-ref-2"},
+                ),
+                make_event(
+                    "defeater.raised",
+                    "C2",
+                    {"defeater_id": "def-2", "statement": "Counterexample found"},
+                    ts_offset_ms=400,
+                ),
+                make_event(
+                    "defeater.resolved",
+                    "C2",
+                    {"defeater_id": "def-2", "resolution": "accepted", "note": "verified"},
+                    ts_offset_ms=500,
+                    actor={"type": "human", "id": "author"},
+                    source={"kind": "human_utterance", "quote": "Confirmed", "confirmation": {"same_as_quote": True}},
+                ),
+            ]
+            code, res = append_events_cli(root, events)
+            self.assertEqual(code, 0, res)
+
+            for lang, lbl, src_lbl, ref_src_lbl in (
+                ("zh", "推翻方", "来源", "推翻方来源"),
+                ("en", "refuted_by", "source", "refuter source"),
+            ):
+                cm, out_m, err_m = run_cli(["--root", str(root), "--lang", lang, "pack"])
+                self.assertEqual(cm, 0, err_m)
+                c1_line = next(ln for ln in out_m.splitlines() if ln.startswith("- **C1**"))
+                c2_line = next(ln for ln in out_m.splitlines() if ln.startswith("- **C2**"))
+
+                for ln in (c1_line, c2_line):
+                    self.assertNotIn("]) [", ln)
+                    self.assertNotIn(", [", ln)
+                    self.assertLess(ln.index(f"[{src_lbl}:"), ln.index(f"| {lbl}:"))
+                    self.assertLess(ln.index(f"| {lbl}:"), ln.index(f"[{ref_src_lbl}:"))
+
+                self.assertIn(
+                    "ev-1 [observation | actor=ai:tester] method=``python bench.py --mode (fast & `safe`)``",
+                    c1_line,
+                )
+                self.assertIn(f'[{ref_src_lbl}: kind=evidence | ref="ev-ref-1"]', c1_line)
+                self.assertIn(f"defeater def-2 [actor=human:author]: Counterexample found [{ref_src_lbl}:", c2_line)
+
     def test_truncation_order_json_valid_and_md_footer(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "trunc_proj"
@@ -796,6 +872,12 @@ class TestQuinePack(unittest.TestCase):
         c_md_en, out_md_en, _ = run_cli(["--root", str(dogfood_root), "--lang", "en", "pack"])
         self.assertEqual(c_md_zh, 0)
         self.assertEqual(c_md_en, 0)
+        c5_zh = next(ln for ln in out_md_zh.splitlines() if ln.startswith("- **C5**"))
+        c5_en = next(ln for ln in out_md_en.splitlines() if ln.startswith("- **C5**"))
+        self.assertNotIn("]) [", c5_zh)
+        self.assertNotIn("]) [", c5_en)
+        self.assertIn('[来源: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | 推翻方: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [推翻方来源:', c5_zh)
+        self.assertIn('[source: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | refuted_by: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [refuter source:', c5_en)
         self.assertNotIn("quine edges", out_pack_j)
         self.assertNotIn("quine edges", out_md_zh)
         self.assertNotIn("quine edges", out_md_en)

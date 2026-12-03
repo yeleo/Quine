@@ -156,7 +156,7 @@ def _extract_provenance_maps(
     return node_sources, edge_sources, event_meta
 
 
-def _format_source_md(src: dict[str, Any], lang: str) -> str:
+def _format_source_md(src: dict[str, Any], lang: str, *, label: str | None = None) -> str:
     kind = str(src.get("kind") or "unknown")
     parts: list[str] = [f"kind={kind}"]
     if isinstance(src.get("quote"), str):
@@ -169,8 +169,15 @@ def _format_source_md(src: dict[str, Any], lang: str) -> str:
         parts.append(f'ref="{src["ref"]}"')
     if isinstance(src.get("rationale"), str):
         parts.append(f'rationale="{src["rationale"]}"')
-    lbl = "来源" if lang == "zh" else "source"
+    lbl = label if label is not None else ("来源" if lang == "zh" else "source")
     return f"[{lbl}: {' | '.join(parts)}]"
+
+
+def _md_code_span(text: str) -> str:
+    """Wrap text in a Markdown inline code span safely even if backticks appear."""
+    fence = "``" if "`" in text else "`"
+    pad = " " if text.startswith("`") or text.endswith("`") else ""
+    return f"{fence}{pad}{text}{pad}{fence}"
 
 
 def _new_session_notice(lang: str) -> dict[str, Any]:
@@ -855,22 +862,24 @@ def _render_pack_markdown(
     if not sections["refuted"]:
         lines.append(f"- {none_lbl}")
     else:
+        ref_lbl = "推翻方" if lang == "zh" else "refuted_by"
+        ref_src_lbl = "推翻方来源" if lang == "zh" else "refuter source"
         for rf in sections["refuted"]:
             dep_s = (" [已废弃]" if lang == "zh" else " [deprecated]") if rf["deprecated"] else ""
+            src_s = _format_source_md(rf["source"], lang)
             refuter_parts: list[str] = []
             for rb in rf["refuted_by"]:
+                rb_src_s = _format_source_md(rb["source"], lang, label=ref_src_lbl)
                 if rb["kind"] == "evidence":
                     refuter_parts.append(
-                        f"{rb['evidence_id']} ({rb['evidence_kind']}, actor={rb['actor']}, method={rb['method']}, {_format_source_md(rb['source'], lang)})"
+                        f"{rb['evidence_id']} [{rb['evidence_kind']} | actor={rb['actor']}] method={_md_code_span(str(rb['method']))} {rb_src_s}"
                     )
                 else:
                     refuter_parts.append(
-                        f"defeater {rb['defeater_id']} (actor={rb['actor']}, {_format_source_md(rb['source'], lang)}): {rb['statement']}"
+                        f"defeater {rb['defeater_id']} [actor={rb['actor']}]: {rb['statement']} {rb_src_s}"
                     )
-            ref_lbl = "推翻方" if lang == "zh" else "refuted_by"
             ref_joined = "; ".join(refuter_parts) if refuter_parts else none_lbl
-            src_s = _format_source_md(rf["source"], lang)
-            lines.append(f"- **{rf['id']}** ({rf['kind']}){dep_s}: {rf['statement']} | {ref_lbl}: {ref_joined} {src_s}")
+            lines.append(f"- **{rf['id']}** ({rf['kind']}){dep_s}: {rf['statement']} {src_s} | {ref_lbl}: {ref_joined}")
     lines.append("")
 
     # 8. Truncation line ONLY when truncated_count > 0

@@ -98,3 +98,11 @@ All subcommands accept the following flags (either before or after the subcomman
 
 Truncated: conclusions 13, refuted 1, todos 13, decisions 30, open_questions 1, goals 2 (60 item(s) total)
 ```
+
+Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Refuted Hypotheses (1/1)` without truncation:
+
+```markdown
+## 7. Refuted Hypotheses (1/1)
+
+- **C5** (conjecture): 100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。 [source: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | refuted_by: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [refuter source: kind=evidence | ref="T2 1M benchmark observation on Windows-11 (2026-11-25)"]
+```
