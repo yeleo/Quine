@@ -1,4 +1,4 @@
-<!-- source-sha256: 6326d11f185f585ccbb5a5cc80ed291fe9652d638f720eec8f6a0f07ce9c9233 -->
+<!-- source-sha256: 9e7d90f64e0c6bb97158440b31866d3fa08955f14959d26afe4f04018f0add2f -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -44,7 +44,7 @@
 - `quine pack [--now ISO] [--format md|json] [--max-chars N]`：严格只读、确定性的新会话上下文恢复包命令，直接从事件日志读取而不读系统时钟，也不写入 `events/`、`.cache/`、`views/` 或 `telemetry/`。项目名仅取 `--root` 的目录名（绝不输出完整本机路径），并对排序后的事件文件计算 SHA-256。
   - `--now ISO`：显式指定统计基准时间 `as_of`（省略时取最后一个事件的时间戳；空库时为 `null`/`（无事件）`），并透传给内部检查；非法时间戳按退出码 `2` 报错。
   - `--format md|json`：指定输出 Markdown（默认）或单行 JSON（`--format json` 与全局 `--json` 等价；同时传 `--json` 与 `--format md` 按退出码 `2` 报错）。
-  - `--max-chars N`：按正整数字符预算裁剪输出（`<= 0` 按退出码 `2` 报错）；按序列化后字符串长度计算，JSON 始终保持合法可解析并附带 `truncated_count` 与 `section_counts`。绝不裁剪 `0. 新会话须知` 与 `1. 头部概览`（含统计基准时间说明及需用 `quine check --verbose` 查看的历史来源警告条数），其余各层按优先级从尾部向前逐条裁剪：`结论卡 -> 被推翻的假设 -> 待办（UNRESOLVED_EDGE，再非阻塞 WARN/派生待办，最后 ERROR） -> 有效决策（普通决策，再含冲突/需复核/阻塞标记的决策） -> 未决问题 -> 目标`。若预算低于头部与须知最小可用值，则以退出码 `1` 返回 `PACK_BUDGET_TOO_SMALL` 并给出精确最小可用预算。
+  - `--max-chars N`：按正整数字符预算裁剪输出（`<= 0` 按退出码 `2` 报错）；按序列化后字符串长度计算，JSON 始终保持合法可解析并附带 `truncated_count` 与 `section_counts`。绝不裁剪 `0. 新会话须知` 与 `1. 头部概览`（含统计基准时间说明及需用 `quine check --verbose` 查看的历史来源警告条数），其余各层按优先级从尾部向前逐条裁剪：`引用节点 -> 结论卡 -> 被推翻的假设 -> 待办（UNRESOLVED_EDGE，再非阻塞 WARN/派生待办，最后 ERROR） -> 有效决策（普通决策，再含冲突/需复核/阻塞标记的决策） -> 未决问题 -> 目标`。若预算低于头部与须知最小可用值，则以退出码 `1` 返回 `PACK_BUDGET_TOO_SMALL` 并给出精确最小可用预算。
 
 ### 示例：`quine --root dogfood --lang zh pack --max-chars 1600`
 
@@ -97,13 +97,22 @@
 
 - 无
 
-已裁剪：结论卡 13 条、被推翻的假设 1 条、待办 9 条、有效决策 30 条、未决问题 1 条、目标 2 条（共 56 条）
+## 8. 引用节点（0/2）
+
+- 无
+
+已裁剪：引用节点 2 条、结论卡 13 条、被推翻的假设 1 条、待办 9 条、有效决策 30 条、未决问题 1 条、目标 2 条（共 58 条）
 ```
 
-未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 被推翻的假设（1/1）` 节示例：
+未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 被推翻的假设（1/1）` 与 `## 8. 引用节点（2/2）` 节示例：
 
 ```markdown
 ## 7. 被推翻的假设（1/1）
 
 - **C5** (conjecture): 100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。 [来源: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | 推翻方: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [推翻方来源: kind=evidence | ref="T2 1M benchmark observation on Windows-11 (2026-11-25)"]
+
+## 8. 引用节点（2/2）
+
+- 引用节点: **C8** 在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。 (conjecture, in)
+- 引用节点: **Q2** 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核） (question, in)
 ```

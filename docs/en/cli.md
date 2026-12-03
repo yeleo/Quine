@@ -43,7 +43,7 @@ All subcommands accept the following flags (either before or after the subcomman
 - `quine pack [--now ISO] [--format md|json] [--max-chars N]`: Strictly read-only, deterministic session context pack built directly from event logs without reading wall-clock time or writing `events/`, `.cache/`, `views/`, or `telemetry/`. Reports project directory basename only (never full paths) and computes SHA-256 over sorted event files.
   - `--now ISO`: Overrides baseline time `as_of` (defaults to the last event timestamp, or `null`/`(none)` on an empty store) and passes `as_of` to internal checks; invalid timestamps fail at exit `2`.
   - `--format md|json`: Selects Markdown (default) or single-line JSON (`--format json` is equivalent to global `--json`; combining `--json` with `--format md` exits `2`).
-  - `--max-chars N`: Positive integer character budget (`<= 0` exits `2`) applied to serialized output (`md` or compact `json`, preserving JSON validity and adding `truncated_count`/`section_counts`). Never truncates `0. New-Session Notice` or `1. Header Summary` (including the baseline-time caveat and historical provenance warning count inspected via `quine check --verbose`); trims tail-backwards in priority order `conclusions -> refuted -> todos (UNRESOLVED_EDGE, then non-blocking WARN/derived, then ERROR) -> decisions (normal, then conflict/needs_review/blocked) -> open_questions -> goals`. Budgets below the un-trimmable floor fail at exit `1` with `PACK_BUDGET_TOO_SMALL` and report the exact minimum usable budget.
+  - `--max-chars N`: Positive integer character budget (`<= 0` exits `2`) applied to serialized output (`md` or compact `json`, preserving JSON validity and adding `truncated_count`/`section_counts`). Never truncates `0. New-Session Notice` or `1. Header Summary` (including the baseline-time caveat and historical provenance warning count inspected via `quine check --verbose`); trims tail-backwards in priority order `referenced_nodes -> conclusions -> refuted -> todos (UNRESOLVED_EDGE, then non-blocking WARN/derived, then ERROR) -> decisions (normal, then conflict/needs_review/blocked) -> open_questions -> goals`. Budgets below the un-trimmable floor fail at exit `1` with `PACK_BUDGET_TOO_SMALL` and report the exact minimum usable budget.
 
 ### Example: `quine --root dogfood --lang en pack --max-chars 2500`
 
@@ -96,13 +96,22 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-Truncated: conclusions 13, refuted 1, todos 9, decisions 30, open_questions 1, goals 2 (56 item(s) total)
+## 8. Referenced Nodes (0/2)
+
+- none
+
+Truncated: referenced_nodes 2, conclusions 13, refuted 1, todos 9, decisions 30, open_questions 1, goals 2 (58 item(s) total)
 ```
 
-Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Refuted Hypotheses (1/1)` without truncation:
+Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Refuted Hypotheses (1/1)` and `## 8. Referenced Nodes (2/2)` without truncation:
 
 ```markdown
 ## 7. Refuted Hypotheses (1/1)
 
 - **C5** (conjecture): 100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。 [source: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | refuted_by: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [refuter source: kind=evidence | ref="T2 1M benchmark observation on Windows-11 (2026-11-25)"]
+
+## 8. Referenced Nodes (2/2)
+
+- Referenced node: **C8** 在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。 (conjecture, in)
+- Referenced node: **Q2** 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核） (question, in)
 ```

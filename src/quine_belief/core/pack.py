@@ -29,6 +29,7 @@ _SECTION_KEYS = (
     "todos",
     "conclusions",
     "refuted",
+    "referenced_nodes",
 )
 _UNRESOLVED_EDGE_SHOWN_LIMIT = 10
 MAX_QUOTE_DISPLAY_CHARS = 120
@@ -575,12 +576,103 @@ def _collect_all_sections(
         "conclusions": conclusions,
         "refuted": refuted,
     }
+    listed_ids = _collect_listed_node_ids(sections)
+    sections["referenced_nodes"] = _extract_unlisted_node_refs(state, sections, listed_ids)
     return sections, unresolved_edges_summary
+
+
+def _collect_listed_node_ids(sections: dict[str, list[dict[str, Any]]]) -> set[str]:
+    """Return node IDs already represented with statements in primary pack layers."""
+    listed: set[str] = set()
+    for sec in ("goals", "decisions", "open_questions", "conclusions", "refuted"):
+        for item in sections[sec]:
+            listed.add(item["id"])
+    for item in sections["todos"]:
+        if item.get("code") == "PROMOTABLE_CONJECTURE":
+            listed.add(item["id"])
+    return listed
+
+
+def _extract_unlisted_node_refs(
+    state: GraphState,
+    sections: dict[str, list[dict[str, Any]]],
+    listed_ids: set[str],
+) -> list[dict[str, Any]]:
+    """Collect unlisted nodes referenced across pack sections, sorted naturally."""
+    candidate_ids = sorted(set(state.nodes.keys()) - listed_ids, key=len, reverse=True)
+    if not candidate_ids:
+        return []
+    candidate_set = set(candidate_ids)
+    id_pat = re.compile(
+        r"(?<![A-Za-z0-9_])(" + "|".join(re.escape(nid) for nid in candidate_ids) + r")(?![A-Za-z0-9_])"
+    )
+    ref_ids: set[str] = set()
+
+    def _scan_text(val: Any) -> None:
+        if isinstance(val, str) and val:
+            ref_ids.update(id_pat.findall(val))
+
+    def _add_exact(val: Any) -> None:
+        if isinstance(val, str) and val in candidate_set:
+            ref_ids.add(val)
+
+    for sec in ("goals", "conclusions"):
+        for item in sections[sec]:
+            _scan_text(item.get("statement"))
+
+    for item in sections["decisions"]:
+        _scan_text(item.get("statement"))
+        for bid in item.get("blocked_by_open_question", ()):
+            _add_exact(bid)
+
+    for item in sections["open_questions"]:
+        _scan_text(item.get("statement"))
+        _scan_text(item.get("why_it_matters"))
+        for bid in item.get("blocked_decisions", ()):
+            _add_exact(bid)
+
+    for item in sections["todos"]:
+        if item.get("code") != "PROMOTABLE_CONJECTURE":
+            _add_exact(item.get("id"))
+        _scan_text(item.get("message"))
+        details = item.get("details")
+        if isinstance(details, dict):
+            for key in ("src", "dst", "node_id"):
+                _add_exact(details.get(key))
+            chain_val = details.get("chain")
+            if isinstance(chain_val, str):
+                _scan_text(chain_val)
+            elif isinstance(chain_val, (list, tuple)):
+                for part in chain_val:
+                    _scan_text(part)
+            for key in ("questions", "rationale", "statement"):
+                _scan_text(details.get(key))
+
+    for item in sections["refuted"]:
+        _scan_text(item.get("statement"))
+        for rb in item.get("refuted_by", ()):
+            _scan_text(rb.get("statement"))
+            _scan_text(rb.get("resolution_note"))
+
+    return [
+        {
+            "id": state.nodes[nid].id,
+            "kind": state.nodes[nid].kind,
+            "validity": state.nodes[nid].validity,
+            "deprecated": state.nodes[nid].deprecated,
+            "statement": state.nodes[nid].statement,
+        }
+        for nid in sorted(ref_ids, key=_natural_id_key)
+    ]
 
 
 def _build_drop_sequence(sections: dict[str, list[dict[str, Any]]]) -> list[tuple[str, int]]:
     """Return exact (section, original_index) pairs from first-to-drop to last-to-drop."""
     drops: list[tuple[str, int]] = []
+
+    # 0. referenced_nodes (tail backwards — dropped first)
+    for idx in range(len(sections["referenced_nodes"]) - 1, -1, -1):
+        drops.append(("referenced_nodes", idx))
 
     # 1. conclusions (tail backwards)
     for idx in range(len(sections["conclusions"]) - 1, -1, -1):
@@ -882,7 +974,30 @@ def _render_pack_markdown(
             lines.append(f"- **{rf['id']}** ({rf['kind']}){dep_s}: {rf['statement']} {src_s} | {ref_lbl}: {ref_joined}")
     lines.append("")
 
-    # 8. Truncation line ONLY when truncated_count > 0
+    # 8. Referenced Nodes (mentioned in layers above but not listed in any layer)
+    title_8 = (
+        f"## 8. 引用节点（{len(sections['referenced_nodes'])}/{section_totals['referenced_nodes']}）"
+        if lang == "zh"
+        else f"## 8. Referenced Nodes ({len(sections['referenced_nodes'])}/{section_totals['referenced_nodes']})"
+    )
+    lines.extend([title_8, ""])
+    if not sections["referenced_nodes"]:
+        lines.append(f"- {none_lbl}")
+    else:
+        for ref in sections["referenced_nodes"]:
+            stmt_line = re.sub(r"\s*\r?\n\s*", " ", str(ref["statement"])).strip()
+            dep_s = (" [已废弃]" if lang == "zh" else " [deprecated]") if ref["deprecated"] else ""
+            if lang == "zh":
+                lines.append(
+                    f"- 引用节点: **{ref['id']}** {stmt_line} ({ref['kind']}, {ref['validity']}){dep_s}"
+                )
+            else:
+                lines.append(
+                    f"- Referenced node: **{ref['id']}** {stmt_line} ({ref['kind']}, {ref['validity']}){dep_s}"
+                )
+    lines.append("")
+
+    # 9. Truncation line ONLY when truncated_count > 0
     if truncated_count > 0:
         sec_names = (
             {
@@ -892,6 +1007,7 @@ def _render_pack_markdown(
                 "todos": "待办",
                 "conclusions": "结论卡",
                 "refuted": "被推翻的假设",
+                "referenced_nodes": "引用节点",
             }
             if lang == "zh"
             else {
@@ -901,9 +1017,11 @@ def _render_pack_markdown(
                 "todos": "todos",
                 "conclusions": "conclusions",
                 "refuted": "refuted",
+                "referenced_nodes": "referenced_nodes",
             }
         )
         order_for_msg = (
+            "referenced_nodes",
             "conclusions",
             "refuted",
             "todos",
@@ -1036,6 +1154,7 @@ def build_pack(
             "todos": kept["todos"],
             "conclusions": kept["conclusions"],
             "refuted": kept["refuted"],
+            "referenced_nodes": kept["referenced_nodes"],
         }
         if fmt == "json":
             serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"

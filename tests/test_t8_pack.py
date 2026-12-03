@@ -10,9 +10,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from quine_belief import CLI_SCHEMA_VERSION, __version__
+from quine_belief.core.events import iter_events_sorted
+from quine_belief.core.models import ReplayIssue
+from quine_belief.core.store import get_data_dir
 from tests.helpers import (
     REPO_ROOT,
     SRC_DIR,
@@ -21,7 +26,6 @@ from tests.helpers import (
     run_cli,
     snapshot_tree_bytes,
 )
-from quine_belief import CLI_SCHEMA_VERSION, __version__  # noqa: E402
 
 
 def _init_repo(root: Path, *, lang: str = "zh") -> None:
@@ -805,13 +809,45 @@ class TestQuinePack(unittest.TestCase):
 
     def test_dogfood_end_to_end_and_check_parity(self) -> None:
         dogfood_root = REPO_ROOT / "dogfood"
+        data_dir = get_data_dir(dogfood_root)
+        log_issues: list[ReplayIssue] = []
+        edge_states: dict[tuple[str, str, str, str], str] = {}
+        expected_as_of: str | None = None
+        for _, _, ev in iter_events_sorted(data_dir, log_issues):
+            expected_as_of = str(ev["ts"])
+            ev_type = ev.get("type")
+            if ev_type in ("edge.proposed", "edge.resolved"):
+                pl = ev.get("payload", {})
+                edge = pl.get("edge", {})
+                ekey = (
+                    str(edge.get("src", "")),
+                    str(edge.get("type", "")),
+                    str(edge.get("dst", "")),
+                    str(edge.get("option", "")),
+                )
+                edge_states[ekey] = "proposed" if ev_type == "edge.proposed" else str(pl.get("state", ""))
+        self.assertEqual(log_issues, [])
+        self.assertIsNotNone(expected_as_of)
+
+        unresolved_keys = [k for k, st_val in edge_states.items() if st_val in ("proposed", "investigating")]
+        expected_unresolved_total = len(unresolved_keys)
+        expected_by_type = dict(sorted(Counter(k[1] for k in unresolved_keys).items()))
+        expected_shown = min(expected_unresolved_total, 10)
+        expected_unresolved_summary = {
+            "total": expected_unresolved_total,
+            "by_type": expected_by_type,
+            "shown": expected_shown,
+            "remaining": max(0, expected_unresolved_total - expected_shown),
+            "inspect_command": "quine check --verbose",
+        }
+
         c_pack, out_pack_j, err_j = run_cli(["--root", str(dogfood_root), "--lang", "zh", "pack", "--format", "json"])
         self.assertEqual(c_pack, 0, err_j)
         pack = json.loads(out_pack_j)
 
         self.assertEqual(pack["version"], __version__)
         self.assertEqual(pack["project"], "dogfood")
-        self.assertEqual(pack["as_of"], "2026-12-03T04:03:27.612Z")
+        self.assertEqual(pack["as_of"], expected_as_of)
 
         c_chk, out_chk, err_chk = run_cli(
             ["--root", str(dogfood_root), "--lang", "zh", "--json", "check", "--now", pack["as_of"]]
@@ -840,6 +876,8 @@ class TestQuinePack(unittest.TestCase):
         q_ids = [q["id"] for q in pack["open_questions"]]
         self.assertIn("Q1", q_ids)
         self.assertNotIn("Q2", q_ids)
+        q1 = next(q for q in pack["open_questions"] if q["id"] == "Q1")
+        self.assertIn("C8", q1["why_it_matters"])
 
         conc_ids = {c["id"] for c in pack["conclusions"]}
         self.assertFalse(any(cid.startswith("C") for cid in conc_ids))
@@ -850,16 +888,35 @@ class TestQuinePack(unittest.TestCase):
                 f"Expected promotable conjecture {conj_id} in todos",
             )
 
+        self.assertEqual(pack["unresolved_edges_summary"], expected_unresolved_summary)
+        self.assertEqual(expected_unresolved_total, chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0))
+
+        # Referenced unlisted nodes (e.g., C8 referenced by Q1.why_it_matters & C8->supports->G5)
+        ref_nodes = pack["referenced_nodes"]
+        self.assertEqual(pack["section_totals"]["referenced_nodes"], len(ref_nodes))
+        self.assertEqual(pack["section_counts"]["referenced_nodes"], len(ref_nodes))
+        ref_map = {r["id"]: r for r in ref_nodes}
+        self.assertIn("C8", ref_map)
+        c_show_c8, out_show_c8, err_show_c8 = run_cli(["--root", str(dogfood_root), "--json", "show", "C8"])
+        self.assertEqual(c_show_c8, 0, err_show_c8)
+        show_c8 = json.loads(out_show_c8)
         self.assertEqual(
-            pack["unresolved_edges_summary"],
+            ref_map["C8"],
             {
-                "total": 5,
-                "by_type": {"depends": 4, "supports": 1},
-                "shown": 5,
-                "remaining": 0,
-                "inspect_command": "quine check --verbose",
+                "id": "C8",
+                "kind": show_c8["kind"],
+                "validity": show_c8["validity"],
+                "deprecated": show_c8["deprecated"],
+                "statement": show_c8["statement"],
             },
         )
+        for ref_item in ref_nodes:
+            c_sh, out_sh, err_sh = run_cli(["--root", str(dogfood_root), "--json", "show", ref_item["id"]])
+            self.assertEqual(c_sh, 0, err_sh)
+            sh = json.loads(out_sh)
+            self.assertEqual(ref_item["statement"], sh["statement"])
+            self.assertEqual(ref_item["kind"], sh["kind"])
+            self.assertEqual(ref_item["validity"], sh["validity"])
 
         dec_map = {d["id"]: d for d in pack["decisions"]}
         self.assertIn("ref", dec_map["D24"]["source"])
@@ -872,6 +929,10 @@ class TestQuinePack(unittest.TestCase):
         c_md_en, out_md_en, _ = run_cli(["--root", str(dogfood_root), "--lang", "en", "pack"])
         self.assertEqual(c_md_zh, 0)
         self.assertEqual(c_md_en, 0)
+        self.assertIn(f"## 8. 引用节点（{len(ref_nodes)}/{len(ref_nodes)}）", out_md_zh)
+        self.assertIn(f"## 8. Referenced Nodes ({len(ref_nodes)}/{len(ref_nodes)})", out_md_en)
+        self.assertIn(f"- 引用节点: **C8** {show_c8['statement']} ({show_c8['kind']}, {show_c8['validity']})", out_md_zh)
+        self.assertIn(f"- Referenced node: **C8** {show_c8['statement']} ({show_c8['kind']}, {show_c8['validity']})", out_md_en)
         c5_zh = next(ln for ln in out_md_zh.splitlines() if ln.startswith("- **C5**"))
         c5_en = next(ln for ln in out_md_en.splitlines() if ln.startswith("- **C5**"))
         self.assertNotIn("]) [", c5_zh)
@@ -881,6 +942,178 @@ class TestQuinePack(unittest.TestCase):
         self.assertNotIn("quine edges", out_pack_j)
         self.assertNotIn("quine edges", out_md_zh)
         self.assertNotIn("quine edges", out_md_en)
+
+    def test_referenced_nodes_unlisted_sources_parity_and_first_truncation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ref_proj"
+            root.mkdir()
+            _init_repo(root)
+
+            events = [
+                make_event("node.created", "G1", {"kind": "goal", "statement": "Listed goal G1"}, ts_offset_ms=100),
+                make_event("node.created", "F1", {"kind": "fact", "statement": "Listed verified fact F1"}, ts_offset_ms=200),
+                make_event(
+                    "evidence.added",
+                    "F1",
+                    {
+                        "evidence_id": "ev-f1",
+                        "kind": "observation",
+                        "method": "pytest",
+                        "result": "supports",
+                        "observed_at": "2026-11-25T00:00:00Z",
+                        "reproducible": True,
+                    },
+                    ts_offset_ms=300,
+                    source={"kind": "evidence", "ref": "ev-f1"},
+                ),
+                # Unlisted conjecture C1 (should NOT false-match C10 prefix)
+                make_event(
+                    "node.created",
+                    "C1",
+                    {"kind": "conjecture", "statement": "Unmentioned prefix conjecture C1", "falsifier": "never"},
+                    ts_offset_ms=400,
+                ),
+                # Unlisted conjecture C10 referenced in Q1.why_it_matters (Chinese adjacent text without spaces)
+                make_event(
+                    "node.created",
+                    "C10",
+                    {"kind": "conjecture", "statement": "Core hypothesis referenced by Q1", "falsifier": "fails test"},
+                    ts_offset_ms=500,
+                ),
+                # Unlisted conjecture C2 referenced by UNRESOLVED_EDGE endpoint in todos
+                make_event(
+                    "node.created",
+                    "C2",
+                    {"kind": "conjecture", "statement": "Endpoint conjecture C2", "falsifier": "counterexample"},
+                    ts_offset_ms=600,
+                ),
+                # Answered question Q2 (not in open_questions) referenced in edge rationale
+                make_event("node.created", "Q2", {"kind": "question", "statement": "Answered earlier question"}, ts_offset_ms=700),
+                make_event(
+                    "question.answered",
+                    "Q2",
+                    {"answer_node": "F1", "note": "answered by F1"},
+                    ts_offset_ms=800,
+                    actor={"type": "human", "id": "author"},
+                ),
+                # Promotable conjecture C3 listed in todos -> must NOT duplicate into referenced_nodes
+                make_event(
+                    "node.created",
+                    "C3",
+                    {"kind": "conjecture", "statement": "Promotable conjecture already in todos", "falsifier": "fails"},
+                    ts_offset_ms=900,
+                ),
+                make_event(
+                    "evidence.added",
+                    "C3",
+                    {
+                        "evidence_id": "ev-c3",
+                        "kind": "observation",
+                        "method": "check",
+                        "result": "supports",
+                        "observed_at": "2026-11-25T00:00:00Z",
+                        "reproducible": True,
+                    },
+                    ts_offset_ms=1000,
+                    source={"kind": "evidence", "ref": "ev-c3"},
+                ),
+                make_event(
+                    "node.created",
+                    "Q1",
+                    {"kind": "question", "statement": "Open question Q1", "why_it_matters": "决定C10能否继续（相关 C3）"},
+                    ts_offset_ms=1100,
+                ),
+                make_event(
+                    "edge.proposed",
+                    "C2->depends->G1",
+                    {"edge": {"src": "C2", "type": "depends", "dst": "G1"}, "rationale": "follows after Q2 resolved"},
+                    ts_offset_ms=1200,
+                ),
+            ]
+            code, res = append_events_cli(root, events)
+            self.assertEqual(code, 0, res)
+
+            c_zh_j, out_zh_j, err_zh_j = run_cli(["--root", str(root), "--lang", "zh", "pack", "--format", "json"])
+            c_en_j, out_en_j, err_en_j = run_cli(["--root", str(root), "--lang", "en", "pack", "--format", "json"])
+            self.assertEqual(c_zh_j, 0, err_zh_j)
+            self.assertEqual(c_en_j, 0, err_en_j)
+            zh_obj = json.loads(out_zh_j)
+            en_obj = json.loads(out_en_j)
+
+            self.assertEqual(sorted(zh_obj.keys()), sorted(en_obj.keys()))
+            self.assertEqual(zh_obj["section_totals"], en_obj["section_totals"])
+            self.assertEqual(zh_obj["section_counts"], en_obj["section_counts"])
+            self.assertEqual(zh_obj["referenced_nodes"], en_obj["referenced_nodes"])
+            self.assertEqual([r["id"] for r in zh_obj["referenced_nodes"]], ["C2", "C10", "Q2"])
+            self.assertEqual(zh_obj["section_totals"]["referenced_nodes"], 3)
+            self.assertEqual(zh_obj["section_counts"]["referenced_nodes"], 3)
+
+            for nid in ("C2", "C10", "Q2"):
+                c_sh, out_sh, _ = run_cli(["--root", str(root), "--json", "show", nid])
+                self.assertEqual(c_sh, 0)
+                sh = json.loads(out_sh)
+                item = next(r for r in zh_obj["referenced_nodes"] if r["id"] == nid)
+                self.assertEqual(item["statement"], sh["statement"])
+                self.assertEqual(item["kind"], sh["kind"])
+                self.assertEqual(item["validity"], sh["validity"])
+
+            c_zh_m, out_zh_m, _ = run_cli(["--root", str(root), "--lang", "zh", "pack"])
+            c_en_m, out_en_m, _ = run_cli(["--root", str(root), "--lang", "en", "pack"])
+            self.assertEqual(c_zh_m, 0)
+            self.assertEqual(c_en_m, 0)
+            self.assertIn("## 8. 引用节点（3/3）", out_zh_m)
+            self.assertIn("## 8. Referenced Nodes (3/3)", out_en_m)
+            self.assertIn("- 引用节点: **C2** Endpoint conjecture C2 (conjecture, in)", out_zh_m)
+            self.assertIn("- Referenced node: **C2** Endpoint conjecture C2 (conjecture, in)", out_en_m)
+            self.assertIn("- 引用节点: **C10** Core hypothesis referenced by Q1 (conjecture, in)", out_zh_m)
+            self.assertIn("- Referenced node: **Q2** Answered earlier question (question, in)", out_en_m)
+
+            # Truncation check: referenced_nodes MUST drop before conclusions
+            _, err_min, _ = run_cli(["--root", str(root), "--lang", "zh", "pack", "--format", "json", "--max-chars", "1"])
+            min_b = _extract_min_budget(err_min)
+            budget = len(out_zh_j) - 1
+            saw_partial_ref_with_full_conclusions = False
+            saw_zero_ref_with_full_conclusions = False
+            while budget >= min_b:
+                cb, out_b, err_b = run_cli(
+                    ["--root", str(root), "--lang", "zh", "pack", "--format", "json", "--max-chars", str(budget)]
+                )
+                self.assertEqual(cb, 0, err_b)
+                obj = json.loads(out_b)
+                sc = obj["section_counts"]
+                st_tot = obj["section_totals"]
+                tb = obj["truncated_by_section"]
+                self.assertEqual(obj["truncated_count"], sum(tb.values()))
+                if sc["referenced_nodes"] > 0:
+                    self.assertEqual(sc["conclusions"], st_tot["conclusions"])
+                if 0 < sc["referenced_nodes"] < st_tot["referenced_nodes"] and sc["conclusions"] == st_tot["conclusions"]:
+                    saw_partial_ref_with_full_conclusions = True
+                    # Drops tail backwards: Q2 dropped first
+                    self.assertEqual([r["id"] for r in obj["referenced_nodes"]], ["C2", "C10"][: sc["referenced_nodes"]])
+                if sc["referenced_nodes"] == 0 and sc["conclusions"] == st_tot["conclusions"]:
+                    saw_zero_ref_with_full_conclusions = True
+                    self.assertEqual(tb["referenced_nodes"], 3)
+                budget = len(out_b) - 1
+
+            self.assertTrue(saw_partial_ref_with_full_conclusions)
+            self.assertTrue(saw_zero_ref_with_full_conclusions)
+
+            # Markdown truncation footer reports referenced_nodes for both zh and en
+            budget_zh_md = len(out_zh_m) - 20
+            c_tm_zh, out_tm_zh, _ = run_cli(
+                ["--root", str(root), "--lang", "zh", "pack", "--max-chars", str(budget_zh_md)]
+            )
+            self.assertEqual(c_tm_zh, 0)
+            self.assertIn("## 8. 引用节点（", out_tm_zh)
+            self.assertIn("已裁剪：引用节点 ", out_tm_zh)
+
+            budget_en_md = len(out_en_m) - 20
+            c_tm_en, out_tm_en, _ = run_cli(
+                ["--root", str(root), "--lang", "en", "pack", "--max-chars", str(budget_en_md)]
+            )
+            self.assertEqual(c_tm_en, 0)
+            self.assertIn("## 8. Referenced Nodes (", out_tm_en)
+            self.assertIn("Truncated: referenced_nodes ", out_tm_en)
 
     def test_pack_files_clean_of_privacy_and_legacy_name(self) -> None:
         legacy_name = bytes([100, 116, 114, 101, 101]).decode("ascii")
