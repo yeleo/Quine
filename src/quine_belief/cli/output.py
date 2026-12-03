@@ -23,11 +23,26 @@ def configure_utf8_stdio() -> None:
                 pass
 
 
+def _write_utf8_lf(text: str) -> None:
+    """Write exact UTF-8 LF text without platform CRLF expansion when buffer exists."""
+    buf = getattr(sys.stdout, "buffer", None)
+    if buf is not None:
+        sys.stdout.flush()
+        buf.write(text.encode("utf-8"))
+        buf.flush()
+    else:
+        sys.stdout.write(text)
+        sys.stdout.flush()
+
+
 def emit_json(payload: dict[str, Any]) -> None:
     """Write a single-line canonical UTF-8 JSON object to stdout."""
     out = dict(payload)
     out.setdefault("schema_version", CLI_SCHEMA_VERSION)
     line = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+    if out.get("command") == "pack":
+        _write_utf8_lf(line + "\n")
+        return
     sys.stdout.write(line + "\n")
     sys.stdout.flush()
 
@@ -496,6 +511,11 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
         lines.append(
             f"  data_dir_exists: {data['data_dir_exists']} | events_files: {data['event_files_count']} | cache_db_exists: {data['cache_db_exists']} | in_sync: {data['projection_in_sync']} | gitignore_ok: {data['gitignore_ok']}"
         )
+
+    elif command == "pack":
+        # Emit Markdown pack verbatim as exact UTF-8 LF bytes without CRLF expansion
+        _write_utf8_lf(str(data["markdown"]))
+        return
 
     elif command == "rebuild":
         for err in data.get("errors", []):

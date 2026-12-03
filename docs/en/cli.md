@@ -11,7 +11,7 @@ All subcommands accept the following flags (either before or after the subcomman
 ## Exit Codes
 
 - `0`: Success (including `check` with warnings only).
-- `1`: Business rule or gate failure (validation rejection on `append`, `check` errors, `card --verify` mismatch, missing node ID, or invalid simulation kind).
+- `1`: Business rule or gate failure (validation rejection on `append`, `check` errors, `card --verify` mismatch, missing node ID, invalid simulation kind, or `pack --max-chars` budget smaller than the un-trimmable floor `PACK_BUDGET_TOO_SMALL`).
 - `2`: Invalid CLI arguments, missing environment preconditions (e.g., `quine-data` not initialized), or unexpected runtime errors (always one clear line, never prints a traceback).
 
 ## Commands
@@ -40,3 +40,61 @@ All subcommands accept the following flags (either before or after the subcomman
   - **WARN** (exit `0` if no errors): `NEEDS_REVIEW`, `review_due`, evidence `scope` conflict, re-proposed rejected edge missing `reopen_reason`, changed evidence `file_sha256` (`STALE`, reporting whether `excerpt` is still present), `source.kind=conversation_summary` events, `NO_CONFIRMATION` (legacy AI `human_utterance` events missing `source.confirmation`), `TESTIMONY_NO_BASIS` (legacy testimony lacking `basis`/`certainty`), `HEARSAY_ONLY` (`fact` nodes backed solely by `told_by` testimony), `OPEN_QUESTION_BLOCKS` (`decision` nodes blocked by an `open` question via `confirmed depends`), `QUOTE_REUSED` (heuristic warning when the same whitespace-normalized `confirmation.quote` spans `>= 3` gated events and `>= 2` distinct subjects, emitting only event count and first 3 event IDs without echoing quote text), `QUOTE_NOT_FOUND` (when `source.ref` is a repo-relative path and `source.quote` or distinct `source.confirmation.quote` does not uniquely match), `QUOTE_NOT_IN_TRANSCRIPT` (when `--transcript` is supplied and an AI `human_utterance` quote/confirmation does not match any `role=user` message, emitting only event IDs and counts without echoing content), `SENSITIVE_PATTERN` hits in existing logs (emitting only `event_id` and pattern name, never secret content), and unresolved (`proposed`/`investigating`) edges.
 - `quine render`: Generates `quine-data/views/tree.md` and `quine-data/views/cards.md`.
 - `quine doctor`: Reports Python version, SQLite version, FTS5 availability, and `quine-data` status.
+- `quine pack [--now ISO] [--format md|json] [--max-chars N]`: Strictly read-only, deterministic session context pack built directly from event logs without reading wall-clock time or writing `events/`, `.cache/`, `views/`, or `telemetry/`. Reports project directory basename only (never full paths) and computes SHA-256 over sorted event files.
+  - `--now ISO`: Overrides baseline time `as_of` (defaults to the last event timestamp, or `null`/`(none)` on an empty store) and passes `as_of` to internal checks; invalid timestamps fail at exit `2`.
+  - `--format md|json`: Selects Markdown (default) or single-line JSON (`--format json` is equivalent to global `--json`; combining `--json` with `--format md` exits `2`).
+  - `--max-chars N`: Positive integer character budget (`<= 0` exits `2`) applied to serialized output (`md` or compact `json`, preserving JSON validity and adding `truncated_count`/`section_counts`). Never truncates `0. New-Session Notice` or `1. Header Summary` (including the baseline-time caveat and historical provenance warning count inspected via `quine check --verbose`); trims tail-backwards in priority order `conclusions -> refuted -> todos (UNRESOLVED_EDGE, then non-blocking WARN/derived, then ERROR) -> decisions (normal, then conflict/needs_review/blocked) -> open_questions -> goals`. Budgets below the un-trimmable floor fail at exit `1` with `PACK_BUDGET_TOO_SMALL` and report the exact minimum usable budget.
+
+### Example: `quine --root dogfood --lang en pack --max-chars 2500`
+
+```markdown
+# Quine Context Pack: dogfood
+
+## 0. New-Session Notice
+
+- Human-gated events (resolving depends/under edges, defining/setting options, deprecating/reaffirming nodes, testimony evidence, changing kind, answering/dropping questions) require presenting a readable summary and receiving explicit human confirmation in the current turn before writing.
+- All writes must run read-only `quine apply` preview first, present the summary and `digest`, and commit only via `--commit --expect-digest <digest>` after confirmation; never hand-edit event logs.
+- Never fabricate, alter, or reuse human `source.quote` or `source.confirmation.quote`; annotate relayed, summarized, derived, and delegated sources truthfully, never presenting a relay as direct speech.
+- Record uncertain/hedged statements as `conjecture` (with a `falsifier`) and unknowns as `question` (linked to blocked decisions); AI executes all hands-on work (Rule 24).
+
+**After reading this pack, restate the key points first before continuing work.**
+
+## 1. Header Summary
+
+- Project: `dogfood` | Quine version: `0.4.3`
+- as_of (baseline time): `2026-12-02T10:05:14.417Z`
+- Event log SHA-256: `52278e0d78c0b147f414c0b536fad0fb0701fe8950ee8849eeae7542ee0457bc`
+- Counts: nodes=59, edges=25, events=116
+- Check counts: errors=0 (none); warnings=77 (CONVERSATION_SUMMARY_SOURCE=56, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=17)
+- Note: Check results are evaluated as of `as_of` (baseline time), not live wall-clock time.
+- Note: 60 additional historical provenance warning(s); run `quine check --verbose` to inspect.
+
+## 2. Goals (4/6)
+
+- **G1**: 减少人的注意力消耗:人只提供事实并做必要决定,其余由 AI 完成。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **G2**: 任何 LLM 加 Quine,能与人从事实出发共同推演方案,并随环境变化持续迭代。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **G3**: 完全开源,方法论优先。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **G4**: 中文将逐步成为核心沟通语言,与英文同等重要。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+
+## 3. Active Decisions (0/30)
+
+- none
+
+## 4. Open Questions (0/1)
+
+- none
+
+## 5. Todos (0/13)
+
+- none
+
+## 6. Conclusions (0/13)
+
+- none
+
+## 7. Refuted Hypotheses (0/1)
+
+- none
+
+Truncated: conclusions 13, refuted 1, todos 13, decisions 30, open_questions 1, goals 2 (60 item(s) total)
+```

@@ -27,6 +27,7 @@ MESSAGES: dict[str, str] = {
     "check.failed": "Check failed with {errors} error(s) and {warnings} warning(s)",
     "render.done": "Rendered Markdown views to {views_dir}",
     "doctor.done": "Doctor completed: Python {python_version}, SQLite {sqlite_version}, FTS5={fts5}",
+    "pack.done": "Context pack generated for '{project}' ({nodes} node(s), {edges} edge(s), {events} event(s))",
     # Errors & validation
     "err.python_version": "Python >= 3.12 is required (detected {version})",
     "err.invalid_args": "Invalid arguments: {detail}",
@@ -112,6 +113,7 @@ MESSAGES: dict[str, str] = {
     "err.simulate_option_invalid": "Cannot simulate option on node '{node_id}': {detail}",
     "err.replay_unknown_line": "Replay error in {file}:{line_no}: {detail}",
     "err.transcript_invalid": "Invalid transcript entry in {path}:{line_no}: {detail}",
+    "err.pack_budget_too_small": "--max-chars {budget} is too small for header and new-session notice (minimum usable budget: {min_budget})",
     "err.internal": "Unexpected error: {detail}",
     # Warnings
     "warn.needs_review": "Node '{node_id}' needs review due to upstream state change",

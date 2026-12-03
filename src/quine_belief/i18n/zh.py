@@ -27,6 +27,7 @@ MESSAGES: dict[str, str] = {
     "check.failed": "检查失败，发现 {errors} 个错误和 {warnings} 条警告",
     "render.done": "已生成 Markdown 视图到 {views_dir}",
     "doctor.done": "环境诊断完成：Python {python_version}，SQLite {sqlite_version}，FTS5={fts5}",
+    "pack.done": "已为 '{project}' 生成上下文恢复包（{nodes} 个节点、{edges} 条边、{events} 条事件）",
     # Errors & validation
     "err.python_version": "需要 Python >= 3.12（当前检测到 {version}）",
     "err.invalid_args": "参数错误：{detail}",
@@ -112,6 +113,7 @@ MESSAGES: dict[str, str] = {
     "err.simulate_option_invalid": "无法对节点 '{node_id}' 模拟选项翻转：{detail}",
     "err.replay_unknown_line": "重放 {file}:{line_no} 发生错误：{detail}",
     "err.transcript_invalid": "对话记录 {path}:{line_no} 格式无效：{detail}",
+    "err.pack_budget_too_small": "--max-chars={budget} 小于头部与新会话须知所需最小预算（可用最小值：{min_budget}）",
     "err.internal": "发生未预期错误：{detail}",
     # Warnings
     "warn.needs_review": "节点 '{node_id}' 因上游状态变化而需要人工复核",

@@ -20,6 +20,7 @@ from quine_belief.cli.output import (
 )
 from quine_belief.core.check import run_check
 from quine_belief.core.doctor import run_doctor
+from quine_belief.core.pack import build_pack
 from quine_belief.core.errors import BusinessError, QuineError, UsageError
 from quine_belief.core.events import parse_event_input
 from quine_belief.core.graph import (
@@ -209,6 +210,25 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("render", parents=[common], help="Render Markdown views under quine-data/views/")
     sub.add_parser("doctor", parents=[common], help="Inspect Python, SQLite, FTS5, and data dir")
 
+    p_pack = sub.add_parser("pack", parents=[common], help="Generate deterministic read-only session context pack")
+    p_pack.add_argument(
+        "--now",
+        default=None,
+        help="Override baseline UTC ISO/date (defaults to last event timestamp)",
+    )
+    p_pack.add_argument(
+        "--format",
+        choices=("md", "json"),
+        default=None,
+        help="Output format: md (default) or json",
+    )
+    p_pack.add_argument(
+        "--max-chars",
+        type=int,
+        default=None,
+        help="Maximum serialized output length in characters",
+    )
+
     return parser
 
 
@@ -217,6 +237,7 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
     json_mode = "--json" in argv
     explicit_lang: str | None = None
     command: str | None = None
+    fmt_val: str | None = None
     known_cmds = {
         "init",
         "append",
@@ -235,6 +256,7 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
         "check",
         "render",
         "doctor",
+        "pack",
     }
 
     i = 0
@@ -246,9 +268,17 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
             continue
         if tok.startswith("--lang="):
             explicit_lang = tok.split("=", 1)[1]
+        elif tok == "--format" and i + 1 < len(argv):
+            fmt_val = argv[i + 1]
+            i += 2
+            continue
+        elif tok.startswith("--format="):
+            fmt_val = tok.split("=", 1)[1]
         elif command is None and tok in known_cmds:
             command = tok
         i += 1
+    if command == "pack" and fmt_val == "json":
+        json_mode = True
     return json_mode, explicit_lang, command
 
 
@@ -804,6 +834,25 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
             **res,
         }
 
+    if cmd == "pack":
+        raw_json_flag = bool(getattr(args, "json_mode", False))
+        raw_fmt = getattr(args, "format", None)
+        if raw_json_flag and raw_fmt == "md":
+            raise UsageError(
+                "INVALID_ARGS",
+                "err.invalid_args",
+                detail="cannot combine --json with --format md",
+            )
+        fmt = "json" if (raw_json_flag or raw_fmt == "json") else "md"
+        res = build_pack(
+            root,
+            lang=lang,
+            fmt=fmt,
+            now_iso=getattr(args, "now", None),
+            max_chars=getattr(args, "max_chars", None),
+        )
+        return 0, res
+
     raise UsageError("INVALID_ARGS", "err.invalid_args", detail=f"unknown command {cmd!r}")
 
 
@@ -831,8 +880,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         args = parser.parse_args(raw_argv)
         lang = resolve_lang(getattr(args, "lang", None))
-        json_mode = bool(getattr(args, "json_mode", False))
         pre_cmd = getattr(args, "command", pre_cmd)
+        json_mode = bool(getattr(args, "json_mode", False)) or (
+            pre_cmd == "pack" and getattr(args, "format", None) == "json"
+        )
         exit_code, result = _dispatch(args, lang)
         if json_mode:
             emit_json(result)

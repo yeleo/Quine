@@ -1,4 +1,4 @@
-<!-- source-sha256: abfee27fe24620f443ff5b824f34b1a1ec87ffb1e68ed86296ef6572b06f2a38 -->
+<!-- source-sha256: 136fce71b5054ab91b97f27b6136c9013f77077a98bf949ed6b27faf6b972507 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -12,7 +12,7 @@
 ## 退出码
 
 - `0`：通过或仅有警告（包括仅含 WARN 的 `check`）。
-- `1`：业务规则或门禁失败（`append` 校验拒绝、`check` 存在 ERROR、`card --verify` 摘要不一致、目标节点不存在或非法模拟类型）。
+- `1`：业务规则或门禁失败（`append` 校验拒绝、`check` 存在 ERROR、`card --verify` 摘要不一致、目标节点不存在、非法模拟类型，或 `pack --max-chars` 预算小于不可裁剪下限 `PACK_BUDGET_TOO_SMALL`）。
 - `2`：参数错误、环境前置失败（如未执行 `quine init`）或未预期异常（仅输出一行明确提示，严禁打印堆栈）。
 
 ## 子命令
@@ -41,3 +41,61 @@
   - **WARN**（无 ERROR 时退出 `0`）：`NEEDS_REVIEW`、`review_due`、证据 `scope` 冲突、重新提议被否决的边未带 `reopen_reason`、证据文件哈希已变（`STALE`，含 `excerpt` 是否仍存在）、`source.kind=conversation_summary` 事件、`NO_CONFIRMATION`（缺 `source.confirmation` 的旧 AI `human_utterance` 事件）、`TESTIMONY_NO_BASIS`（缺 `basis`/`certainty` 的旧 `testimony`）、`HEARSAY_ONLY`（仅由 `told_by` 口头证言支撑的 `fact` 节点）、`OPEN_QUESTION_BLOCKS`（被未决问题经 `confirmed depends` 阻塞的 `decision` 节点）、`QUOTE_REUSED`（启发式警告：空白规范化后的同一 `confirmation.quote` 被复用于 `>= 3` 条人工闸门事件且跨 `>= 2` 个不同 subject，仅输出涉及事件数与前 3 个事件 ID，绝不回显引文内容）、`QUOTE_NOT_FOUND`（`source.ref` 为仓库相对路径且 `source.quote` 或不同于它的 `source.confirmation.quote` 未唯一命中）、`QUOTE_NOT_IN_TRANSCRIPT`（传入 `--transcript` 时，AI 写入的 `human_utterance` 原话或确认引文未在 `role=user` 消息中命中，仅显示事件 ID 与数量，绝不回显内容）、现有日志中的 `SENSITIVE_PATTERN` 命中（按模式聚合，只显示事件 ID 与模式名，绝不显示命中内容），以及未决（`proposed`/`investigating`）边。
 - `quine render`：生成 `quine-data/views/tree.md` 与 `quine-data/views/cards.md`。
 - `quine doctor`：报告 Python 版本、SQLite 版本、FTS5 可用性及 `quine-data` 状态。
+- `quine pack [--now ISO] [--format md|json] [--max-chars N]`：严格只读、确定性的新会话上下文恢复包命令，直接从事件日志读取而不读系统时钟，也不写入 `events/`、`.cache/`、`views/` 或 `telemetry/`。项目名仅取 `--root` 的目录名（绝不输出完整本机路径），并对排序后的事件文件计算 SHA-256。
+  - `--now ISO`：显式指定统计基准时间 `as_of`（省略时取最后一个事件的时间戳；空库时为 `null`/`（无事件）`），并透传给内部检查；非法时间戳按退出码 `2` 报错。
+  - `--format md|json`：指定输出 Markdown（默认）或单行 JSON（`--format json` 与全局 `--json` 等价；同时传 `--json` 与 `--format md` 按退出码 `2` 报错）。
+  - `--max-chars N`：按正整数字符预算裁剪输出（`<= 0` 按退出码 `2` 报错）；按序列化后字符串长度计算，JSON 始终保持合法可解析并附带 `truncated_count` 与 `section_counts`。绝不裁剪 `0. 新会话须知` 与 `1. 头部概览`（含统计基准时间说明及需用 `quine check --verbose` 查看的历史来源警告条数），其余各层按优先级从尾部向前逐条裁剪：`结论卡 -> 被推翻的假设 -> 待办（UNRESOLVED_EDGE，再非阻塞 WARN/派生待办，最后 ERROR） -> 有效决策（普通决策，再含冲突/需复核/阻塞标记的决策） -> 未决问题 -> 目标`。若预算低于头部与须知最小可用值，则以退出码 `1` 返回 `PACK_BUDGET_TOO_SMALL` 并给出精确最小可用预算。
+
+### 示例：`quine --root dogfood --lang zh pack --max-chars 1600`
+
+```markdown
+# Quine 上下文恢复包：dogfood
+
+## 0. 新会话须知
+
+- 人工闸门事件（确认/否决依赖或 under 边、定义或修改选项、废弃/重申节点、testimony 证据、变更 kind、关闭或放弃问题）须先呈示可读摘要并经人在本轮明确确认后写入。
+- 所有写入须先执行 `quine apply` 只读预览并展示摘要与 `digest`，经人确认后再带 `--commit --expect-digest <digest>` 提交；不得手写或直接编辑事件日志。
+- 严禁编造、改写或复用人类 `source.quote` 与 `source.confirmation.quote`；转述、总结、派生与委托必须如实标注，绝不将转述写成作者直接说出。
+- 不确定语气记为猜想（`conjecture` 并写明 `falsifier`），不知道的缺口记为未决问题（`question` 并链接被阻塞决策）；AI 承担全部动手执行工作（规则 24）。
+
+**读完后先复述要点，再继续工作。**
+
+## 1. 头部概览
+
+- 项目名：`dogfood` | Quine 版本：`0.4.3`
+- 统计基准时间：`2026-12-02T10:05:14.417Z`
+- 事件日志摘要哈希：`52278e0d78c0b147f414c0b536fad0fb0701fe8950ee8849eeae7542ee0457bc`
+- 规模统计：节点 59、边 25、事件 116
+- 检查计数：错误 0（无）；警告 77（CONVERSATION_SUMMARY_SOURCE=56, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=17）
+- 注：检查结果以统计基准时间为准，不是实时状态。
+- 注：另有 60 条历史来源警告，用 `quine check --verbose` 查看。
+
+## 2. 目标（4/6）
+
+- **G1**: 减少人的注意力消耗:人只提供事实并做必要决定,其余由 AI 完成。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **G2**: 任何 LLM 加 Quine,能与人从事实出发共同推演方案,并随环境变化持续迭代。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **G3**: 完全开源,方法论优先。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **G4**: 中文将逐步成为核心沟通语言,与英文同等重要。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+
+## 3. 有效决策（0/30）
+
+- 无
+
+## 4. 未决问题（0/1）
+
+- 无
+
+## 5. 待办（0/13）
+
+- 无
+
+## 6. 结论卡（0/13）
+
+- 无
+
+## 7. 被推翻的假设（0/1）
+
+- 无
+
+已裁剪：结论卡 13 条、被推翻的假设 1 条、待办 13 条、有效决策 30 条、未决问题 1 条、目标 2 条（共 60 条）
+```
