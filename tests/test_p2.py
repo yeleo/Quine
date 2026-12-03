@@ -74,16 +74,20 @@ class TestP2(unittest.TestCase):
         self.assertEqual(ok_proc.returncode, 0, ok_proc.stdout + ok_proc.stderr)
         self.assertIn("dialogue-protocol.md", ok_proc.stdout)
         self.assertIn("related-work.md", ok_proc.stdout)
+        self.assertIn("OK: CHANGELOG.zh-CN.md matches CHANGELOG.md", ok_proc.stdout)
 
         with tempfile.TemporaryDirectory() as tmp:
             tmp_root = Path(tmp)
             shutil.copy2(REPO_ROOT / "README.md", tmp_root / "README.md")
             shutil.copy2(REPO_ROOT / "README.zh-CN.md", tmp_root / "README.zh-CN.md")
+            shutil.copy2(REPO_ROOT / "CHANGELOG.md", tmp_root / "CHANGELOG.md")
+            shutil.copy2(REPO_ROOT / "CHANGELOG.zh-CN.md", tmp_root / "CHANGELOG.zh-CN.md")
             shutil.copytree(REPO_ROOT / "docs", tmp_root / "docs")
             shutil.copytree(REPO_ROOT / "tools", tmp_root / "tools")
 
             en_target = tmp_root / "docs" / "en" / "dialogue-protocol.md"
-            en_target.write_text(en_target.read_text(encoding="utf-8") + "\n<!-- drift -->\n", encoding="utf-8", newline="\n")
+            orig_doc = en_target.read_text(encoding="utf-8")
+            en_target.write_text(orig_doc + "\n<!-- drift -->\n", encoding="utf-8", newline="\n")
 
             fail_proc = subprocess.run(
                 [sys.executable, str(tmp_root / "tools" / "check_docs_parity.py")],
@@ -96,6 +100,24 @@ class TestP2(unittest.TestCase):
             self.assertEqual(fail_proc.returncode, 1)
             combined = fail_proc.stdout + fail_proc.stderr
             self.assertTrue("译文过期" in combined or "stale" in combined.lower(), combined)
+
+            # Restore docs/en/dialogue-protocol.md and drift CHANGELOG.md independently
+            en_target.write_text(orig_doc, encoding="utf-8", newline="\n")
+            cl_target = tmp_root / "CHANGELOG.md"
+            cl_target.write_text(cl_target.read_text(encoding="utf-8") + "\n<!-- changelog drift -->\n", encoding="utf-8", newline="\n")
+
+            cl_fail = subprocess.run(
+                [sys.executable, str(tmp_root / "tools" / "check_docs_parity.py")],
+                cwd=str(tmp_root),
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            self.assertEqual(cl_fail.returncode, 1)
+            cl_combined = cl_fail.stdout + cl_fail.stderr
+            self.assertIn("CHANGELOG.zh-CN.md", cl_combined)
+            self.assertTrue("译文过期" in cl_combined or "stale" in cl_combined.lower(), cl_combined)
 
     def test_adapters_and_p2_zero_residual(self) -> None:
         agents = REPO_ROOT / "adapters" / "AGENTS.md"

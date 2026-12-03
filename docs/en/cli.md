@@ -7,6 +7,7 @@ All subcommands accept the following flags (either before or after the subcomman
 - `--root <DIR>`: Target project root directory containing `quine-data/` (default: `.`).
 - `--lang {en,zh}`: Output language (`--lang` > `QUINE_LANG` env var > system locale > `en`).
 - `--json`: Emit single-line JSON output containing `"schema_version": "2.0"`, `"ok"`, `"command"`, `"code"`, and localized `"message"`. Keys and `"code"` remain stable English identifiers across locales.
+- `--version`: Print `quine <version>` (from `__version__`) and exit `0` without requiring a subcommand.
 
 ## Exit Codes
 
@@ -61,7 +62,7 @@ All subcommands accept the following flags (either before or after the subcomman
 
 ## 1. Header Summary
 
-- Project: `dogfood` | Quine version: `0.4.3`
+- Project: `dogfood` | Quine version: `0.5.0`
 - as_of (baseline time): `2026-12-03T04:03:27.612Z`
 - Event log SHA-256: `5d1ec17987a73f2a556ae905a50ee86fa2c637ec61c488ea038c80bc3009456c`
 - Counts: nodes=59, edges=29, events=137

@@ -6,6 +6,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -17,8 +18,25 @@ class TestP0RenameAndFixes(unittest.TestCase):
         import quine_belief
         from quine_belief.cli.main import entrypoint
 
-        self.assertEqual(quine_belief.__version__, "0.4.3")
+        pyproject_data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+        pyproject_version = pyproject_data["project"]["version"]
+        self.assertEqual(quine_belief.__version__, pyproject_version)
         self.assertTrue(callable(entrypoint))
+
+        ver_proc = subprocess.run(
+            [sys.executable, "-m", "quine_belief", "--version"],
+            cwd=str(REPO_ROOT),
+            env={"PYTHONPATH": str(REPO_ROOT / "src")},
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(ver_proc.returncode, 0, msg=ver_proc.stderr)
+        self.assertEqual(ver_proc.stdout.strip(), f"quine {quine_belief.__version__}")
+        c_ver, out_ver, err_ver = run_cli(["--version"])
+        self.assertEqual(c_ver, 0, msg=err_ver)
+        self.assertEqual(out_ver.strip(), f"quine {quine_belief.__version__}")
 
         # Check CLI via python -m quine_belief
         proc = subprocess.run(

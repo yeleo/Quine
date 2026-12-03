@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from typing import Any, Sequence
 
-from quine_belief import CLI_SCHEMA_VERSION
+from quine_belief import CLI_SCHEMA_VERSION, __version__
 from quine_belief.cli.output import (
     configure_utf8_stdio,
     emit_error,
@@ -87,6 +87,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--root", dest="global_root", default=None, help="Project root directory (default: .)")
     parser.add_argument("--lang", choices=("en", "zh"), default=None, help="Output language")
     parser.add_argument("--json", dest="json_mode", action="store_true", help="Emit JSON output")
+    parser.add_argument(
+        "--version",
+        action="version",
+        version=f"%(prog)s {__version__}",
+        help="Show program version and exit",
+    )
 
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -912,7 +918,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         emit_error(code=exc.code, message=msg, command=pre_cmd, json_mode=json_mode)
         return exc.exit_code
     except SystemExit as exc:
-        # Handle --help clean exit 0
+        # Handle --help and --version clean exit 0
         code_val = exc.code if isinstance(exc.code, int) else 0
         return code_val
     except Exception as exc:

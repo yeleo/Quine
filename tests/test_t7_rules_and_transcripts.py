@@ -385,6 +385,8 @@ class TestT7RulesAndTranscripts(unittest.TestCase):
             tmp_root = Path(tmp)
             shutil.copy2(REPO_ROOT / "README.md", tmp_root / "README.md")
             shutil.copy2(REPO_ROOT / "README.zh-CN.md", tmp_root / "README.zh-CN.md")
+            shutil.copy2(REPO_ROOT / "CHANGELOG.md", tmp_root / "CHANGELOG.md")
+            shutil.copy2(REPO_ROOT / "CHANGELOG.zh-CN.md", tmp_root / "CHANGELOG.zh-CN.md")
             shutil.copytree(REPO_ROOT / "docs", tmp_root / "docs")
             shutil.copytree(REPO_ROOT / "tools", tmp_root / "tools")
 

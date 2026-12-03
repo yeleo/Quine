@@ -1,6 +1,6 @@
 """Quine (quine_belief): No belief is immune to revision."""
 
-__version__ = "0.4.3"
+__version__ = "0.5.0"
 CLI_SCHEMA_VERSION = "2.0"
 EVENT_SCHEMA_V = 2
 

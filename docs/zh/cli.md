@@ -1,4 +1,4 @@
-<!-- source-sha256: 9e7d90f64e0c6bb97158440b31866d3fa08955f14959d26afe4f04018f0add2f -->
+<!-- source-sha256: 29748c297eb746dd1b4dfb576d12ce6a97c52e8d9d2fa696368604aa2f8387d7 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -8,6 +8,7 @@
 - `--root <DIR>`：包含 `quine-data/` 的目标项目根目录（默认 `.`）。
 - `--lang {en,zh}`：输出语言（优先级：`--lang` > `QUINE_LANG` 环境变量 > 系统 locale > `en`）。
 - `--json`：输出单行 JSON，固定包含 `"schema_version": "2.0"`、`"ok"`、`"command"`、`"code"` 与本地化的 `"message"`。所有 JSON 键名与 `"code"` 保持稳定英文标识。
+- `--version`：读取 `__version__` 输出 `quine <版本>` 并以退出码 `0` 退出，无需传入子命令。
 
 ## 退出码
 
@@ -62,7 +63,7 @@
 
 ## 1. 头部概览
 
-- 项目名：`dogfood` | Quine 版本：`0.4.3`
+- 项目名：`dogfood` | Quine 版本：`0.5.0`
 - 统计基准时间：`2026-12-03T04:03:27.612Z`
 - 事件日志摘要哈希：`5d1ec17987a73f2a556ae905a50ee86fa2c637ec61c488ea038c80bc3009456c`
 - 规模统计：节点 59、边 29、事件 137

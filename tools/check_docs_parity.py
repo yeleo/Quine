@@ -10,6 +10,7 @@ from pathlib import Path
 
 DOC_PAIRS: tuple[tuple[str, str], ...] = (
     ("README.md", "README.zh-CN.md"),
+    ("CHANGELOG.md", "CHANGELOG.zh-CN.md"),
     ("docs/en/install.md", "docs/zh/install.md"),
     ("docs/en/data-model.md", "docs/zh/data-model.md"),
     ("docs/en/cli.md", "docs/zh/cli.md"),
