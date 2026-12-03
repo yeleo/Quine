@@ -267,13 +267,45 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertEqual(answered_q2[0]["source"]["quote"], "可以")
         self.assertEqual(answered_q2[0]["source"]["confirmation"]["quote"], "可以")
 
-        # 4. Proposed edges remain proposed
-        for src, expected_dst in (("C8", "G5"), ("D25", "G1"), ("D26", "G1"), ("D27", "G1"), ("D29", "G6"), ("D30", "Q2")):
+        # 4. T9 edge triage: 12 confirmed, 4 rejected + relinked (proposed), 1 investigating
+        expected_edge_states = (
+            ("D16", "depends", "D6", "confirmed"),
+            ("D16", "depends", "G1", "confirmed"),
+            ("D17", "depends", "D1", "confirmed"),
+            ("D17", "depends", "F1", "investigating"),
+            ("D18", "depends", "D8", "confirmed"),
+            ("D18", "depends", "G1", "confirmed"),
+            ("D19", "depends", "G2", "confirmed"),
+            ("D19", "depends", "G4", "confirmed"),
+            ("D20", "depends", "G1", "confirmed"),
+            ("D21", "depends", "G1", "confirmed"),
+            ("D24", "depends", "D23", "confirmed"),
+            ("D25", "depends", "G1", "confirmed"),
+            ("D29", "depends", "G6", "confirmed"),
+            ("C8", "depends", "G5", "rejected"),
+            ("C8", "supports", "G5", "proposed"),
+            ("D26", "depends", "G1", "rejected"),
+            ("D26", "depends", "G2", "proposed"),
+            ("D27", "depends", "G1", "rejected"),
+            ("D27", "depends", "G2", "proposed"),
+            ("D30", "depends", "Q2", "rejected"),
+            ("D30", "depends", "F13", "proposed"),
+        )
+        for src, etype, expected_dst, expected_state in expected_edge_states:
+            if src not in shows:
+                c_s, out_s, err_s = run_cli(["--root", str(dogfood_root), "--json", "show", src])
+                self.assertEqual(c_s, 0, msg=f"show {src} failed: {out_s} {err_s}")
+                shows[src] = json.loads(out_s)
             outgoing = shows[src]["edges"]["outgoing"]
             self.assertTrue(
-                any(e["dst"] == expected_dst and e["state"] == "proposed" for e in outgoing),
-                msg=f"expected proposed edge {src}->{expected_dst} in {outgoing}",
+                any(
+                    e["type"] == etype and e["dst"] == expected_dst and e["state"] == expected_state
+                    for e in outgoing
+                ),
+                msg=f"expected {src}-[{etype}:{expected_state}]->{expected_dst} in {outgoing}",
             )
+        self.assertEqual(chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0), 5)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 1)
 
         # 5. Offline CI parity check: rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github
         with tempfile.TemporaryDirectory() as tmp:
@@ -305,11 +337,12 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
                     "0003-t7-nodes.json",
                     "0004-post-push-fact.json",
                     "0005-t8-f13-q2-d30.json",
+                    "0006-t9-edge-triage.json",
                 ],
             )
             self.assertEqual(rebuild_summary["nodes"], 59)
-            self.assertEqual(rebuild_summary["edges"], 25)
-            self.assertEqual(rebuild_summary["total_events"], 113)
+            self.assertEqual(rebuild_summary["edges"], 29)
+            self.assertEqual(rebuild_summary["total_events"], 134)
             self.assertEqual(rebuild_summary["errors"], 0)
             c_tchk, out_tchk, _ = run_cli(["--root", tmp, "--json", "check"])
             self.assertEqual(c_tchk, 0, msg=out_tchk)

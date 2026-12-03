@@ -3,9 +3,9 @@
 ## 概览统计
 
 - 节点数: 59
-- 边数: 25
+- 边数: 29
 - 活跃冲突: 0
-- 待定/调查中边: 17
+- 待定/调查中边: 5
 
 ## 节点列表（按类型）
 
@@ -88,6 +88,18 @@
 - `D1` -> `depends` -> `F3`
 - `D13` -> `depends` -> `C6`
 - `D13` -> `depends` -> `F7`
+- `D16` -> `depends` -> `D6`
+- `D16` -> `depends` -> `G1`
+- `D17` -> `depends` -> `D1`
+- `D18` -> `depends` -> `D8`
+- `D18` -> `depends` -> `G1`
+- `D19` -> `depends` -> `G2`
+- `D19` -> `depends` -> `G4`
+- `D20` -> `depends` -> `G1`
+- `D21` -> `depends` -> `G1`
+- `D24` -> `depends` -> `D23`
+- `D25` -> `depends` -> `G1`
+- `D29` -> `depends` -> `G6`
 - `D3` -> `depends` -> `D9`
 - `D5` -> `depends` -> `D9`
 - `D5` -> `depends` -> `F5`
@@ -95,28 +107,32 @@
 
 ## 全部关系边
 
-- `C8` -[depends, `proposed`]-> `G5`
+- `C8` -[depends, `rejected`]-> `G5`
+- `C8` -[supports, `proposed`]-> `G5`
 - `D1` -[depends, `confirmed`]-> `F3`
 - `D13` -[depends, `confirmed`]-> `C6`
 - `D13` -[depends, `confirmed`]-> `F7`
 - `D15` -[under[3.12], `confirmed`]-> `D5`
-- `D16` -[depends, `proposed`]-> `D6`
-- `D16` -[depends, `proposed`]-> `G1`
-- `D17` -[depends, `proposed`]-> `D1`
-- `D17` -[depends, `proposed`]-> `F1`
-- `D18` -[depends, `proposed`]-> `D8`
-- `D18` -[depends, `proposed`]-> `G1`
-- `D19` -[depends, `proposed`]-> `G2`
-- `D19` -[depends, `proposed`]-> `G4`
-- `D20` -[depends, `proposed`]-> `G1`
-- `D21` -[depends, `proposed`]-> `G1`
-- `D24` -[depends, `proposed`]-> `D23`
-- `D25` -[depends, `proposed`]-> `G1`
-- `D26` -[depends, `proposed`]-> `G1`
-- `D27` -[depends, `proposed`]-> `G1`
-- `D29` -[depends, `proposed`]-> `G6`
+- `D16` -[depends, `confirmed`]-> `D6`
+- `D16` -[depends, `confirmed`]-> `G1`
+- `D17` -[depends, `confirmed`]-> `D1`
+- `D17` -[depends, `investigating`]-> `F1`
+- `D18` -[depends, `confirmed`]-> `D8`
+- `D18` -[depends, `confirmed`]-> `G1`
+- `D19` -[depends, `confirmed`]-> `G2`
+- `D19` -[depends, `confirmed`]-> `G4`
+- `D20` -[depends, `confirmed`]-> `G1`
+- `D21` -[depends, `confirmed`]-> `G1`
+- `D24` -[depends, `confirmed`]-> `D23`
+- `D25` -[depends, `confirmed`]-> `G1`
+- `D26` -[depends, `rejected`]-> `G1`
+- `D26` -[depends, `proposed`]-> `G2`
+- `D27` -[depends, `rejected`]-> `G1`
+- `D27` -[depends, `proposed`]-> `G2`
+- `D29` -[depends, `confirmed`]-> `G6`
 - `D3` -[depends, `confirmed`]-> `D9`
-- `D30` -[depends, `proposed`]-> `Q2`
+- `D30` -[depends, `proposed`]-> `F13`
+- `D30` -[depends, `rejected`]-> `Q2`
 - `D5` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `F5`
 - `D8` -[depends, `confirmed`]-> `G1`

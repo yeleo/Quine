@@ -223,6 +223,7 @@ def rebuild_dogfood_store(
         ("0003-", "quine-t7-bootstrap"),
         ("0004-", "quine-t7-release"),
         ("0005-", "quine-t8"),
+        ("0006-", "quine-t9"),
     )
     for op_file in sorted(ops_dir.glob("*.json")):
         actor_id = next(

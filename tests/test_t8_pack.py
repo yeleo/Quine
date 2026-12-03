@@ -811,7 +811,7 @@ class TestQuinePack(unittest.TestCase):
 
         self.assertEqual(pack["version"], __version__)
         self.assertEqual(pack["project"], "dogfood")
-        self.assertEqual(pack["as_of"], "2026-12-02T10:05:14.417Z")
+        self.assertEqual(pack["as_of"], "2026-12-03T04:03:27.612Z")
 
         c_chk, out_chk, err_chk = run_cli(
             ["--root", str(dogfood_root), "--lang", "zh", "--json", "check", "--now", pack["as_of"]]
@@ -853,10 +853,10 @@ class TestQuinePack(unittest.TestCase):
         self.assertEqual(
             pack["unresolved_edges_summary"],
             {
-                "total": 17,
-                "by_type": {"depends": 17},
-                "shown": 10,
-                "remaining": 7,
+                "total": 5,
+                "by_type": {"depends": 4, "supports": 1},
+                "shown": 5,
+                "remaining": 0,
                 "inspect_command": "quine check --verbose",
             },
         )

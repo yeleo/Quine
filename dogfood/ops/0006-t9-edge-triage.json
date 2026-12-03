@@ -1,0 +1,355 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "resolve_edge",
+      "src": "D16",
+      "dst": "D6",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D16 -[depends]-> D6（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D16 -[depends]-> D6：D16 的决策分支模型（selection=single|multi 与唯一 confirmed under 边构成无环子树，选项翻案时整棵子树失效）直接建立在 D6 确立的四类节点（含决策）与 AI 提议三态（确认、否决、需要调查）机制之上。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D16",
+      "dst": "G1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D16 -[depends]-> G1（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D16 -[depends]-> G1：D16 通过 selection=single|multi 与唯一 confirmed under 子树在选项翻案时自动使整棵子树失效，从而实现 G1 减少人的注意力消耗（人只提供事实并做必要决定，其余由 AI 完成）。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D17",
+      "dst": "D1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D17 -[depends]-> D1（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D17 -[depends]-> D1：D17 的需复核判定（基于直接上游 state_ts(u) > ack_ts(n) 及语义/选项/有效性变更与置信度降级）依赖于 D1 确立的文本事件日志（JSON Lines）真相源与 SQLite 可重建投影所提供的事件时间戳体系。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D18",
+      "dst": "D8",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D18 -[depends]-> D8（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D18 -[depends]-> D8：D18 通过 actor/source 与 quote 唯一性校验防止人工闸门事件无意越界（真正的防伪强制性依赖代码评审与分支保护），直接承接 D8 的验证分级原则（只读验证 AI 自主运行，有副作用的需人批准）。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D18",
+      "dst": "G1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D18 -[depends]-> G1（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D18 -[depends]-> G1：D18 的人工闸门校验机制通过轻量级防无意越界守卫 G1“人只提供事实并做必要决定，其余由 AI 完成”的人机权责边界。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D19",
+      "dst": "G2",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D19 -[depends]-> G2（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D19 -[depends]-> G2：D19 以完整对话协议为唯一真相源、仅提供薄适配层（AGENTS.md + SKILL.md），正是为了实现 G2“任何 LLM 加 Quine，能与人从事实出发共同推演方案，并随环境变化持续迭代”。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D19",
+      "dst": "G4",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D19 -[depends]-> G4（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D19 -[depends]-> G4：D19 采用双语完整对话协议（docs/{en,zh}/dialogue-protocol.md）作为唯一真相源，直接取决于 G4“中文将逐步成为核心沟通语言，与英文同等重要”。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D20",
+      "dst": "G1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D20 -[depends]-> G1（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D20 -[depends]-> G1：D20 让 AI 通过高层命令 quine apply 写入并默认预览、提交时校验摘要一致（长文本走 stdin 或文件、支持批量），直接服务于 G1 减少人的注意力消耗、由 AI 完成操作。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D21",
+      "dst": "G1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D21 -[depends]-> G1（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D21 -[depends]-> G1：D21 规定委托来源（delegated）只适用于决策、事实不能被委托且不强制复核、拿不准就再问人，直接实现 G1“减少人的注意力消耗：人只提供事实并做必要决定，其余由 AI 完成”。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D24",
+      "dst": "D23",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D24 -[depends]-> D23（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D24 -[depends]-> D23：D24（T4 中先实现高层命令，再做适配器）直接细化并依赖于 D23 确立的总体路线（先完成自举，再为 Antigravity、Claude Code、dsh、Codex 等平台做适配，最后在实际项目中测试）。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D25",
+      "dst": "G1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D25 -[depends]-> G1（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D25 -[depends]-> G1：D25 要求事实落地中人对复述的确认回答单独记为一条原话（source.confirmation）并与最初原话一起保存，以一次确认定准人类提供的事实，服务于 G1“人只提供事实并做必要决定，其余由 AI 完成”。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D29",
+      "dst": "G6",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "确认 D29 -[depends]-> G6（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "确认 D29 -[depends]-> G6：D29（AI 不要求人类运行命令、编辑文件或点击设置；确实只有人才能做的事如登录、双因素、凭据以及批准不可逆动作，AI 必须说明原因并给出最小操作）直接落地 G6“人类只负责提供最基础的事实、决策、目标等信息；所有需要动手的工作都交给 AI 模型完成”。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "C8",
+      "dst": "G5",
+      "type": "depends",
+      "state": "rejected",
+      "note": "否决 C8 -[depends]-> G5，另提 C8 -[supports]-> G5（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "否决 C8 -[depends]-> G5：C8（在同等人力与 token 预算下，于一个复杂项目、至少两个模型上使用 Quine 优于强基线）是带证伪条件的实证猜想，其真伪不逻辑依赖于目标 G5（证明 Quine 的价值与发表论文），而是检验并支撑 G5，故否决 depends 并改提 C8 -[supports]-> G5。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D26",
+      "dst": "G1",
+      "type": "depends",
+      "state": "rejected",
+      "note": "否决 D26 -[depends]-> G1，另提 D26 -[depends]-> G2（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "否决 D26 -[depends]-> G1：D26（带不确定语气的话默认记为猜想；人明确说确定或亲眼所见才记为事实）保证从真实可靠的前提出发进行推理，并非服务 G1 的节省注意力，而直接依赖于 G2“能与人从事实出发共同推演方案”，故否决连向 G1 并改提 D26 -[depends]-> G2。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D27",
+      "dst": "G1",
+      "type": "depends",
+      "state": "rejected",
+      "note": "否决 D27 -[depends]-> G1，另提 D27 -[depends]-> G2（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "否决 D27 -[depends]-> G1：D27（新增“未决问题”节点类型 question，依赖它的决策被标记）防止在事实未知时凭空假设并阻塞相关决策，直接服务于 G2“从事实出发共同推演方案并随环境变化持续迭代”而非 G1 节省注意力，故否决连向 G1 并改提 D27 -[depends]-> G2。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D30",
+      "dst": "Q2",
+      "type": "depends",
+      "state": "rejected",
+      "note": "否决 D30 -[depends]-> Q2，另提 D30 -[depends]-> F13（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "否决 D30 -[depends]-> Q2：Q2 已由 F13 回答关闭，且原边系 T5.5 Hydrogen 自行写入未经复核；T8 修订后的 D30（已推送 main 且保留 v0.4.2 指向 f6534c1 不动）若继续依赖 Q2 会因 Q2.state_ts > D30.ack_ts 平白触发 needs_review，故否决并改提依赖回答事实 F13。"
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D17",
+      "dst": "F1",
+      "type": "depends",
+      "state": "investigating",
+      "note": "将 D17 -[depends]-> F1 置为 investigating（作者确认推荐方案）。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "没啥问题  按照推荐来",
+        "ref": "作者对推荐方案的回复,经第二个 AI(Claude)转述",
+        "confirmation": {
+          "quote": "没啥问题  按照推荐来",
+          "same_as_quote": true,
+          "readback": "将 D17 -[depends]-> F1 置为 investigating：两端陈述看不出直接联系,信息不足（D17 为需复核基于直接上游 state_ts(u) > ack_ts(n) 判定；F1 为 AI 算力耐心近似不受限但单次推理上下文有限需索引分片保证全量检查不遗漏）。"
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "C8",
+      "dst": "G5",
+      "type": "supports",
+      "rationale": "评估猜想 C8（在同等人力与 token 预算下使用 Quine 优于强基线）通过实证对比直接支撑研究目标 G5（证明 Quine 价值并形成论文）。",
+      "source": {
+        "kind": "derivation",
+        "ref": "T9 阶段二,依据作者确认的推荐方案改连,待作者另行确认"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D26",
+      "dst": "G2",
+      "type": "depends",
+      "rationale": "决策 D26（不确定语气记为猜想、明确确定或亲见才记为事实）确保前提可靠，直接依赖于目标 G2（从事实出发共同推演方案并持续迭代）。",
+      "source": {
+        "kind": "derivation",
+        "ref": "T9 阶段二,依据作者确认的推荐方案改连,待作者另行确认"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D27",
+      "dst": "G2",
+      "type": "depends",
+      "rationale": "决策 D27（新增未决问题节点并标记依赖它的决策）显式拦截未知前提，直接依赖于目标 G2（从事实出发共同推演方案并持续迭代）。",
+      "source": {
+        "kind": "derivation",
+        "ref": "T9 阶段二,依据作者确认的推荐方案改连,待作者另行确认"
+      }
+    },
+    {
+      "op": "link",
+      "src": "D30",
+      "dst": "F13",
+      "type": "depends",
+      "rationale": "Q2 已由 F13 回答；D30 维持 main 公开推送并保留历史标签 v0.4.2 指向 f6534c1 不动，逻辑上以 F13 在 498b2b1 的通用隐私扫描实证结果（提交元数据/标签对象/工作树 0 命中，残留 6 处仅在未重写历史对象中）为依据。",
+      "source": {
+        "kind": "derivation",
+        "ref": "T9 阶段二,依据作者确认的推荐方案改连,待作者另行确认"
+      }
+    }
+  ]
+}

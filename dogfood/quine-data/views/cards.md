@@ -118,7 +118,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `b80f3d454afc5b28aa87a7cf09f126716157b4881a4fa990330dce6682b11c27`
+- 状态摘要: `67a273ba827c6a8d57659987fabb4f2185ca23fc63bf88ed0f5498daa34695b0`
 
 ## D1
 
@@ -236,9 +236,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: D6(in), G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `5d7b7b53a57b19eaa70254ea55267cf50349f046e62f871236dbdcf51aaa94af`
+- 状态摘要: `5467e6d6281f01ca4d655dcd6ea32407af4413cf880baac514edd87d720f163e`
 
 ## D17
 
@@ -251,9 +251,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: D1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `70d0a18150db559d5803df9f9fe2fccb9547c1ecc299fd30a10f250d44292ad9`
+- 状态摘要: `399c7efb2398ac9c9da7a3fd6f016cbf5e9a5818692d552872a490a96cef05ce`
 
 ## D18
 
@@ -266,9 +266,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: D8(in), G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `9a8f0189d69c0214d90442009b695eb6e3c695e01db3394c3d9fe93119a370f0`
+- 状态摘要: `9438b36b00f4ef32092929e20c34dc98025302b09c63e48bdb7f8a02dd5ee7e7`
 
 ## D19
 
@@ -281,9 +281,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: G2(in), G4(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `0eb180545a84fefd920dc49cdc44190d8276cd3ab76dd15d50fd6b6b00d527ad`
+- 状态摘要: `d8032bb0381d0f9021208cad52203f067c868319f9d57273e850baf93000315f`
 
 ## D2
 
@@ -311,9 +311,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `bf226347c8435108f5b829121610dac1878555fb7bf9d51ee80d8fbf244f0fb6`
+- 状态摘要: `46b536dff80fa8e3160a1ed0d4f1316b0913bc2fea306c8f50dd5607e96b8d2d`
 
 ## D21
 
@@ -326,9 +326,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `a9bfba390c4e6da2e860a5b7b0c5499c2f3e19c8fe2a7863038d6e00a1b27ad9`
+- 状态摘要: `41d1ba53ebbf7d2b9d8b77cfdd1231c6ff73957ffb9fadd693eb64cd5788f3dd`
 
 ## D22
 
@@ -371,9 +371,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: D23(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `025b8a91ee9d1c1d6661e5a9c87e487b3a7160e5a1dc4fa0cb035714e10a97b1`
+- 状态摘要: `3a7945b1ac1e0a28438fe8fb0f831a51ceb16f2105dbfed2407899eebb31ea1f`
 
 ## D25
 
@@ -386,9 +386,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `d6ee92fbeeead09627752a10bbe07229fe689001f2be84c7057ee4bdd7d3557e`
+- 状态摘要: `6f7d76450bde53ffd81dbfbc4082742cc333160c04410d600afaf9b0f876c658`
 
 ## D26
 
@@ -403,7 +403,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `7a704e65824a70883cb61a3400e8235f1bdf551a6d6c6eec72de7e6a0ad2e2b6`
+- 状态摘要: `fc3771fbe59d192b1d82958cb8f0147f5860a4812e5643eb6f8d9cf56b11c783`
 
 ## D27
 
@@ -418,7 +418,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `63646ee81fbf0de689e7e58bc58861030ba7e0f86d34fe5291c18b5e210aba63`
+- 状态摘要: `bd14675c16fdc5b94ed303927a345188f3e8ecc791f1599003fb4e725e1ed970`
 
 ## D28
 
@@ -446,9 +446,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: G6(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `3f98bbba7b5c50bc6ba6008d7635d28db2682e1f5c01203e19370ca420ee400d`
+- 状态摘要: `58d9ee5cdae5a79f68e7b9017b5f608f95d25f51d3f9d43024113356ac023764`
 
 ## D3
 
@@ -478,7 +478,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `80d39aa1ab9b14d942915e9a34e5d654dab1eb797e081fec57dccf1a541d4069`
+- 状态摘要: `be184c7a93ac36285a3ebda7f615ee68c24157e6009807e1662c474817334142`
 
 ## D4
 

@@ -1,4 +1,4 @@
-<!-- source-sha256: 0dc6029e18096d9db23fc51c966f1da05a3cb665fa2662e69680f6f01f439dbe -->
+<!-- source-sha256: 6326d11f185f585ccbb5a5cc80ed291fe9652d638f720eec8f6a0f07ce9c9233 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -63,10 +63,10 @@
 ## 1. 头部概览
 
 - 项目名：`dogfood` | Quine 版本：`0.4.3`
-- 统计基准时间：`2026-12-02T10:05:14.417Z`
-- 事件日志摘要哈希：`52278e0d78c0b147f414c0b536fad0fb0701fe8950ee8849eeae7542ee0457bc`
-- 规模统计：节点 59、边 25、事件 116
-- 检查计数：错误 0（无）；警告 77（CONVERSATION_SUMMARY_SOURCE=56, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=17）
+- 统计基准时间：`2026-12-03T04:03:27.612Z`
+- 事件日志摘要哈希：`5d1ec17987a73f2a556ae905a50ee86fa2c637ec61c488ea038c80bc3009456c`
+- 规模统计：节点 59、边 29、事件 137
+- 检查计数：错误 0（无）；警告 66（CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=1, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=5）
 - 注：检查结果以统计基准时间为准，不是实时状态。
 - 注：另有 60 条历史来源警告，用 `quine check --verbose` 查看。
 
@@ -85,7 +85,7 @@
 
 - 无
 
-## 5. 待办（0/13）
+## 5. 待办（0/9）
 
 - 无
 
@@ -97,7 +97,7 @@
 
 - 无
 
-已裁剪：结论卡 13 条、被推翻的假设 1 条、待办 13 条、有效决策 30 条、未决问题 1 条、目标 2 条（共 60 条）
+已裁剪：结论卡 13 条、被推翻的假设 1 条、待办 9 条、有效决策 30 条、未决问题 1 条、目标 2 条（共 56 条）
 ```
 
 未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 被推翻的假设（1/1）` 节示例：
