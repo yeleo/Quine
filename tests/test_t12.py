@@ -188,3 +188,25 @@ class TestT12ErrorNextSteps(unittest.TestCase):
                 self.assertTrue(conf[k].strip())
             self.assertIn("accepted_as_is", conf["first_reaction"])
             self.assertIn("edited", conf["first_reaction"])
+
+    def test_t12_readme_five_minute_quickstart_links(self) -> None:
+        en_text = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+        zh_text = (Path(__file__).resolve().parent.parent / "README.zh-CN.md").read_text(encoding="utf-8")
+        for tok in (
+            "Five-minute quickstart",
+            "docs/en/install.md",
+            "docs/en/cli.md",
+            "docs/en/dialogue-examples.md",
+            "quine ops-example",
+            "quine ops-schema",
+        ):
+            self.assertIn(tok, en_text)
+        for tok in (
+            "五分钟上手",
+            "docs/zh/install.md",
+            "docs/zh/cli.md",
+            "docs/zh/dialogue-examples.md",
+            "quine ops-example",
+            "quine ops-schema",
+        ):
+            self.assertIn(tok, zh_text)

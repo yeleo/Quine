@@ -1,4 +1,4 @@
-<!-- source-sha256: 15785f8fe10e0ee6aa37f692e49aece6413fbf66ca3e296f8235fe9b62e81a70 -->
+<!-- source-sha256: d65f1faf81c0509a8c2c9e6dbb8dbb939d3f4df458f54fc5fe871cc9b5f81b5c -->
 # Quine(蒯因)
 
 > **没有任何信念可以免于修正。**
@@ -22,6 +22,13 @@ Quine 是你和 AI 共用的一本笔记,它记得"为什么"。
 ## 一个小例子
 
 我们自己的项目就把决策存在 Quine 里。一条事实:*Python 3.10 已停止维护。* 一条建立在它之上的决策:*要求 Python 3.12 及以上。* 如果以后有人推翻了这条事实,这条决策会被标记为"建立在已被推翻的前提上",它下游的一切也会出现在影响报告里。
+
+## 五分钟上手
+
+1. **安装与环境检查：** [`docs/zh/install.md`](docs/zh/install.md)（虚拟环境、`pip install .` 与 `quine --json doctor`）。
+2. **编写第一个操作文件（`quine-ops/1`）：** 从 `quine ops-example`（起步示例流或单操作模板）与 `quine ops-schema`（信封、`source.confirmation` 字段与全部 20 种操作说明）起步，先预览再 `--commit --expect-digest`。
+3. **查看完整 AI–人协作示范：** [`docs/zh/dialogue-examples.md`](docs/zh/dialogue-examples.md)。
+4. **查阅命令参考与校验规则：** [`docs/zh/cli.md`](docs/zh/cli.md)。
 
 ## 适合谁
 
