@@ -6,7 +6,7 @@ MESSAGES: dict[str, str] = {
     "append.done": "Appended {count} event(s) to event log",
     "apply.preview_done": "Preview: {op_count} operation(s) -> {event_count} event(s), 0 files written",
     "apply.commit_done": "Committed {op_count} operation(s) ({event_count} event(s) written)",
-    "apply.actor_default_notice": "Notice: no --actor-* flags or QUINE_ACTOR_* env vars set; using default actor {{\"type\":\"ai\",\"id\":\"unspecified\"}}",
+    "apply.actor_default_notice": "Notice: no --actor-* flags or QUINE_ACTOR_* env vars set; using default actor {\"type\":\"ai\",\"id\":\"unspecified\"}",
     "ops_schema.done": "Operations format specification ({schema})",
     "ops_example.done": "Operations example ({schema})",
     "next_id.done": "Next available ID for {kind}: {next_id}",

@@ -210,3 +210,37 @@ class TestT12ErrorNextSteps(unittest.TestCase):
             "quine ops-schema",
         ):
             self.assertIn(tok, zh_text)
+
+    def test_t12_default_actor_notice_no_double_braces(self) -> None:
+        root = self._init_root()
+        ops = {
+            "schema": "quine-ops/1",
+            "ops": [
+                {
+                    "op": "add_node",
+                    "kind": "conjecture",
+                    "statement": "Check default actor notice braces",
+                    "falsifier": "Braces test fails",
+                    "source": {"kind": "derivation"},
+                }
+            ],
+        }
+        for lang in ("en", "zh"):
+            code_h, out_h, _ = run_cli(
+                ["--root", str(root), "--lang", lang, "apply"],
+                stdin_text=json.dumps(ops),
+            )
+            self.assertEqual(code_h, 0, msg=out_h)
+            self.assertIn('{"type":"ai","id":"unspecified"}', out_h)
+            self.assertNotIn("{{", out_h)
+            self.assertNotIn("}}", out_h)
+
+            code_j, out_j, _ = run_cli(
+                ["--root", str(root), "--lang", lang, "--json", "apply"],
+                stdin_text=json.dumps(ops),
+            )
+            self.assertEqual(code_j, 0, msg=out_j)
+            notice = json.loads(out_j)["actor_notice"]
+            self.assertEqual(notice.count('{"type":"ai","id":"unspecified"}'), 1)
+            self.assertNotIn("{{", notice)
+            self.assertNotIn("}}", notice)

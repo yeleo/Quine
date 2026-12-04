@@ -6,7 +6,7 @@ MESSAGES: dict[str, str] = {
     "append.done": "已追加 {count} 条事件到事件日志",
     "apply.preview_done": "预览通过：{op_count} 个操作（预计 {event_count} 条事件），未写入任何文件",
     "apply.commit_done": "已提交 {op_count} 个操作（共写入 {event_count} 条事件）",
-    "apply.actor_default_notice": "提示：未提供 --actor-* 参数或 QUINE_ACTOR_* 环境变量，使用默认 actor {{\"type\":\"ai\",\"id\":\"unspecified\"}}",
+    "apply.actor_default_notice": "提示：未提供 --actor-* 参数或 QUINE_ACTOR_* 环境变量，使用默认 actor {\"type\":\"ai\",\"id\":\"unspecified\"}",
     "ops_schema.done": "操作文件格式说明（{schema}）",
     "ops_example.done": "操作文件示例（{schema}）",
     "next_id.done": "{kind} 的下一个可用 ID：{next_id}",
