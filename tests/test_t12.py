@@ -169,3 +169,22 @@ class TestT12ErrorNextSteps(unittest.TestCase):
             self.assertEqual(res["code"], "NODE_NOT_FOUND")
             for tok in req_tokens:
                 self.assertIn(tok, res["message"], msg=res)
+
+    def test_t12_ops_schema_documents_source_confirmation_fields(self) -> None:
+        conf_keys = ("quote", "readback", "same_as_quote", "first_reaction", "rounds")
+        for lang in ("en", "zh"):
+            code_h, out_h, _ = run_cli(["--lang", lang, "ops-schema"])
+            self.assertEqual(code_h, 0)
+            self.assertIn("source.confirmation", out_h)
+            for k in conf_keys:
+                self.assertIn(k, out_h, msg=f"missing {k} in human {lang} ops-schema")
+
+            code_j, out_j, _ = run_cli(["--lang", lang, "--json", "ops-schema"])
+            self.assertEqual(code_j, 0)
+            conf = json.loads(out_j)["ops_schema"]["source_schema"]["confirmation"]
+            self.assertEqual(set(conf.keys()), set(conf_keys))
+            for k in conf_keys:
+                self.assertIsInstance(conf[k], str)
+                self.assertTrue(conf[k].strip())
+            self.assertIn("accepted_as_is", conf["first_reaction"])
+            self.assertIn("edited", conf["first_reaction"])

@@ -1172,30 +1172,49 @@ def get_ops_schema(lang: str) -> dict[str, Any]:
             "source_optional": True,
             "notes": spec["notes_zh"] if lang == "zh" else spec["notes_en"],
         }
-    return {
-        "schema": OPS_SCHEMA_VERSION,
-        "envelope_fields": {
-            "schema": f"Must be {OPS_SCHEMA_VERSION!r}",
-            "ops": "Non-empty array of operation objects (each with 'op' and optional 'source')",
-        },
-        "source_schema": {
+    zh_mode = lang == "zh"
+    source_schema = (
+        {
+            "kind": sorted({"human_utterance", "conversation_summary", "evidence", "derivation", "delegated"}),
+            "quote": "可选原话（当 actor.type='ai' 且 source.kind='human_utterance'，或人工闸门/promote/delegated 事件时必填非空原文）",
+            "confirmation": {
+                "quote": "人对 AI 复述文本的确认原话（actor.type='ai' 且 source.kind='human_utterance' 时必填；若 same_as_quote=true 且直接回复 AI 所列选项或复述，可省略）",
+                "readback": "AI 呈现给人看的复述内容（与 confirmation.quote 配套；当 same_as_quote=true 时可省略）",
+                "same_as_quote": "布尔值（默认 false）；仅当 source.quote 本身就是人对 AI 所列选项或复述的直接回答时才可设为 true",
+                "first_reaction": f"人对首次复述的第一反应，可选值：{' | '.join(sorted(CONFIRMATION_FIRST_REACTIONS))}（accepted_as_is=一次认可，edited=经人修改后确认）",
+                "rounds": "可选正整数（>= 1），记录该条确认共经过多少轮复述/确认对话",
+            },
+            "ref": "可选对话引用标识或仓库内相对文件路径",
+            "rationale": "当 source.kind='delegated' 时必填，说明 AI 作出委托决策的理由",
+        }
+        if zh_mode
+        else {
             "kind": sorted({"human_utterance", "conversation_summary", "evidence", "derivation", "delegated"}),
             "quote": "Optional verbatim quote (required for human_utterance authored by ai or on gated events, promote, and delegated)",
             "confirmation": {
                 "quote": "Human reply confirming the AI read-back paraphrase (required when actor.type='ai' and source.kind='human_utterance'; optional if same_as_quote=true)",
                 "readback": "Exact paraphrase text shown to the human (may be omitted when same_as_quote=true)",
                 "same_as_quote": "Boolean (default false); true iff source.quote directly answers an AI option list or read-back",
-                "first_reaction": sorted(CONFIRMATION_FIRST_REACTIONS),
-                "rounds": "Optional integer >= 1",
+                "first_reaction": f"Human's first reaction to the initial read-back: {' | '.join(sorted(CONFIRMATION_FIRST_REACTIONS))}",
+                "rounds": "Optional integer >= 1 counting read-back/confirmation rounds",
             },
             "ref": "Optional dialogue ref or repo-relative file path",
             "rationale": "Required for source.kind='delegated'; explanation of AI recommendation",
+        }
+    )
+    return {
+        "schema": OPS_SCHEMA_VERSION,
+        "envelope_fields": {
+            "schema": f"Must be {OPS_SCHEMA_VERSION!r}",
+            "ops": "Non-empty array of operation objects (each with 'op' and optional 'source')",
         },
+        "source_schema": source_schema,
         "enums": {
             "node.kind": sorted(NODE_KINDS),
             "question.status": sorted(QUESTION_STATUSES),
             "decision.selection": sorted(DECISION_SELECTIONS),
             "option.state": sorted(OPTION_STATES),
+            "confirmation.first_reaction": sorted(CONFIRMATION_FIRST_REACTIONS),
             "evidence.kind": sorted(EVIDENCE_KINDS),
             "evidence.result": sorted(EVIDENCE_RESULTS),
             "testimony.basis": sorted(TESTIMONY_BASES),
