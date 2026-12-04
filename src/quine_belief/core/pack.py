@@ -185,7 +185,7 @@ def _new_session_notice(lang: str) -> dict[str, Any]:
     if lang == "zh":
         return {
             "rules": [
-                "人工闸门事件（确认/否决依赖或 under 边、定义或修改选项、废弃/重申节点、testimony 证据、变更 kind、关闭或放弃问题）须先呈示可读摘要并经人在本轮明确确认后写入。",
+                "人工闸门事件（确认/否决依赖或 under 边、定义或修改选项、废弃/重申节点、修订决策 statement/scope、testimony 证据、变更 kind、关闭或放弃问题）须先呈示可读摘要并经人在本轮明确确认后写入。",
                 "所有写入须先执行 `quine apply` 只读预览并展示摘要与 `digest`，经人确认后再带 `--commit --expect-digest <digest>` 提交；不得手写或直接编辑事件日志。",
                 "严禁编造、改写或复用人类 `source.quote` 与 `source.confirmation.quote`；转述、总结、派生与委托必须如实标注，绝不将转述写成作者直接说出。",
                 "不确定语气记为猜想（`conjecture` 并写明 `falsifier`），不知道的缺口记为未决问题（`question` 并链接被阻塞决策）；AI 承担全部动手执行工作（规则 24）。",
@@ -194,7 +194,7 @@ def _new_session_notice(lang: str) -> dict[str, Any]:
         }
     return {
         "rules": [
-            "Human-gated events (resolving depends/under edges, defining/setting options, deprecating/reaffirming nodes, testimony evidence, changing kind, answering/dropping questions) require presenting a readable summary and receiving explicit human confirmation in the current turn before writing.",
+            "Human-gated events (resolving depends/under edges, defining/setting options, deprecating/reaffirming nodes, revising decision statement/scope, testimony evidence, changing kind, answering/dropping questions) require presenting a readable summary and receiving explicit human confirmation in the current turn before writing.",
             "All writes must run read-only `quine apply` preview first, present the summary and `digest`, and commit only via `--commit --expect-digest <digest>` after confirmation; never hand-edit event logs.",
             "Never fabricate, alter, or reuse human `source.quote` or `source.confirmation.quote`; annotate relayed, summarized, derived, and delegated sources truthfully, never presenting a relay as direct speech.",
             "Record uncertain/hedged statements as `conjecture` (with a `falsifier`) and unknowns as `question` (linked to blocked decisions); AI executes all hands-on work (Rule 24).",

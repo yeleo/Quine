@@ -512,7 +512,7 @@ def _apply_event_impl(
         state.ai_human_utterance_events.append(
             (ev_id, raw_sq if isinstance(raw_sq, str) else None, extract_confirmation_quote(event))
         )
-    if is_human_gated_event(event):
+    if is_human_gated_event(event, state):
         raw_cq = extract_confirmation_quote(event)
         if raw_cq is not None:
             norm_cq = normalize_whitespace(raw_cq)

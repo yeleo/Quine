@@ -1,4 +1,4 @@
-<!-- source-sha256: 29748c297eb746dd1b4dfb576d12ce6a97c52e8d9d2fa696368604aa2f8387d7 -->
+<!-- source-sha256: 45b63ec4550927a633704a792a9b11e2531237ba0b01e67775a300449550af3d -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -54,7 +54,7 @@
 
 ## 0. 新会话须知
 
-- 人工闸门事件（确认/否决依赖或 under 边、定义或修改选项、废弃/重申节点、testimony 证据、变更 kind、关闭或放弃问题）须先呈示可读摘要并经人在本轮明确确认后写入。
+- 人工闸门事件（确认/否决依赖或 under 边、定义或修改选项、废弃/重申节点、修订决策 statement/scope、testimony 证据、变更 kind、关闭或放弃问题）须先呈示可读摘要并经人在本轮明确确认后写入。
 - 所有写入须先执行 `quine apply` 只读预览并展示摘要与 `digest`，经人确认后再带 `--commit --expect-digest <digest>` 提交；不得手写或直接编辑事件日志。
 - 严禁编造、改写或复用人类 `source.quote` 与 `source.confirmation.quote`；转述、总结、派生与委托必须如实标注，绝不将转述写成作者直接说出。
 - 不确定语气记为猜想（`conjecture` 并写明 `falsifier`），不知道的缺口记为未决问题（`question` 并链接被阻塞决策）；AI 承担全部动手执行工作（规则 24）。

@@ -1,4 +1,4 @@
-<!-- source-sha256: 0da84facd379fa909647d5705d7b4379e94280ee5dab3b493b8a0a7a4678d7a2 -->
+<!-- source-sha256: affa0a18333029f4fab7b6a299e35f5e3fca6af89c42ab79eb59832c1346747a -->
 # Quine 数据模型与派生规则
 
 ## 工具仓库与数据目录分离
@@ -35,7 +35,7 @@
    - `decision` 支持可选字段 `selection`（`single|multi`，默认 `single`）与 `revisit_if`（字符串）。
    - `question`（ID 前缀 `Q`）支持可选 `why_it_matters`、`tags` 与 `review_after`，无需 `falsifier` 或 `scope`。
    - 白名单中包含可选 `note`（同时覆盖 `node.revised`），其余未知字段均严格拒绝。
-2. `node.revised`：`{statement?, scope?, review_after?, falsifier?, kind?, reason, note?, revisit_if?}`。`kind` 变更仅允许 `conjecture -> fact`，且要求当前派生置信度为 `verified` 且 `source.quote` 非空（更改 `kind` 时属人工闸门事件）。
+2. `node.revised`：`{statement?, scope?, review_after?, falsifier?, kind?, reason, note?, revisit_if?}`。`kind` 变更仅允许 `conjecture -> fact`，且要求当前派生置信度为 `verified` 且 `source.quote` 非空（更改 `kind` 时，或修改 `decision` 节点的 `statement`/`scope` 时属人工闸门事件；单独修改 `reason`/`revisit_if`/`review_after`/`note` 不受约束）。
 3. `node.deprecated`：`{reason}`（人工闸门事件）。
 4. `node.reaffirmed`：`{note}`（人工闸门事件）。表示人已对照当前上游状态复核过此节点，更新 `ack_ts` 但不改变该节点的观察状态 `S(n)`。若以 `source.kind="human_utterance"` 写入，同时清除 `delegated` 标记。
 5. `option.defined`：`subject` 为决策节点 id；`{key, summary, state: chosen|reserved|rejected, reason_rejected?, note?}`（人工闸门事件）。`key` 必须是非空字符串（拒绝布尔值与数字）。当 `state=rejected` 时 `reason_rejected` 必填。`selection=single` 时同一时刻最多只能有一个 `chosen`（允许零个 `chosen`）。
@@ -72,7 +72,7 @@
 
 ## 人工闸门事件与校验
 
-人工闸门事件类型包括：`edge.resolved`、`option.defined`、`option.state_set`、`node.deprecated`、`node.reaffirmed`、`node.revised`（当改变 `kind` 时）、`evidence.added`（当 `kind=testimony` 时）、`question.answered` 与 `question.dropped`。
+人工闸门事件类型包括：`edge.resolved`、`option.defined`、`option.state_set`、`node.deprecated`、`node.reaffirmed`、`node.revised`（当改变 `kind`，或修改 `decision` 的 `statement`/`scope` 时）、`evidence.added`（当 `kind=testimony` 时）、`question.answered` 与 `question.dropped`。
 
 - `append` 与 `apply` 时：
   - 对任意事件，当 `actor.type == "ai"` 且 `source.kind == "human_utterance"` 时，必须提供 `source.confirmation`，且 `source.quote` 与 `source.confirmation.quote` 均须通过模糊确认过滤。

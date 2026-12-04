@@ -1161,7 +1161,20 @@ def validate_payload_structure(event: dict[str, Any]) -> None:
             )
 
 
-def is_human_gated_event(event: dict[str, Any]) -> bool:
+def _decision_gated_revision_fields(event: dict[str, Any], state: GraphState | None = None) -> tuple[str, ...]:
+    """Return gated revision field names ('statement', 'scope') when revising a decision node."""
+    if event.get("type") != "node.revised" or state is None:
+        return ()
+    payload = event.get("payload")
+    if not isinstance(payload, dict) or "kind" in payload:
+        return ()
+    node = state.nodes.get(event.get("subject"))
+    if node is None or node.kind != "decision":
+        return ()
+    return tuple(field for field in ("statement", "scope") if field in payload)
+
+
+def is_human_gated_event(event: dict[str, Any], state: GraphState | None = None) -> bool:
     """Return True if event requires human approval / quote verification when actor.type == 'ai'."""
     ev_type = event.get("type")
     if ev_type in HUMAN_GATED_ALWAYS:
@@ -1169,8 +1182,11 @@ def is_human_gated_event(event: dict[str, Any]) -> bool:
     payload = event.get("payload")
     if not isinstance(payload, dict):
         return False
-    if ev_type == "node.revised" and "kind" in payload:
-        return True
+    if ev_type == "node.revised":
+        if "kind" in payload:
+            return True
+        if _decision_gated_revision_fields(event, state):
+            return True
     if ev_type == "evidence.added" and payload.get("kind") == "testimony":
         return True
     return False
@@ -1305,13 +1321,21 @@ def validate_human_gate(event: dict[str, Any], state: GraphState | None = None) 
     if skind == "delegated":
         validate_delegated_target(event, state)
 
-    is_gated = is_human_gated_event(event)
+    decision_rev_fields = _decision_gated_revision_fields(event, state)
+    is_gated = is_human_gated_event(event, state)
     if is_gated and actor.get("type") == "ai":
         if skind == "conversation_summary":
             return
         if skind == "delegated" and _is_non_empty_str(quote) and _is_non_empty_str(source.get("rationale")):
             return
         if skind != "human_utterance" or not _is_non_empty_str(quote):
+            if decision_rev_fields:
+                raise BusinessError(
+                    "HUMAN_GATE_VIOLATION",
+                    "err.human_gate_decision_revise",
+                    subject=str(event.get("subject")),
+                    fields=", ".join(decision_rev_fields),
+                )
             raise BusinessError(
                 "HUMAN_GATE_VIOLATION",
                 "err.human_gate_violation",
@@ -1321,6 +1345,13 @@ def validate_human_gate(event: dict[str, Any], state: GraphState | None = None) 
 
     if actor.get("type") == "ai" and skind == "human_utterance":
         if not _is_non_empty_str(quote):
+            if decision_rev_fields:
+                raise BusinessError(
+                    "HUMAN_GATE_VIOLATION",
+                    "err.human_gate_decision_revise",
+                    subject=str(event.get("subject")),
+                    fields=", ".join(decision_rev_fields),
+                )
             raise BusinessError(
                 "HUMAN_GATE_VIOLATION",
                 "err.human_gate_violation",
@@ -1329,6 +1360,13 @@ def validate_human_gate(event: dict[str, Any], state: GraphState | None = None) 
             )
         confirmation = source.get("confirmation")
         if not isinstance(confirmation, dict):
+            if decision_rev_fields:
+                raise BusinessError(
+                    "CONFIRMATION_REQUIRED",
+                    "err.confirmation_required_decision_revise",
+                    subject=str(event.get("subject")),
+                    fields=", ".join(decision_rev_fields),
+                )
             raise BusinessError(
                 "CONFIRMATION_REQUIRED",
                 "err.confirmation_required",

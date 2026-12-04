@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- **Human gate on `decision` `node.revised` (`statement` / `scope`):** Extended write-time validation (`src/quine_belief/core/validate.py`, `src/quine_belief/core/apply.py`) so revising `statement` or `scope` on an existing `decision` node via `quine apply` or `quine append` is human-gated (requiring explicit human `quote` + `confirmation`, `delegated`, or `conversation_summary`, rejecting `derivation`/`evidence`/empty quotes with field-specific next-step guidance pointing to `quine ops-example`), while leaving metadata-only revisions (`reason`, `revisit_if`, `review_after`, `note`), other node kinds, and historical log replay unchanged. Synced Rule 10/17, `docs/{en,zh}/data-model.md`, `quine pack` New-Session Notice (`docs/{en,zh}/cli.md`), and regression tests (`tests/test_t10.py`).
+
 ## [0.5.0] - 2026-12-03
 
 ### Added

@@ -34,7 +34,7 @@ Replay always sorts events by `(ts, id)` regardless of line or file order. Appen
    - `decision` supports optional `selection` (`single|multi`, default `single`) and `revisit_if` (string).
    - `question` (ID prefix `Q`) supports optional `why_it_matters`, `tags`, and `review_after`, and requires neither `falsifier` nor `scope`.
    - Optional `note` is permitted on `node.created`/`node.revised` while unknown keys are strictly rejected.
-2. `node.revised`: `{statement?, scope?, review_after?, falsifier?, kind?, reason, note?, revisit_if?}`. `kind` only allows `conjecture -> fact` when current derived confidence is `verified` and `source.quote` is non-empty (human-gated when changing `kind`).
+2. `node.revised`: `{statement?, scope?, review_after?, falsifier?, kind?, reason, note?, revisit_if?}`. `kind` only allows `conjecture -> fact` when current derived confidence is `verified` and `source.quote` is non-empty (human-gated when changing `kind`, or when changing `statement`/`scope` on a `decision`; revising only `reason`/`revisit_if`/`review_after`/`note` is not human-gated).
 3. `node.deprecated`: `{reason}` (human-gated).
 4. `node.reaffirmed`: `{note}` (human-gated). Records that a human has reviewed this node against current upstream states, setting `ack_ts` without mutating observed node state `S(n)`. Also clears `delegated` when authored with `source.kind="human_utterance"`.
 5. `option.defined`: `subject` = decision node ID; `{key, summary, state: chosen|reserved|rejected, reason_rejected?, note?}` (human-gated). `key` must be a non-empty string (booleans/numbers rejected). `reason_rejected` is mandatory when `state=rejected`. Under `selection=single`, at most one option may be `chosen` at a time (zero `chosen` is allowed).
@@ -71,7 +71,7 @@ Semantics: `src depends dst` means `src` depends on `dst` (`dst` becoming `out` 
 
 ## Human-Gated Events and Verification
 
-Human-gated event types are: `edge.resolved`, `option.defined`, `option.state_set`, `node.deprecated`, `node.reaffirmed`, `node.revised` (when changing `kind`), `evidence.added` (when `kind=testimony`), `question.answered`, and `question.dropped`.
+Human-gated event types are: `edge.resolved`, `option.defined`, `option.state_set`, `node.deprecated`, `node.reaffirmed`, `node.revised` (when changing `kind`, or when changing `statement`/`scope` on a `decision`), `evidence.added` (when `kind=testimony`), `question.answered`, and `question.dropped`.
 
 - On `append` and `apply`:
   - When `actor.type == "ai"` and `source.kind == "human_utterance"` (on any event), `source.confirmation` is mandatory, and both `source.quote` and `source.confirmation.quote` must pass the ambiguous-confirmation check.

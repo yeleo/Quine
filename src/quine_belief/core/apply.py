@@ -121,8 +121,8 @@ OP_SPECS: dict[str, dict[str, Any]] = {
         "event_type": "node.revised",
         "en_summary": "Update node statement, scope, review_after, falsifier, revisit_if, or note with a reason.",
         "zh_summary": "修订节点的陈述、作用域、复核时间、证伪条件、重审条件或备注（须说明 reason）。",
-        "notes_en": "Use `promote` (not `revise_node`) to promote a conjecture to fact.",
-        "notes_zh": "conjecture 晋升为 fact 请使用 `promote`，不要直接用 `revise_node`。",
+        "notes_en": "Use `promote` (not `revise_node`) to promote a conjecture to fact. Revising `statement` or `scope` on a decision is human-gated (revising only `revisit_if`/`review_after`/`note`/`reason` is not).",
+        "notes_zh": "conjecture 晋升为 fact 请使用 `promote`，不要直接用 `revise_node`；修改 decision 节点的 `statement` 或 `scope` 属人工闸门操作（仅改 `revisit_if`/`review_after`/`note`/`reason` 不受限）。",
     },
     "promote": {
         "required": ("id", "reason"),
@@ -964,10 +964,13 @@ def _compile_batch(
                 next_id_fn=_next_id_pair,
                 project_root=project_root,
             )
+            op_gated = False
             for ev_idx, ev in enumerate(op_events):
                 validate_envelope_structure(ev, require_id_ts=True)
                 validate_payload_structure(ev)
                 validate_human_gate(ev, working_state)
+                if is_human_gated_event(ev, working_state):
+                    op_gated = True
                 if ev_idx == 0:
                     if op_label == "assert_fact":
                         basis_val = op_events[1]["payload"].get("basis") if len(op_events) > 1 else None
@@ -1008,7 +1011,7 @@ def _compile_batch(
         canonical_ops.append(canon_op)
         if new_node is not None:
             new_nodes.append(new_node)
-        gated = any(is_human_gated_event(ev) for ev in op_events)
+        gated = op_gated
         first_src = op_events[0]["source"]
         op_summaries.append(
             {
