@@ -26,7 +26,6 @@ from quine_belief.core.redaction import scan_event_sensitive_fields
 from quine_belief.core.sandbox import normalize_whitespace
 from quine_belief.core.validate import (
     extract_confirmation_quote,
-    is_human_gated_event,
     validate_envelope_structure,
     validate_payload_structure,
 )
@@ -512,11 +511,16 @@ def _apply_event_impl(
         state.ai_human_utterance_events.append(
             (ev_id, raw_sq if isinstance(raw_sq, str) else None, extract_confirmation_quote(event))
         )
-    if is_human_gated_event(event, state):
-        raw_cq = extract_confirmation_quote(event)
-        if raw_cq is not None:
-            norm_cq = normalize_whitespace(raw_cq)
-            if norm_cq:
+    raw_cq = extract_confirmation_quote(event)
+    if raw_cq is not None:
+        norm_cq = normalize_whitespace(raw_cq)
+        if norm_cq:
+            existing_uses = state.confirmation_quote_uses.get(norm_cq, ())
+            causes_set = set(event.get("causes") or ())
+            if not (
+                ev_type == "evidence.added"
+                and any(prev_subj == subject and prev_id in causes_set for prev_id, prev_subj in existing_uses)
+            ):
                 state.confirmation_quote_uses.setdefault(norm_cq, []).append((ev_id, subject))
     ref_val = source.get("ref")
     conf_obj = source.get("confirmation")

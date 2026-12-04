@@ -10,7 +10,7 @@ from pathlib import Path
 
 from quine_belief.core.events import format_utc_iso_ms, utc_now_ms
 from quine_belief.core.sandbox import check_quote_in_repo_file, is_repo_relative_ref
-from tests.helpers import append_events_cli, make_event, run_cli
+from tests.helpers import REPO_ROOT, append_events_cli, make_event, run_cli
 
 
 class TestT10ReviseNodeGate(unittest.TestCase):
@@ -467,4 +467,202 @@ class TestT10SourceRefHeuristic(unittest.TestCase):
 
         _, out_v1, _ = run_cli(["--root", str(root), "check", "--verbose"])
         self.assertNotIn(secret_outside, out_v1)
+
+
+class TestT10QuoteReusedCoverage(unittest.TestCase):
+    def _init_store(self) -> Path:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        c_init, out_i, err_i = run_cli(["--root", str(root), "--json", "init"])
+        self.assertEqual(c_init, 0, msg=f"{out_i} {err_i}")
+        return root
+
+    @staticmethod
+    def _apply(root: Path, ops: list[dict[str, object]]) -> tuple[int, dict[str, object]]:
+        doc = json.dumps({"schema": "quine-ops/1", "ops": ops}, ensure_ascii=False)
+        args = ["--root", str(root), "--json", "apply", "--actor-type", "ai", "--actor-id", "t10-bot"]
+        c_p, out_p, err_p = run_cli(args, stdin_text=doc)
+        if c_p != 0:
+            return c_p, json.loads(out_p) if out_p.strip() else {"raw_err": err_p}
+        dig = json.loads(out_p)["digest"]
+        c_c, out_c, err_c = run_cli([*args, "--commit", "--expect-digest", dig], stdin_text=doc)
+        return c_c, json.loads(out_c) if out_c.strip() else {"raw_err": err_c}
+
+    def test_t10_2_single_assert_fact_plus_other_node_does_not_trigger(self) -> None:
+        root = self._init_store()
+        shared_conf = "SHARED_TWO_OP_SECRET_QUOTE_111"
+        c_res, res = self._apply(
+            root,
+            [
+                {
+                    "op": "assert_fact",
+                    "statement": "Fact one from human",
+                    "scope_universal": True,
+                    "basis": "observed_firsthand",
+                    "certainty": "sure",
+                    "observed_at": "2026-12-04T08:00:00Z",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "I observed fact one directly",
+                        "confirmation": {"quote": shared_conf, "readback": "Fact one universal"},
+                    },
+                },
+                {
+                    "op": "add_node",
+                    "kind": "goal",
+                    "statement": "Goal one from human",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "Goal one",
+                        "confirmation": {"quote": shared_conf, "readback": "Goal one"},
+                    },
+                },
+            ],
+        )
+        self.assertEqual(c_res, 0, msg=res)
+        c_chk, out_chk, _ = run_cli(["--root", str(root), "--json", "check"])
+        self.assertEqual(c_chk, 0, msg=out_chk)
+        chk = json.loads(out_chk)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 0, msg=chk["warnings"])
+
+    def test_t10_2_two_assert_facts_plus_other_node_triggers_without_echo(self) -> None:
+        root = self._init_store()
+        shared_conf = "SECRET_THREE_SUBJ_CONFIRM_TOKEN_222"
+        c_res, res = self._apply(
+            root,
+            [
+                {
+                    "op": "assert_fact",
+                    "statement": "Fact one",
+                    "scope_universal": True,
+                    "basis": "observed_firsthand",
+                    "certainty": "sure",
+                    "observed_at": "2026-12-04T08:00:00Z",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "Observed fact 1",
+                        "confirmation": {"quote": shared_conf, "readback": "F1"},
+                    },
+                },
+                {
+                    "op": "assert_fact",
+                    "statement": "Fact two",
+                    "scope_universal": True,
+                    "basis": "observed_firsthand",
+                    "certainty": "sure",
+                    "observed_at": "2026-12-04T08:01:00Z",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "Observed fact 2",
+                        "confirmation": {"quote": f"  {shared_conf}\n", "readback": "F2"},
+                    },
+                },
+                {
+                    "op": "add_node",
+                    "kind": "goal",
+                    "statement": "Goal one",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "Build target",
+                        "confirmation": {"quote": shared_conf, "readback": "G1"},
+                    },
+                },
+            ],
+        )
+        self.assertEqual(c_res, 0, msg=res)
+
+        c_chk, out_chk, _ = run_cli(["--root", str(root), "--json", "check"])
+        self.assertEqual(c_chk, 0, msg=out_chk)
+        self.assertNotIn(shared_conf, out_chk)
+        chk = json.loads(out_chk)
+        qr = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
+        self.assertEqual(len(qr), 1, msg=chk["warnings"])
+        self.assertEqual(qr[0]["details"]["event_count"], 3)
+        self.assertEqual(qr[0]["details"]["subject_count"], 3)
+
+        for flags in (["--lang", "en"], ["--lang", "zh"], ["--lang", "en", "--verbose"], ["--lang", "zh", "--verbose"]):
+            c_h, out_h, _ = run_cli(["--root", str(root), "check", *flags])
+            self.assertEqual(c_h, 0)
+            self.assertNotIn(shared_conf, out_h)
+            self.assertNotIn("gated events", out_h)
+            self.assertNotIn("人工闸门事件", out_h)
+
+    def test_t10_2_same_subject_without_causal_link_counts_separately(self) -> None:
+        root = self._init_store()
+        ai_actor = {"type": "ai", "id": "t10-bot"}
+        shared_conf = "UNLINKED_SAME_SUBJECT_SECRET_333"
+        src = {
+            "kind": "human_utterance",
+            "quote": "Confirmed statement",
+            "confirmation": {"quote": shared_conf, "readback": "Item confirmation"},
+        }
+        evs = [
+            make_event(
+                "node.created",
+                "F1",
+                {"kind": "fact", "statement": "Fact F1", "scope_universal": True},
+                actor=ai_actor,
+                source=src,
+                causes=[],
+                ts_offset_ms=1,
+            ),
+            make_event(
+                "evidence.added",
+                "F1",
+                {
+                    "evidence_id": "E1",
+                    "kind": "testimony",
+                    "method": "direct confirmation",
+                    "result": "supports",
+                    "observed_at": "2026-12-04T08:00:00Z",
+                    "reproducible": False,
+                    "basis": "observed_firsthand",
+                    "certainty": "sure",
+                },
+                actor=ai_actor,
+                source=src,
+                causes=[],
+                ts_offset_ms=2,
+            ),
+            make_event(
+                "node.created",
+                "G1",
+                {"kind": "goal", "statement": "Goal G1"},
+                actor=ai_actor,
+                source=src,
+                causes=[],
+                ts_offset_ms=3,
+            ),
+        ]
+        c_ap, res_ap = append_events_cli(root, evs)
+        self.assertEqual(c_ap, 0, msg=res_ap)
+
+        c_chk, out_chk, _ = run_cli(["--root", str(root), "--json", "check"])
+        self.assertEqual(c_chk, 0, msg=out_chk)
+        self.assertNotIn(shared_conf, out_chk)
+        chk = json.loads(out_chk)
+        qr = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
+        self.assertEqual(len(qr), 1, msg=chk["warnings"])
+        self.assertEqual(qr[0]["details"]["event_count"], 3)
+        self.assertEqual(qr[0]["details"]["subject_count"], 2)
+
+    def test_t10_2_dogfood_quote_reused_real_clusters(self) -> None:
+        c_chk, out_chk, err_chk = run_cli(["--root", str(REPO_ROOT / "dogfood"), "--json", "check"])
+        self.assertEqual(c_chk, 0, msg=f"{out_chk} {err_chk}")
+        chk = json.loads(out_chk)
+        self.assertEqual(chk["error_count"], 0)
+        self.assertEqual(chk["warning_count"], 68)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 3)
+        qr = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
+        self.assertEqual([(w["details"]["event_count"], w["details"]["subject_count"]) for w in qr], [(4, 4), (3, 3), (17, 17)])
+        self.assertEqual(
+            [w["details"]["event_ids"] for w in qr],
+            [
+                "1796106319521-9a94791a, 1796106319524-0b89f371, 1796106319526-d4d52595",
+                "1796106319587-36344cab, 1796106319588-6f92aaba, 1796106319589-faef87c7",
+                "1796270607592-e8475c91, 1796270607593-6a688847, 1796270607594-3e52b7d7",
+            ],
+        )
+
 

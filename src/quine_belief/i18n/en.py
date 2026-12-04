@@ -127,7 +127,7 @@ MESSAGES: dict[str, str] = {
     "warn.quote_not_found": "Event '{event_id}' source.quote did not uniquely match '{ref}' after whitespace normalization (matches={matches})",
     "warn.confirmation_quote_not_found": "Event '{event_id}' source.confirmation.quote did not uniquely match '{ref}' after whitespace normalization (matches={matches})",
     "warn.quote_not_in_transcript": "Event '{event_id}' human_utterance quote/confirmation not found in transcript user messages",
-    "warn.quote_reused": "Same normalized confirmation.quote reused across {event_count} gated events spanning {subject_count} distinct subjects (first 3 event IDs: {event_ids})",
+    "warn.quote_reused": "Same normalized confirmation.quote reused across {event_count} events spanning {subject_count} distinct subjects (first 3 event IDs: {event_ids})",
     "warn.no_confirmation": "AI human_utterance event '{event_id}' lacks source.confirmation (legacy pre-T5 record)",
     "warn.testimony_no_basis": "Testimony event '{event_id}' lacks basis or certainty (legacy pre-T5 record)",
     "warn.hearsay_only": "Fact node '{node_id}' is supported solely by told_by testimony (hearsay_only); ask the human for documentation or design a verification check",

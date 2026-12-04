@@ -127,7 +127,7 @@ MESSAGES: dict[str, str] = {
     "warn.quote_not_found": "事件 '{event_id}' 的 source.quote 在引用文件 '{ref}'（空白规范化后）未唯一命中（命中 {matches} 次）",
     "warn.confirmation_quote_not_found": "事件 '{event_id}' 的 source.confirmation.quote 在引用文件 '{ref}'（空白规范化后）未唯一命中（命中 {matches} 次）",
     "warn.quote_not_in_transcript": "事件 '{event_id}' 的原话或确认引文未在对话记录的 user 消息中命中",
-    "warn.quote_reused": "同一确认引文（空白规范化后）被复用于 {event_count} 条人工闸门事件（涉及 {subject_count} 个不同 subject，前 3 个事件 ID：{event_ids}）",
+    "warn.quote_reused": "同一确认引文（空白规范化后）被复用于 {event_count} 条事件（涉及 {subject_count} 个不同 subject，前 3 个事件 ID：{event_ids}）",
     "warn.no_confirmation": "AI 写入的 human_utterance 事件 '{event_id}' 缺少 source.confirmation（旧版兼容记录）",
     "warn.testimony_no_basis": "证言事件 '{event_id}' 缺少 basis 或 certainty（旧版兼容记录）",
     "warn.hearsay_only": "事实节点 '{node_id}' 的全部有效支持证据均为转述证言（hearsay_only）；请向人索取文档或设计验证",
