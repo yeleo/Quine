@@ -1,4 +1,4 @@
-<!-- source-sha256: 0e9e79ff8cb7aba6ca518fe71773b5edc1cff8b57a1afc6cf43d13406651466a -->
+<!-- source-sha256: 83d27427f9155fcf500b734f3cb0be549c7745032b35fd9404deac9f2b15d591 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -6,7 +6,7 @@
 所有子命令均支持以下全局参数（可置于子命令前或后）：
 
 - `--root <DIR>`：包含 `quine-data/` 的目标项目根目录（默认 `.`）。
-- `--lang {en,zh}`：输出语言（优先级：`--lang` > `QUINE_LANG` 环境变量 > 系统 locale > `en`）。
+- `--lang {en,zh}`：输出语言（优先级：`--lang` > `QUINE_LANG` 环境变量 > 系统 locale > `en`）。注意：命令行 `--help` 帮助页目前仅提供英文。
 - `--json`：输出单行 JSON，固定包含 `"schema_version": "2.0"`、`"ok"`、`"command"`、`"code"` 与本地化的 `"message"`。所有 JSON 键名与 `"code"` 保持稳定英文标识。
 - `--version`：读取 `__version__` 输出 `quine <版本>` 并以退出码 `0` 退出，无需传入子命令。
 
@@ -23,7 +23,7 @@
   - 默认只读预览：按顺序在内存状态上校验全部操作（后续操作可引用同批前序操作新建的节点；任一失败则整体拒绝、零写入并以退出码 `1` 报告从 1 开始的操作序号及原因），输出操作总数、新建节点、被人工闸门标记的操作、每个操作解析后的 `source`，以及基于“规范化操作列表 + actor”计算的 SHA-256 `digest`。
   - 指定 `--commit --expect-digest <D>` 时，在文件锁内按当前磁盘状态重新校验并核对 `<D>`（不一致则拒绝写入、退出 `1`），通过后一次性写入全部事件并 `fsync`。
 - `quine ops-schema`：输出 `quine-ops/1` 格式规范以及全部 20 种操作的必填/可选字段与规则说明（`add_node`、`assert_fact`、`add_question`、`answer_question`、`drop_question`、`revise_node`、`promote`、`deprecate_node`、`add_evidence`、`retract_evidence`、`raise_defeater`、`resolve_defeater`、`record_search`、`link`、`resolve_edge`、`link_under`、`resolve_under`、`define_option`、`set_option_state`、`reaffirm`）。
-- `quine ops-example [操作名]`：输出可直接使用的 `quine-ops/1` 示例 JSON（可指定单个操作名或省略输出起步流程示例）。
+- `quine ops-example [操作名]`：输出可直接使用的 `quine-ops/1` 示例 JSON（默认 5 步起步流程示例支持 `--lang en|zh`，其余单操作示例保持英文）。
 - `quine next-id <kind>`：返回 `goal`（`G`）、`fact`（`F`）、`conjecture`（`C`）、`decision`（`D`）或 `question`（`Q`）的下一个可用节点 ID（`<前缀><最大数字+1>`）。
 - `quine append [--file F] [--allow-sensitive "理由"]`：从文件或 `stdin` 读取并校验底层 JSON/JSONL 事件，自动补全 `id`、`ts` 与 `file_sha256`，执行与 `quine apply` 完全一致的人工闸门、`source.confirmation` 门禁、模糊确认过滤与敏感信息检测，并原子写入 `quine-data/events/YYYY-MM.jsonl`。
 - `quine rebuild [--full]`：默认从重放游标增量更新 `projection.sqlite`；指定 `--full`、日志与游标不一致或 `PROJECTION_SCHEMA_VERSION` 相比旧缓存变更时自动全量重建。重放遇到未知事件类型或 `schema_v` 时报 `ERROR` 并跳过该行而不崩溃。

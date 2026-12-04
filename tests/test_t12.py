@@ -244,3 +244,104 @@ class TestT12ErrorNextSteps(unittest.TestCase):
             self.assertEqual(notice.count('{"type":"ai","id":"unspecified"}'), 1)
             self.assertNotIn("{{", notice)
             self.assertNotIn("}}", notice)
+
+    def test_t12_ops_example_zh_starter_and_cli_help_note(self) -> None:
+        root = self._init_root()
+        c_en, out_en, _ = run_cli(["--lang", "en", "ops-example"])
+        c_zh, out_zh, _ = run_cli(["--lang", "zh", "ops-example"])
+        self.assertEqual(c_en, 0)
+        self.assertEqual(c_zh, 0)
+        doc_en = json.loads(out_en)
+        doc_zh = json.loads(out_zh)
+
+        # 1. Exact schema key parity between EN and ZH starter examples; step 5 avoids same_as_quote
+        self.assertEqual(set(doc_en.keys()), set(doc_zh.keys()))
+        self.assertEqual(len(doc_en["ops"]), 5)
+        self.assertEqual(len(doc_zh["ops"]), 5)
+        for idx, (op_en, op_zh) in enumerate(zip(doc_en["ops"], doc_zh["ops"], strict=True), 1):
+            self.assertEqual(set(op_en.keys()), set(op_zh.keys()), msg=f"op #{idx} keys differ")
+            self.assertEqual(set(op_en["source"].keys()), set(op_zh["source"].keys()), msg=f"op #{idx} source keys differ")
+            if "confirmation" in op_en["source"]:
+                self.assertEqual(
+                    set(op_en["source"]["confirmation"].keys()),
+                    set(op_zh["source"]["confirmation"].keys()),
+                    msg=f"op #{idx} confirmation keys differ",
+                )
+        for label, doc in (("en", doc_en), ("zh", doc_zh)):
+            step5_conf = doc["ops"][4]["source"]["confirmation"]
+            self.assertNotIn("same_as_quote", step5_conf, msg=label)
+            self.assertTrue(doc["ops"][4]["source"]["quote"].strip())
+            self.assertTrue(step5_conf["quote"].strip())
+            self.assertTrue(step5_conf["readback"].strip())
+
+        # 2. Chinese starter workflow passes quine apply preview as a batch and step-by-step
+        self.assertIn("示例", out_zh)
+        c_full, out_full, err_full = run_cli(
+            ["--root", str(root), "--lang", "zh", "--json", "apply", "--actor-type", "ai", "--actor-id", "t12-bot"],
+            stdin_text=json.dumps(doc_zh, ensure_ascii=False),
+        )
+        self.assertEqual(c_full, 0, msg=f"{out_full} {err_full}")
+
+        step_root = self._init_root()
+        for step_idx, op_item in enumerate(doc_zh["ops"], 1):
+            step_doc = json.dumps({"schema": doc_zh["schema"], "ops": [op_item]}, ensure_ascii=False)
+            c_p, out_p, err_p = run_cli(
+                ["--root", str(step_root), "--lang", "zh", "--json", "apply", "--actor-type", "ai", "--actor-id", "t12-bot"],
+                stdin_text=step_doc,
+            )
+            self.assertEqual(c_p, 0, msg=f"step #{step_idx} preview failed: {out_p} {err_p}")
+            dig = json.loads(out_p)["digest"]
+            c_c, out_c, err_c = run_cli(
+                [
+                    "--root",
+                    str(step_root),
+                    "--lang",
+                    "zh",
+                    "--json",
+                    "apply",
+                    "--actor-type",
+                    "ai",
+                    "--actor-id",
+                    "t12-bot",
+                    "--commit",
+                    "--expect-digest",
+                    dig,
+                ],
+                stdin_text=step_doc,
+            )
+            self.assertEqual(c_c, 0, msg=f"step #{step_idx} commit failed: {out_c} {err_c}")
+
+        # 3. Single-op example stays English even with --lang zh; --json ops-example still works
+        c_single, out_single, _ = run_cli(["--lang", "zh", "ops-example", "promote"])
+        self.assertEqual(c_single, 0)
+        self.assertIn("Confirm C1 as fact based on E1", out_single)
+        c_json_zh, out_json_zh, _ = run_cli(["--lang", "zh", "--json", "ops-example"])
+        self.assertEqual(c_json_zh, 0)
+        self.assertEqual(json.loads(out_json_zh)["example"], doc_zh)
+
+        # 4. Chinese starter human quotes do not appear anywhere in dogfood or docs/examples
+        repo_root = Path(__file__).resolve().parent.parent
+        existing_quotes: set[str] = set()
+        for base in (repo_root / "dogfood" / "events", repo_root / "docs" / "examples"):
+            for p in base.rglob("*.json*"):
+                raw = p.read_text(encoding="utf-8")
+                items = [json.loads(ln) for ln in raw.splitlines() if ln.strip()] if p.suffix == ".jsonl" else json.loads(raw).get("ops", [])
+                for item in items:
+                    src = item.get("source") or {}
+                    if src.get("quote"):
+                        existing_quotes.add(src["quote"])
+                    if (src.get("confirmation") or {}).get("quote"):
+                        existing_quotes.add(src["confirmation"]["quote"])
+
+        for op_item in doc_zh["ops"]:
+            src = op_item["source"]
+            if src.get("quote"):
+                self.assertNotIn(src["quote"], existing_quotes)
+            if (src.get("confirmation") or {}).get("quote"):
+                self.assertNotIn(src["confirmation"]["quote"], existing_quotes)
+
+        # 5. cli.md documents English-only --help
+        cli_en = (repo_root / "docs" / "en" / "cli.md").read_text(encoding="utf-8")
+        cli_zh = (repo_root / "docs" / "zh" / "cli.md").read_text(encoding="utf-8")
+        self.assertIn("English only", cli_en)
+        self.assertIn("仅提供英文", cli_zh)

@@ -316,7 +316,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
         }
 
     if cmd == "ops-example":
-        example_doc = get_ops_example(args.op_name)
+        example_doc = get_ops_example(args.op_name, lang=lang)
         return 0, {
             "schema_version": CLI_SCHEMA_VERSION,
             "ok": True,

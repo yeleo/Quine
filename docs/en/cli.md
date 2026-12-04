@@ -5,7 +5,7 @@
 All subcommands accept the following flags (either before or after the subcommand):
 
 - `--root <DIR>`: Target project root directory containing `quine-data/` (default: `.`).
-- `--lang {en,zh}`: Output language (`--lang` > `QUINE_LANG` env var > system locale > `en`).
+- `--lang {en,zh}`: Output language (`--lang` > `QUINE_LANG` env var > system locale > `en`). CLI `--help` pages are currently provided in English only.
 - `--json`: Emit single-line JSON output containing `"schema_version": "2.0"`, `"ok"`, `"command"`, `"code"`, and localized `"message"`. Keys and `"code"` remain stable English identifiers across locales.
 - `--version`: Print `quine <version>` (from `__version__`) and exit `0` without requiring a subcommand.
 
@@ -22,7 +22,7 @@ All subcommands accept the following flags (either before or after the subcomman
   - Default mode is read-only preview: validates all operations sequentially in memory (later ops may reference nodes created earlier in the same batch; failures abort the whole batch at exit `1` naming the 1-based operation index), displays operation count, new nodes, human-gated operations, per-op resolved `source`, and a canonical SHA-256 `digest` over `(ops + actor)`.
   - Adding `--commit --expect-digest <D>` locks the store, re-validates against current disk state, verifies `<D>` matches the canonical digest (otherwise rejects at exit `1`), and writes all events atomically with `fsync`.
 - `quine ops-schema`: Prints `quine-ops/1` format specification and required/optional fields for all 20 operations (`add_node`, `assert_fact`, `add_question`, `answer_question`, `drop_question`, `revise_node`, `promote`, `deprecate_node`, `add_evidence`, `retract_evidence`, `raise_defeater`, `resolve_defeater`, `record_search`, `link`, `resolve_edge`, `link_under`, `resolve_under`, `define_option`, `set_option_state`, `reaffirm`).
-- `quine ops-example [op_name]`: Prints a ready-to-use `quine-ops/1` JSON example (either a starter workflow or a specific operation).
+- `quine ops-example [op_name]`: Prints a ready-to-use `quine-ops/1` JSON example (the default 5-step starter workflow follows `--lang en|zh`; single-operation examples remain in English).
 - `quine next-id <kind>`: Returns the next unused node ID (`<PREFIX><max+1>`) for `goal` (`G`), `fact` (`F`), `conjecture` (`C`), `decision` (`D`), or `question` (`Q`).
 - `quine append [--file F] [--allow-sensitive "reason"]`: Validates low-level JSON/JSONL events from file or `stdin`, auto-fills `id`, `ts`, and `file_sha256`, enforces the same human gates, `source.confirmation` gate, ambiguity filter, and redaction rules as `quine apply`, and atomically appends to `quine-data/events/YYYY-MM.jsonl`.
 - `quine rebuild [--full]`: Incrementally updates `projection.sqlite` from the replay cursor, or performs a `--full` rebuild (automatically falls back to full rebuild if logs diverged or `PROJECTION_SCHEMA_VERSION` changed from an older cache). Unknown event types or `schema_v` emit `ERROR` and are skipped without crashing.
