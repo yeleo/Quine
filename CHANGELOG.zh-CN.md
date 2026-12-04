@@ -1,4 +1,4 @@
-<!-- source-sha256: 7b1b3dc45c3fd15645e81432267799f9e24b4cdb1ccd85e2571a12560628f89e -->
+<!-- source-sha256: c1890144af52d222517417ed1b79392ed066124a4f2b85256b0dc6c61ad41efe -->
 # 更新日志（Changelog）
 
 本项目的所有重要变更均记录于此文件（中文版与英文版 [CHANGELOG.md](CHANGELOG.md) 保持内容对等，由 `tools/check_docs_parity.py` 校验 SHA-256 同步状态）。
@@ -7,6 +7,7 @@
 
 ### 修复
 - **补齐 `decision` 节点 `node.revised`（`statement` / `scope`）人工闸门：** 扩展写入时校验（`src/quine_belief/core/validate.py`、`src/quine_belief/core/apply.py`），使通过 `quine apply` 或 `quine append` 修订已有 `decision` 节点的 `statement` 或 `scope` 受到人工闸门约束（须提供带非空 `quote` 与 `confirmation` 的 `human_utterance`、`delegated` 或 `conversation_summary`；拒绝 `derivation`/`evidence`/空原话并在报错中指明具体受约束字段及下一步参考 `quine ops-example`），同时保持仅改 `reason`/`revisit_if`/`review_after`/`note`、其他节点类型及旧日志重放兼容不变。同步更新规则 10/17、`docs/{en,zh}/data-model.md`、`quine pack` 新会话须知（`docs/{en,zh}/cli.md`）与回归测试（`tests/test_t10.py`）。
+- **收紧 `source.ref` 相对文件路径判定（`src/quine_belief/core/sandbox.py`、`src/quine_belief/core/derive.py`）：** 改进 `is_repo_relative_ref`，不再把任何含 `.`/`/`/`\` 的普通文本一概视作路径；对版本串、缩写、普通斜杠词与含空格语句（如 `v0.4.2`、`T2.P0`、`e.g`、`N/A`、`and/or`、`TCP/IP`、`Mr.Smith`、`1.` 及带空格整句）不再误报 `QUOTE_NOT_FOUND`，同时保留仓库内已存在常规文件、白名单扩展名缺失文件（`missing.md`、`notes/missing.md`）、`./`/`../` 前缀及首段为根下真实目录的路径（`docs/missing`）检测，并持续严格拦截越界与绝对路径读取/回显。
 
 ## [0.5.0] - 2026-12-03
 

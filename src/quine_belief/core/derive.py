@@ -522,16 +522,9 @@ def _apply_event_impl(
     conf_obj = source.get("confirmation")
     conf_quote = conf_obj.get("quote") if isinstance(conf_obj, dict) else None
     if isinstance(ref_val, str) and ref_val.strip() != "" and "://" not in ref_val:
-        if (
-            "/" in ref_val
-            or "\\" in ref_val
-            or "." in ref_val
-            or source.get("quote") is not None
-            or conf_quote is not None
-        ):
-            state.quote_source_events.append(
-                (ev_id, subject, source.get("kind"), source.get("quote"), conf_quote, ref_val)
-            )
+        state.quote_source_events.append(
+            (ev_id, subject, source.get("kind"), source.get("quote"), conf_quote, ref_val)
+        )
 
     if ev_type == "node.created":
         if subject in state.nodes:
