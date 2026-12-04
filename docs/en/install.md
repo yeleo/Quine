@@ -4,12 +4,23 @@
 
 ## 1. Install from a Local Clone (Verified)
 
+First create and activate a clean virtual environment:
+
 ```bash
 git clone https://github.com/yeleo/Quine.git
 cd Quine
+# Linux / macOS / WSL:
+python3 -m venv .venv
+source .venv/bin/activate
+# Windows PowerShell (or CMD: .venv\Scripts\activate.bat):
+# py -3.12 -m venv .venv
+# .venv\Scripts\Activate.ps1
+
 pip install .
 quine --json doctor
 ```
+
+- **Debian / Ubuntu / WSL note:** If `python3 -m venv .venv` fails because `ensurepip` or `python3-venv` is missing, install the system venv package first (`sudo apt update && sudo apt install -y python3-venv`, or `python3.<minor>-venv` matching your Python version).
 
 - **Verification status (`2026-11-28`, Windows `Python 3.14.9` clean `venv`):**
   - Built wheel `quine_belief-0.4.0-py3-none-any.whl` and installed `quine-belief-0.4.0` via `pip install .` (`exit 0`).
@@ -33,7 +44,7 @@ quine --json doctor
 ## 3. Isolated / Zero-Dependency Verification
 
 ```bash
-PYTHONPATH=src python -S -I -m quine_belief --json doctor
+python -S -I -c "import sys; sys.path.insert(0, 'src'); from quine_belief.cli.main import main; raise SystemExit(main(['--json', 'doctor']))"
 ```
 
-Quine's core imports only the Python standard library and works cleanly under `-S -I` isolated execution.
+Quine's core imports only the Python standard library and works cleanly under `-S -I` isolated execution. Note: `-I` ignores `PYTHONPATH` and omits the current working directory from `sys.path`, while `-S` skips `site` (`site-packages`), so passing `-c` to inject only `'src'` explicitly verifies zero-dependency execution without relying on `PYTHONPATH`.
