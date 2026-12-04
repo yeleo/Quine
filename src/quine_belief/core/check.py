@@ -435,7 +435,7 @@ def run_check(
                         )
                     )
 
-    # WARN: QUOTE_REUSED when same normalized confirmation.quote spans >=3 gated events and >=2 subjects
+    # WARN: QUOTE_REUSED when same normalized confirmation.quote spans >=3 events and >=2 subjects
     reused_clusters = [
         (entries[0][0], norm_cq, entries)
         for norm_cq, entries in state.confirmation_quote_uses.items()

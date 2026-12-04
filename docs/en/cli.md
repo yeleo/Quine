@@ -38,7 +38,7 @@ All subcommands accept the following flags (either before or after the subcomman
 - `quine stats [--json]`: Summarizes `quine apply` telemetry from `quine-data/telemetry/apply.jsonl`: preview counts, commit counts, rejected total and breakdown by error code, and `readback` `accepted_as_is` / `edited` counts and ratios (over confirmations reporting `first_reaction`).
 - `quine check [--now ISO] [--verbose] [--transcript FILE ...]`: Validates directly against event logs and disk evidence files. Human output aggregates findings by `code` (one line per code with up to 3 examples); `--verbose` prints every finding individually. JSON output preserves complete `errors`, `warnings`, and `findings` lists alongside `counts` summaries. Optional repeatable `--transcript FILE` (normalized JSONL with `{role, text|content}`) verifies that `actor.type=ai` `source.kind=human_utterance` `source.quote` and `confirmation.quote` (whitespace-normalized) appear in `role=user` messages (see [`docs/en/trust-model-transcripts.md`](trust-model-transcripts.md)).
   - **ERROR** (exit `1`): Envelope/payload validation errors, dangling `causes`, combined `confirmed depends`/`under` cycles, active `conflict`, `NODE_OUT_UNRESOLVED` (non-deprecated, non-refuted node whose `validity=out` originates from an invalidated upstream premise or non-chosen option, showing the invalidation chain), unchanged `file_sha256` with non-unique `excerpt`, missing/sandbox-violating active evidence file, unknown replay types/versions.
-  - **WARN** (exit `0` if no errors): `NEEDS_REVIEW`, `review_due`, evidence `scope` conflict, re-proposed rejected edge missing `reopen_reason`, changed evidence `file_sha256` (`STALE`, reporting whether `excerpt` is still present), `source.kind=conversation_summary` events, `NO_CONFIRMATION` (legacy AI `human_utterance` events missing `source.confirmation`), `TESTIMONY_NO_BASIS` (legacy testimony lacking `basis`/`certainty`), `HEARSAY_ONLY` (`fact` nodes backed solely by `told_by` testimony), `OPEN_QUESTION_BLOCKS` (`decision` nodes blocked by an `open` question via `confirmed depends`), `QUOTE_REUSED` (heuristic warning when the same whitespace-normalized `confirmation.quote` spans `>= 3` gated events and `>= 2` distinct subjects, emitting only event count and first 3 event IDs without echoing quote text), `QUOTE_NOT_FOUND` (when `source.ref` is a repo-relative path and `source.quote` or distinct `source.confirmation.quote` does not uniquely match), `QUOTE_NOT_IN_TRANSCRIPT` (when `--transcript` is supplied and an AI `human_utterance` quote/confirmation does not match any `role=user` message, emitting only event IDs and counts without echoing content), `SENSITIVE_PATTERN` hits in existing logs (emitting only `event_id` and pattern name, never secret content), and unresolved (`proposed`/`investigating`) edges.
+  - **WARN** (exit `0` if no errors): `NEEDS_REVIEW`, `review_due`, evidence `scope` conflict, re-proposed rejected edge missing `reopen_reason`, changed evidence `file_sha256` (`STALE`, reporting whether `excerpt` is still present), `source.kind=conversation_summary` events, `NO_CONFIRMATION` (legacy AI `human_utterance` events missing `source.confirmation`), `TESTIMONY_NO_BASIS` (legacy testimony lacking `basis`/`certainty`), `HEARSAY_ONLY` (`fact` nodes backed solely by `told_by` testimony), `OPEN_QUESTION_BLOCKS` (`decision` nodes blocked by an `open` question via `confirmed depends`), `QUOTE_REUSED` (heuristic warning when the same whitespace-normalized `confirmation.quote` spans `>= 3` events — merging an `evidence.added` with its causal precursor on the same `subject` and confirmation quote — and `>= 2` distinct subjects, emitting only event count, subject count, and first 3 event IDs without echoing quote text), `QUOTE_NOT_FOUND` (when `source.ref` is a repo-relative path and `source.quote` or distinct `source.confirmation.quote` does not uniquely match), `QUOTE_NOT_IN_TRANSCRIPT` (when `--transcript` is supplied and an AI `human_utterance` quote/confirmation does not match any `role=user` message, emitting only event IDs and counts without echoing content), `SENSITIVE_PATTERN` hits in existing logs (emitting only `event_id` and pattern name, never secret content), and unresolved (`proposed`/`investigating`) edges.
 - `quine render`: Generates `quine-data/views/tree.md` and `quine-data/views/cards.md`.
 - `quine doctor`: Reports Python version, SQLite version, FTS5 availability, and `quine-data` status.
 - `quine pack [--now ISO] [--format md|json] [--max-chars N]`: Strictly read-only, deterministic session context pack built directly from event logs without reading wall-clock time or writing `events/`, `.cache/`, `views/`, or `telemetry/`. Reports project directory basename only (never full paths) and computes SHA-256 over sorted event files.
@@ -53,7 +53,7 @@ All subcommands accept the following flags (either before or after the subcomman
 
 ## 0. New-Session Notice
 
-- Human-gated events (resolving depends/under edges, defining/setting options, deprecating/reaffirming nodes, testimony evidence, changing kind, answering/dropping questions) require presenting a readable summary and receiving explicit human confirmation in the current turn before writing.
+- Human-gated events (resolving depends/under edges, defining/setting options, deprecating/reaffirming nodes, revising decision statement/scope, testimony evidence, changing kind, answering/dropping questions) require presenting a readable summary and receiving explicit human confirmation in the current turn before writing.
 - All writes must run read-only `quine apply` preview first, present the summary and `digest`, and commit only via `--commit --expect-digest <digest>` after confirmation; never hand-edit event logs.
 - Never fabricate, alter, or reuse human `source.quote` or `source.confirmation.quote`; annotate relayed, summarized, derived, and delegated sources truthfully, never presenting a relay as direct speech.
 - Record uncertain/hedged statements as `conjecture` (with a `falsifier`) and unknowns as `question` (linked to blocked decisions); AI executes all hands-on work (Rule 24).
@@ -66,7 +66,7 @@ All subcommands accept the following flags (either before or after the subcomman
 - as_of (baseline time): `2026-12-03T04:03:27.612Z`
 - Event log SHA-256: `5d1ec17987a73f2a556ae905a50ee86fa2c637ec61c488ea038c80bc3009456c`
 - Counts: nodes=59, edges=29, events=137
-- Check counts: errors=0 (none); warnings=66 (CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=1, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=5)
+- Check counts: errors=0 (none); warnings=68 (CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=3, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=5)
 - Note: Check results are evaluated as of `as_of` (baseline time), not live wall-clock time.
 - Note: 60 additional historical provenance warning(s); run `quine check --verbose` to inspect.
 
@@ -85,7 +85,7 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-## 5. Todos (0/9)
+## 5. Todos (0/11)
 
 - none
 
@@ -101,7 +101,7 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-Truncated: referenced_nodes 2, conclusions 13, refuted 1, todos 9, decisions 30, open_questions 1, goals 2 (58 item(s) total)
+Truncated: referenced_nodes 2, conclusions 13, refuted 1, todos 11, decisions 30, open_questions 1, goals 2 (60 item(s) total)
 ```
 
 Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Refuted Hypotheses (1/1)` and `## 8. Referenced Nodes (2/2)` without truncation:

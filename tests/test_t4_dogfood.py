@@ -305,7 +305,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
                 msg=f"expected {src}-[{etype}:{expected_state}]->{expected_dst} in {outgoing}",
             )
         self.assertEqual(chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0), 5)
-        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 1)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 3)
 
         # 5. Offline CI parity check: rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github
         with tempfile.TemporaryDirectory() as tmp:

@@ -10,6 +10,28 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from quine_belief.core.errors import BusinessError
 
 _SEP_SPLIT_RE = re.compile(r"[\\/]+")
+_REPO_REF_EXTENSIONS = frozenset(
+    {
+        "md",
+        "txt",
+        "json",
+        "jsonl",
+        "py",
+        "toml",
+        "yaml",
+        "yml",
+        "csv",
+        "log",
+        "sqlite3",
+        "rst",
+        "html",
+        "pdf",
+        "docx",
+        "ini",
+        "cfg",
+    }
+)
+_PROSE_PUNCTUATION = frozenset(",;:!?()[]{}<>\"'`，。；：！？（）【】《》“”‘’、…")
 
 
 def normalize_whitespace(text: str) -> str:
@@ -185,15 +207,44 @@ def check_evidence_file_state(
 
 
 def is_repo_relative_ref(project_root: Path, ref: str) -> bool:
-    """Return True if source.ref represents a repository-relative file reference rather than an opaque ID/URI."""
-    if not isinstance(ref, str) or not ref.strip() or "://" in ref:
+    """Return True if source.ref represents a repository-relative file reference rather than prose/URI."""
+    if not isinstance(ref, str) or "\n" in ref or "\r" in ref or "\x00" in ref:
         return False
-    if "/" in ref or "\\" in ref or "." in ref:
-        return True
+    candidate = ref.strip()
+    if not candidate or "://" in candidate:
+        return False
+
     try:
-        return (project_root / ref).exists()
-    except OSError:
+        validate_relative_sandbox_path(project_root, candidate)
+        return True
+    except BusinessError:
+        pass
+
+    if any(ch.isspace() or ch in _PROSE_PUNCTUATION for ch in candidate):
         return False
+
+    last_seg = _SEP_SPLIT_RE.split(candidate)[-1]
+    if "." in last_seg and not last_seg.startswith(".") and not last_seg.endswith("."):
+        ext = last_seg.rsplit(".", 1)[1].lower()
+        if ext in _REPO_REF_EXTENSIONS:
+            return True
+
+    if candidate.startswith(("./", "../", ".\\", "..\\")):
+        return True
+
+    if "/" in candidate or "\\" in candidate:
+        if not candidate.startswith(("/", "\\")) and PureWindowsPath(candidate).drive == "":
+            first_seg = _SEP_SPLIT_RE.split(candidate, maxsplit=1)[0]
+            if first_seg and first_seg not in (".", ".."):
+                try:
+                    root_real = Path(os.path.realpath(project_root))
+                    dir_real = Path(os.path.realpath(root_real / first_seg))
+                    if dir_real != root_real and dir_real.is_relative_to(root_real) and dir_real.is_dir():
+                        return True
+                except OSError:
+                    pass
+
+    return False
 
 
 def check_quote_in_repo_file(project_root: Path, rel_path: str, quote: str | None) -> tuple[bool, int]:
