@@ -1,4 +1,4 @@
-<!-- source-sha256: 83d27427f9155fcf500b734f3cb0be549c7745032b35fd9404deac9f2b15d591 -->
+<!-- source-sha256: 840ec5d1271f9d91f4ec6d577da54c2887f2c1e6f03b96557c30887676ce10ac -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -40,6 +40,10 @@
 - `quine check [--now ISO] [--verbose] [--transcript FILE ...]`：直接基于事件日志和磁盘证据文件执行完整校验。人读输出按 `code` 聚合（每个 code 一行，最多显示 3 个示例）；`--verbose` 输出全部。JSON 输出保留完整的 `errors`、`warnings` 与 `findings` 列表，并附带 `counts` 汇总。可选且可重复传入 `--transcript FILE`（含 `{role, text|content}` 的规范化 JSONL 对话记录），校验所有 `actor.type=ai` 且 `source.kind=human_utterance` 事件的 `source.quote` 与 `confirmation.quote`（空白规范化后）是否均在 `role=user` 消息中命中（限制与格式详见 [`docs/zh/trust-model-transcripts.md`](trust-model-transcripts.md)）。
   - **ERROR**（退出 `1`）：信封/载荷校验失败、事件引用悬空、`confirmed depends`/`under` 组合环路、活跃 `conflict`、`NODE_OUT_UNRESOLVED`（未废弃且非 `refuted` 的节点因上游失效或非选中选项而处于 `out`，并输出失效链）、`file_sha256` 未变时 `excerpt` 不再唯一命中、活跃证据文件缺失或路径越界、重放未知类型/版本。
   - **WARN**（无 ERROR 时退出 `0`）：`NEEDS_REVIEW`、`review_due`、证据 `scope` 冲突、重新提议被否决的边未带 `reopen_reason`、证据文件哈希已变（`STALE`，含 `excerpt` 是否仍存在）、`source.kind=conversation_summary` 事件、`NO_CONFIRMATION`（缺 `source.confirmation` 的旧 AI `human_utterance` 事件）、`TESTIMONY_NO_BASIS`（缺 `basis`/`certainty` 的旧 `testimony`）、`HEARSAY_ONLY`（仅由 `told_by` 口头证言支撑的 `fact` 节点）、`OPEN_QUESTION_BLOCKS`（被未决问题经 `confirmed depends` 阻塞的 `decision` 节点）、`QUOTE_REUSED`（启发式警告：空白规范化后的同一 `confirmation.quote` 被复用于 `>= 3` 条事件——同 `subject` 且通过 `causes` 关联到相同确认引文前置事件的 `evidence.added` 合算为 1 条——且跨 `>= 2` 个不同 subject，仅输出涉及事件数、subject 数与前 3 个事件 ID，绝不回显引文内容）、`QUOTE_NOT_FOUND`（`source.ref` 为仓库相对路径且 `source.quote` 或不同于它的 `source.confirmation.quote` 未唯一命中）、`QUOTE_NOT_IN_TRANSCRIPT`（传入 `--transcript` 时，AI 写入的 `human_utterance` 原话或确认引文未在 `role=user` 消息中命中，仅显示事件 ID 与数量，绝不回显内容）、现有日志中的 `SENSITIVE_PATTERN` 命中（按模式聚合，只显示事件 ID 与模式名，绝不显示命中内容），以及未决（`proposed`/`investigating`）边。
+  - **处置 `WARN [HEARSAY_ONLY]`：**
+    - *警告含义：* 当某个 `fact` 节点存在至少 1 条未撤回的 `result="supports"` 证据，且所有活跃支持证据均为 `kind="testimony"` 且 `basis="told_by"`（仅传闻支撑）时触发。
+    - *退出码影响：* 仅作 `WARN` 警告，**不影响** `quine check` 退出码（无 `ERROR` 时仍退出 `0`）。
+    - *消除方式：* 通过 `quine apply` 执行 `add_evidence`（`result="supports"`）补充非传闻支撑证据——通常应补充一手可核验证据（如带 `path` 与 `excerpt` 的 `document`、`observation` 或 `experiment`），或非 `told_by` 类型的 `testimony`（如 `basis="observed_firsthand"`）。
 - `quine render`：生成 `quine-data/views/tree.md` 与 `quine-data/views/cards.md`。
 - `quine doctor`：报告 Python 版本、SQLite 版本、FTS5 可用性及 `quine-data` 状态。
 - `quine pack [--now ISO] [--format md|json] [--max-chars N]`：严格只读、确定性的新会话上下文恢复包命令，直接从事件日志读取而不读系统时钟，也不写入 `events/`、`.cache/`、`views/` 或 `telemetry/`。项目名仅取 `--root` 的目录名（绝不输出完整本机路径），并对排序后的事件文件计算 SHA-256。

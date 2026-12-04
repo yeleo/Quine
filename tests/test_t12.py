@@ -345,3 +345,12 @@ class TestT12ErrorNextSteps(unittest.TestCase):
         cli_zh = (repo_root / "docs" / "zh" / "cli.md").read_text(encoding="utf-8")
         self.assertIn("English only", cli_en)
         self.assertIn("仅提供英文", cli_zh)
+
+    def test_t12_hearsay_only_guidance_in_cli_docs(self) -> None:
+        repo_root = Path(__file__).resolve().parent.parent
+        cli_en = (repo_root / "docs" / "en" / "cli.md").read_text(encoding="utf-8")
+        cli_zh = (repo_root / "docs" / "zh" / "cli.md").read_text(encoding="utf-8")
+        for tok in ("Handling `WARN [HEARSAY_ONLY]`", "add_evidence", "exits `0`", "document", "observed_firsthand"):
+            self.assertIn(tok, cli_en)
+        for tok in ("处置 `WARN [HEARSAY_ONLY]`", "add_evidence", "退出码", "document", "observed_firsthand"):
+            self.assertIn(tok, cli_zh)
