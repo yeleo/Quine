@@ -22,6 +22,13 @@ Quine is a shared notebook for you and your AI that remembers *why*.
 
 Our own project keeps its decisions in Quine. One fact: *Python 3.10 is end of life.* One decision that rests on it: *require Python 3.12 or newer.* If someone later disproves the fact, the decision is marked as resting on a refuted premise, and everything downstream of it shows up in the impact report.
 
+## Five-minute quickstart
+
+1. **Install & verify environment:** [`docs/en/install.md`](docs/en/install.md) (`venv`, `pip install .`, and `quine --json doctor`).
+2. **Write your first operations file (`quine-ops/1`):** Start from `quine ops-example` (starter workflow or single op) and `quine ops-schema` (envelope, `source.confirmation` fields, and all 20 operations), then preview before `--commit --expect-digest`.
+3. **See realistic AI–human dialogues:** [`docs/en/dialogue-examples.md`](docs/en/dialogue-examples.md).
+4. **Look up CLI commands & checks:** [`docs/en/cli.md`](docs/en/cli.md).
+
 ## Who it is for
 
 Anyone building with AI coding agents who is tired of re-explaining, re-checking and re-deciding — solo builders, small teams, and anyone whose AI "forgets" last week's conclusions.

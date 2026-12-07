@@ -1172,30 +1172,49 @@ def get_ops_schema(lang: str) -> dict[str, Any]:
             "source_optional": True,
             "notes": spec["notes_zh"] if lang == "zh" else spec["notes_en"],
         }
-    return {
-        "schema": OPS_SCHEMA_VERSION,
-        "envelope_fields": {
-            "schema": f"Must be {OPS_SCHEMA_VERSION!r}",
-            "ops": "Non-empty array of operation objects (each with 'op' and optional 'source')",
-        },
-        "source_schema": {
+    zh_mode = lang == "zh"
+    source_schema = (
+        {
+            "kind": sorted({"human_utterance", "conversation_summary", "evidence", "derivation", "delegated"}),
+            "quote": "可选原话（当 actor.type='ai' 且 source.kind='human_utterance'，或人工闸门/promote/delegated 事件时必填非空原文）",
+            "confirmation": {
+                "quote": "人对 AI 复述文本的确认原话（actor.type='ai' 且 source.kind='human_utterance' 时必填；若 same_as_quote=true 且直接回复 AI 所列选项或复述，可省略）",
+                "readback": "AI 呈现给人看的复述内容（与 confirmation.quote 配套；当 same_as_quote=true 时可省略）",
+                "same_as_quote": "布尔值（默认 false）；仅当 source.quote 本身就是人对 AI 所列选项或复述的直接回答时才可设为 true",
+                "first_reaction": f"人对首次复述的第一反应，可选值：{' | '.join(sorted(CONFIRMATION_FIRST_REACTIONS))}（accepted_as_is=一次认可，edited=经人修改后确认）",
+                "rounds": "可选正整数（>= 1），记录该条确认共经过多少轮复述/确认对话",
+            },
+            "ref": "可选对话引用标识或仓库内相对文件路径",
+            "rationale": "当 source.kind='delegated' 时必填，说明 AI 作出委托决策的理由",
+        }
+        if zh_mode
+        else {
             "kind": sorted({"human_utterance", "conversation_summary", "evidence", "derivation", "delegated"}),
             "quote": "Optional verbatim quote (required for human_utterance authored by ai or on gated events, promote, and delegated)",
             "confirmation": {
                 "quote": "Human reply confirming the AI read-back paraphrase (required when actor.type='ai' and source.kind='human_utterance'; optional if same_as_quote=true)",
                 "readback": "Exact paraphrase text shown to the human (may be omitted when same_as_quote=true)",
                 "same_as_quote": "Boolean (default false); true iff source.quote directly answers an AI option list or read-back",
-                "first_reaction": sorted(CONFIRMATION_FIRST_REACTIONS),
-                "rounds": "Optional integer >= 1",
+                "first_reaction": f"Human's first reaction to the initial read-back: {' | '.join(sorted(CONFIRMATION_FIRST_REACTIONS))}",
+                "rounds": "Optional integer >= 1 counting read-back/confirmation rounds",
             },
             "ref": "Optional dialogue ref or repo-relative file path",
             "rationale": "Required for source.kind='delegated'; explanation of AI recommendation",
+        }
+    )
+    return {
+        "schema": OPS_SCHEMA_VERSION,
+        "envelope_fields": {
+            "schema": f"Must be {OPS_SCHEMA_VERSION!r}",
+            "ops": "Non-empty array of operation objects (each with 'op' and optional 'source')",
         },
+        "source_schema": source_schema,
         "enums": {
             "node.kind": sorted(NODE_KINDS),
             "question.status": sorted(QUESTION_STATUSES),
             "decision.selection": sorted(DECISION_SELECTIONS),
             "option.state": sorted(OPTION_STATES),
+            "confirmation.first_reaction": sorted(CONFIRMATION_FIRST_REACTIONS),
             "evidence.kind": sorted(EVIDENCE_KINDS),
             "evidence.result": sorted(EVIDENCE_RESULTS),
             "testimony.basis": sorted(TESTIMONY_BASES),
@@ -1451,7 +1470,7 @@ _SINGLE_OP_EXAMPLES: dict[str, dict[str, Any]] = {
 }
 
 
-def get_ops_example(op_name: str | None = None) -> dict[str, Any]:
+def get_ops_example(op_name: str | None = None, lang: str = "en") -> dict[str, Any]:
     """Return a ready-to-use quine-ops/1 JSON document for one op or a compact starter flow."""
     if op_name is not None:
         if op_name not in OP_SPECS:
@@ -1459,6 +1478,81 @@ def get_ops_example(op_name: str | None = None) -> dict[str, Any]:
         return {
             "schema": OPS_SCHEMA_VERSION,
             "ops": [copy.deepcopy(_SINGLE_OP_EXAMPLES[op_name])],
+        }
+    if lang == "zh":
+        return {
+            "schema": OPS_SCHEMA_VERSION,
+            "ops": [
+                {
+                    "op": "add_node",
+                    "kind": "goal",
+                    "statement": "构建零外部运行时依赖的示例 CLI 工具",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "（示例）我们需要一个只依赖 Python 标准库的命令行演示工具",
+                        "confirmation": {
+                            "quote": "（示例确认）确认目标：只用标准库实现示例 CLI 工具",
+                            "readback": "目标：构建零外部运行时依赖的示例 CLI 工具",
+                            "first_reaction": "accepted_as_is",
+                            "rounds": 1,
+                        },
+                    },
+                },
+                {
+                    "op": "add_node",
+                    "kind": "decision",
+                    "statement": "选择示例项目的本地存储格式",
+                    "selection": "single",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "（示例）这个示例项目的状态应该用什么格式保存？",
+                        "confirmation": {
+                            "quote": "（示例确认）确认将其记录为本地存储格式的选型决策",
+                            "readback": "决策：为示例项目选择本地持久化存储格式",
+                            "first_reaction": "accepted_as_is",
+                            "rounds": 1,
+                        },
+                    },
+                },
+                {
+                    "op": "define_option",
+                    "decision": "D1",
+                    "key": "jsonl",
+                    "summary": "追加写 UTF-8 JSONL 事件日志",
+                    "state": "chosen",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "（示例选定）采用追加写 UTF-8 JSONL 事件日志作为存储格式",
+                        "confirmation": {"same_as_quote": True, "first_reaction": "accepted_as_is", "rounds": 1},
+                    },
+                },
+                {
+                    "op": "link",
+                    "src": "D1",
+                    "dst": "G1",
+                    "type": "supports",
+                    "rationale": "（示例派生）追加写 JSONL 日志无需第三方包，直接支撑标准库目标",
+                    "source": {"kind": "derivation"},
+                },
+                {
+                    "op": "resolve_edge",
+                    "src": "D1",
+                    "dst": "G1",
+                    "type": "supports",
+                    "state": "confirmed",
+                    "note": "用户确认该存储选型支撑示例工具目标",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "（示例）确认把这条存储选型关联为支撑标准库目标",
+                        "confirmation": {
+                            "quote": "（示例确认）确认建立存储决策支撑根目标的关联边",
+                            "readback": "确认关联：选择追加写 JSONL 的存储决策支撑零外部依赖 CLI 工具目标",
+                            "first_reaction": "accepted_as_is",
+                            "rounds": 1,
+                        },
+                    },
+                },
+            ],
         }
     return {
         "schema": OPS_SCHEMA_VERSION,
@@ -1523,8 +1617,13 @@ def get_ops_example(op_name: str | None = None) -> dict[str, Any]:
                 "note": "User confirmed storage choice supports goal",
                 "source": {
                     "kind": "human_utterance",
-                    "quote": "Confirmed",
-                    "confirmation": {"same_as_quote": True, "first_reaction": "accepted_as_is", "rounds": 1},
+                    "quote": "Confirmed, link the storage choice as supporting the stdlib CLI goal",
+                    "confirmation": {
+                        "quote": "Confirmed, record the support link from the storage decision to the root goal",
+                        "readback": "Confirm edge: storage choice supports the stdlib-only CLI tool goal",
+                        "first_reaction": "accepted_as_is",
+                        "rounds": 1,
+                    },
                 },
             },
         ],

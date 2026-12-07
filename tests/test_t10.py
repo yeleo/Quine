@@ -648,7 +648,9 @@ class TestT10QuoteReusedCoverage(unittest.TestCase):
         self.assertEqual(qr[0]["details"]["subject_count"], 2)
 
     def test_t10_2_dogfood_quote_reused_real_clusters(self) -> None:
-        c_chk, out_chk, err_chk = run_cli(["--root", str(REPO_ROOT / "dogfood"), "--json", "check"])
+        c_chk, out_chk, err_chk = run_cli(
+            ["--root", str(REPO_ROOT / "dogfood"), "--json", "check", "--now", "2026-12-04T00:00:00Z"]
+        )
         self.assertEqual(c_chk, 0, msg=f"{out_chk} {err_chk}")
         chk = json.loads(out_chk)
         self.assertEqual(chk["error_count"], 0)

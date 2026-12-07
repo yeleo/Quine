@@ -1,16 +1,27 @@
-<!-- source-sha256: 9adeedb56460ced7777577defb0a37e88d6332eb197563323b22936790229cb7 -->
+<!-- source-sha256: 985ac068fa58d7dc272722558d334d9efe0557a0ced0d75c3e41bf246a03f5b0 -->
 # 安装 Quine（`quine-belief`）
 
 > **环境要求：** Python `>= 3.12`（核心引擎仅使用标准库，零第三方运行时依赖）。
 
 ## 1. 从本地克隆目录安装（已实测验证）
 
+请先创建并激活干净的虚拟环境：
+
 ```bash
 git clone https://github.com/yeleo/Quine.git
 cd Quine
+# Linux / macOS / WSL：
+python3 -m venv .venv
+source .venv/bin/activate
+# Windows PowerShell（或 CMD 下使用 .venv\Scripts\activate.bat）：
+# py -3.12 -m venv .venv
+# .venv\Scripts\Activate.ps1
+
 pip install .
 quine --json doctor
 ```
+
+- **Debian / Ubuntu / WSL 说明：** 若执行 `python3 -m venv .venv` 因缺少 `ensurepip` 或 `python3-venv` 而失败，请先安装系统包再重建虚拟环境（`sudo apt update && sudo apt install -y python3-venv`，或安装与当前 Python 次版本匹配的 `python3.<minor>-venv`）。
 
 - **实测验证记录（`2026-11-28`，Windows `Python 3.14.9` 独立 `venv` 虚拟环境）：**
   - 在仓库根目录执行 `pip install .`，成功构建 `quine_belief-0.4.0-py3-none-any.whl` 并安装 `quine-belief-0.4.0`（退出码 `0`）。
@@ -34,7 +45,7 @@ quine --json doctor
 ## 3. `-S -I` 零依赖隔离运行
 
 ```bash
-PYTHONPATH=src python -S -I -m quine_belief --json doctor
+python -S -I -c "import sys; sys.path.insert(0, 'src'); from quine_belief.cli.main import main; raise SystemExit(main(['--json', 'doctor']))"
 ```
 
-Quine 核心仅导入 Python 标准库，支持在关闭 site-packages 的隔离环境中运行。
+Quine 核心仅导入 Python 标准库，支持在 `-S -I` 隔离环境中运行。注：`-I` 会忽略 `PYTHONPATH` 且不把当前工作目录加入 `sys.path`，`-S` 会跳过 `site`（`site-packages`），因此改用 `-c` 显式仅将仓库 `'src'` 加入 `sys.path`，从而在不依赖 `PYTHONPATH` 的情况下完成零依赖校验。

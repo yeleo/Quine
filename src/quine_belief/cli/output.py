@@ -484,13 +484,20 @@ def emit_human_result(command: str, data: dict[str, Any], lang: str) -> None:
     elif command == "ops-schema":
         schema = data["ops_schema"]
         lines.append(f"  schema: {schema['schema']}")
+        conf_schema = schema["source_schema"].get("confirmation", {})
         if lang == "zh":
             lines.append("  信封字段: schema=\"quine-ops/1\", ops=[...]（每个操作含 op 与可选 source）")
             lines.append(f"  source.kind 枚举: {', '.join(schema['source_schema']['kind'])}")
+            lines.append("  source.confirmation 结构:")
+            for ck, cv in conf_schema.items():
+                lines.append(f"    - {ck}: {cv}")
             lines.append("  支持的操作:")
         else:
             lines.append("  envelope: schema=\"quine-ops/1\", ops=[...] (each item has 'op' and optional 'source')")
             lines.append(f"  source.kind: {', '.join(schema['source_schema']['kind'])}")
+            lines.append("  source.confirmation fields:")
+            for ck, cv in conf_schema.items():
+                lines.append(f"    - {ck}: {cv}")
             lines.append("  operations:")
         for op_name, spec in schema["operations"].items():
             req = ", ".join(spec["required"]) or "-"
