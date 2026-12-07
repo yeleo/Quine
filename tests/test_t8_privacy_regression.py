@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import os
@@ -253,6 +254,85 @@ class TestT8PrivacyRegression(unittest.TestCase):
             hit_json = json.loads(hit_proc.stdout.decode("utf-8"))
             self.assertEqual(hit_json["total_matches"], 1)
             self.assertEqual(hit_json["findings"][0]["path"], "中文命中.txt")
+
+    def test_github_web_merge_committer_email_allowlist_exact(self) -> None:
+        cfg = json.loads(GENERIC_PATTERNS.read_text(encoding="utf-8"))
+        self.assertEqual(cfg.get("email_suffix_allowlist"), ["@users.noreply.github.com", "@example.com"])
+        allowlist = cfg.get("email_allowlist", [])
+        self.assertEqual(len(allowlist), 1)
+        allow_email = str(allowlist[0])
+        local_part, domain = allow_email.split("@", 1)
+        self.assertEqual(local_part, "noreply")
+        self.assertFalse(allow_email.lower().endswith("@users.noreply.github.com"))
+
+        if (REPO_ROOT / ".git").exists():
+            chk = subprocess.run(
+                ["git", "rev-parse", "--verify", "efa3066^{commit}"],
+                cwd=REPO_ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if chk.returncode == 0:
+                ce = subprocess.check_output(
+                    ["git", "log", "-1", "efa3066", "--format=%ce"],
+                    cwd=REPO_ROOT,
+                    text=True,
+                ).strip()
+                self.assertEqual(allow_email, ce)
+
+        scanner = _load_scanner_module()
+        expected_sha256 = hashlib.sha256(GENERIC_PATTERNS.read_bytes()).hexdigest()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "repo"
+            repo.mkdir()
+            subprocess.run(["git", "init"], cwd=repo, check=True, capture_output=True)
+
+            def _commit(file_name: str, content: str, msg: str, *, ae: str, ce: str, an: str = "Demo", cn: str = "GitHub") -> None:
+                (repo / file_name).write_text(content, encoding="utf-8")
+                subprocess.run(["git", "add", file_name], cwd=repo, check=True, capture_output=True)
+                env = dict(os.environ)
+                env["GIT_AUTHOR_NAME"] = an
+                env["GIT_AUTHOR_EMAIL"] = ae
+                env["GIT_COMMITTER_NAME"] = cn
+                env["GIT_COMMITTER_EMAIL"] = ce
+                subprocess.run(
+                    ["git", "-c", f"user.name={cn}", "-c", f"user.email={ce}", "commit", "-m", msg],
+                    cwd=repo,
+                    env=env,
+                    check=True,
+                    capture_output=True,
+                )
+
+            users_noreply = "7627720+demo" + "@users.noreply.github.com"
+            _commit("README.md", "# Demo\n", "Merge test PR", ae=users_noreply, ce=allow_email)
+
+            rep_clean = scanner.scan_repository(repo, GENERIC_PATTERNS)
+            self.assertEqual(rep_clean["patterns_file_sha256"], expected_sha256)
+            self.assertEqual(rep_clean["results"]["GEN01_non_noreply_email"]["commit_meta_matches"], 0)
+            self.assertEqual(rep_clean["results"]["GEN01_non_noreply_email"]["worktree_matches"], 0)
+
+            # Same domain non-allowlisted noreply, non-noreply on same domain, and arbitrary domain must still match GEN01.
+            same_domain_other_noreply = "other-noreply" + "@" + domain
+            other_domain_noreply = "noreply" + "@acme-" + "other.invalid"
+            personal_email = "alice.tester" + "@acme-" + "corp.invalid"
+
+            _commit("f1.txt", "1\n", "c1", ae=users_noreply, ce=same_domain_other_noreply, cn="Bot")
+            self.assertEqual(
+                scanner.scan_repository(repo, GENERIC_PATTERNS)["results"]["GEN01_non_noreply_email"]["commit_meta_matches"],
+                1,
+            )
+            _commit("f2.txt", "2\n", "c2", ae=users_noreply, ce=other_domain_noreply, cn="Bot")
+            self.assertEqual(
+                scanner.scan_repository(repo, GENERIC_PATTERNS)["results"]["GEN01_non_noreply_email"]["commit_meta_matches"],
+                2,
+            )
+            _commit("f3.txt", "3\n", "c3", ae=users_noreply, ce=personal_email, cn="Alice")
+            self.assertEqual(
+                scanner.scan_repository(repo, GENERIC_PATTERNS)["results"]["GEN01_non_noreply_email"]["commit_meta_matches"],
+                3,
+            )
 
 
 if __name__ == "__main__":

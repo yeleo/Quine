@@ -1,5 +1,8 @@
 {
   "description": "Generic tracked privacy scan patterns for Quine (no personal addresses, usernames, or local machine paths)",
+  "email_allowlist": [
+    "noreply@github.com"
+  ],
   "email_suffix_allowlist": [
     "@users.noreply.github.com",
     "@example.com"
