@@ -42,7 +42,7 @@ def _load_patterns_config(
     str,
 ]:
     raw_cfg = patterns_path.read_bytes()
-    cfg = json.loads(raw_cfg.decode("utf-8"))
+    cfg = json.loads(raw_cfg.decode("utf-8-sig"))
     cfg_sha256 = hashlib.sha256(raw_cfg).hexdigest()
 
     email_allowlist = {str(x) for x in cfg.get("email_allowlist", [])}

@@ -75,6 +75,7 @@ def serialize_event(event: dict[str, object]) -> str:
 
 def parse_event_input(text: str) -> list[dict[str, object]]:
     """Parse either a single JSON event object (including pretty-printed) or JSONL lines."""
+    text = text.removeprefix("\ufeff")
     stripped = text.strip()
     if not stripped:
         raise BusinessError("EMPTY_INPUT", "err.empty_input")

@@ -288,6 +288,22 @@ def _preparse_flags(argv: Sequence[str]) -> tuple[bool, str | None, str | None]:
     return json_mode, explicit_lang, command
 
 
+def _read_cli_input(file_path: str | None) -> str:
+    """Read CLI JSON/JSONL user input from UTF-8 file (stripping optional BOM) or stdin."""
+    if file_path is not None:
+        in_path = Path(file_path)
+        if not in_path.is_file():
+            raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(in_path))
+        try:
+            return in_path.read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeDecodeError) as exc:
+            raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
+    try:
+        return sys.stdin.read().removeprefix("\ufeff")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
+
+
 def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]:
     cmd: str = args.command
     raw_root = getattr(args, "sub_root", None) or getattr(args, "global_root", None) or "."
@@ -348,16 +364,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
     data_dir = require_initialized_data_dir(root)
 
     if cmd == "append":
-        if args.file_path is not None:
-            in_path = Path(args.file_path)
-            if not in_path.is_file():
-                raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(in_path))
-            try:
-                raw_text = in_path.read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError) as exc:
-                raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
-        else:
-            raw_text = sys.stdin.read()
+        raw_text = _read_cli_input(args.file_path)
 
         if args.allow_sensitive is not None and (not isinstance(args.allow_sensitive, str) or args.allow_sensitive.strip() == ""):
             raise BusinessError("VALIDATION_ERROR", "err.allow_sensitive_empty")
@@ -409,19 +416,7 @@ def _dispatch(args: argparse.Namespace, lang: str) -> tuple[int, dict[str, Any]]
                     "err.invalid_args",
                     detail="--expect-digest requires --commit",
                 )
-            if args.file_path is not None:
-                in_path = Path(args.file_path)
-                if not in_path.is_file():
-                    raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(in_path))
-                try:
-                    raw_text = in_path.read_text(encoding="utf-8")
-                except (OSError, UnicodeDecodeError) as exc:
-                    raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
-            else:
-                try:
-                    raw_text = sys.stdin.read()
-                except (OSError, UnicodeDecodeError) as exc:
-                    raise UsageError("INVALID_ARGS", "err.invalid_args", detail=str(exc)) from exc
+            raw_text = _read_cli_input(args.file_path)
 
             if raw_text.strip() == "":
                 raise BusinessError("EMPTY_INPUT", "err.empty_input")

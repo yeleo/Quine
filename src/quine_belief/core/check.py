@@ -149,7 +149,7 @@ def load_transcript_user_messages(transcript_paths: Sequence[Path]) -> list[str]
         if not tpath.is_file():
             raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(tpath))
         try:
-            raw_text = tpath.read_text(encoding="utf-8")
+            raw_text = tpath.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError) as exc:
             raise UsageError("INVALID_ARGS", "err.invalid_args", detail=f"{tpath}: {exc}") from exc
 

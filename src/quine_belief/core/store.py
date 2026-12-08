@@ -90,7 +90,7 @@ def load_config(data_dir: Path) -> dict[str, Any]:
     if not config_path.exists():
         return dict(DEFAULT_CONFIG)
     try:
-        raw_text = config_path.read_text(encoding="utf-8")
+        raw_text = config_path.read_text(encoding="utf-8-sig")
         obj = json.loads(raw_text)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise BusinessError("CONFIG_ERROR", "err.config_invalid", detail=str(exc)) from exc

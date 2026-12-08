@@ -1,4 +1,4 @@
-<!-- source-sha256: bc9e8e20da1a3df3cbb45679586a1c435367c41f48ce60eb3ced5cbfb3346114 -->
+<!-- source-sha256: 0a1edf8ec010746a315e460482c35bc4a758e76a7601037aa943018d64d9e806 -->
 # 更新日志（Changelog）
 
 本项目的所有重要变更均记录于此文件（中文版与英文版 [CHANGELOG.md](CHANGELOG.md) 保持内容对等，由 `tools/check_docs_parity.py` 校验 SHA-256 同步状态）。
@@ -9,6 +9,7 @@
 - **为 `quine pack` 增加活跃猜想（Active Conjectures）段落（`src/quine_belief/core/pack.py`、`docs/{en,zh}/cli.md`、`tests/test_t8_pack.py`）：** 新增 `7. 活跃猜想` / `7. Active Conjectures` 段落与顶层 JSON 字段 `active_conjectures`，按自然编号顺序列出所有未废弃、`validity == "in"` 且未被推翻的 `conjecture` 节点（含 ID、置信度、标记、陈述、`falsifier` 证伪条件与来源）；避免与 `referenced_nodes` 重复列出，同时继续扫描其陈述与证伪条件中的未列名节点引用。顺延编号 `8. 被推翻的假设` 与 `9. 引用节点`，更新 `--max-chars` 裁剪优先级（`referenced_nodes -> active_conjectures -> conclusions -> ...`，零静默丢失并显式计数），并同步更新 `dogfood` 文档示例与回归测试。
 
 ### 修复
+- **兼容用户输入 JSON 的 UTF-8 BOM 头（`src/quine_belief/cli/main.py`、`src/quine_belief/core/{events,check,store}.py`、`tools/scan_privacy.py`、`tests/test_t12.py`）：** 在 `quine apply`（`--file` 与 `stdin`）、`quine append`（`--file`、`stdin` 与 `parse_event_input`）、`quine check --transcript`、`quine-data/config.json`（`load_config`）以及 `tools/scan_privacy.py --patterns` 中兼容去除可选的开头 UTF-8 BOM（`\ufeff`），同时严格保持 `quine-data/events/*.jsonl` 事件日志的无 BOM 纯 UTF-8 读写格式不变。
 - **安装文档改进（`docs/{en,zh}/install.md`）：** 在第 1 节补充创建与激活虚拟环境步骤（含 Debian/Ubuntu/WSL 缺少 `python3-venv` 时的安装说明），并将第 3 节 `-S -I` 隔离运行命令改写为通过 `-c` 显式注入 `'src'`，不再依赖会被 `-I` 忽略的 `PYTHONPATH`。
 - **关键报错补充可执行“下一步”提示（`src/quine_belief/i18n/{en,zh}.py`）：** 在不回显引文原文且保持 `--json` 的 `code` 字段不变的前提下，为 `CONFIRMATION_REQUIRED`（列出 `readback` + `quote` 或选项直答时 `same_as_quote: true`，并指向 `quine ops-example`）、通用 `HUMAN_GATE_VIOLATION`（先向人复述并取得原话再补 `quote` 与 `source.confirmation`）、`DIGEST_MISMATCH`（说明操作或状态已变更，请不带 `--commit` 重跑预览取新摘要并重新确认）与 `NODE_NOT_FOUND`（提示用 `quine tree` / `quine questions` / `quine next-id <kind>` 查询编号）补齐中英文指引。
 - **补充 `quine ops-schema` 的 `source.confirmation` 结构说明（`src/quine_belief/core/apply.py`、`src/quine_belief/cli/output.py`）：** 为 `source_schema` 补充中英双语解释（明确列出 `quote`、`readback`、`same_as_quote`、`first_reaction`、`rounds` 的含义与可选值），并在人类可读输出中也渲染 `source.confirmation` 各字段说明。
