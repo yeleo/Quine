@@ -348,7 +348,7 @@ def run_check(
 
     # WARN: review_due
     for nid, node in sorted(state.nodes.items()):
-        if node.review_after is not None:
+        if not node.deprecated and node.review_after is not None:
             ra_dt = parse_date_or_iso_utc(node.review_after)
             if ra_dt < now_dt:
                 issues.append(
