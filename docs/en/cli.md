@@ -45,10 +45,10 @@ All subcommands accept the following flags (either before or after the subcomman
     - *How to clear:* Use `quine apply` with `add_evidence` (`result="supports"`) to attach non-hearsay supporting evidence—typically firsthand verifiable evidence (`kind="document"` with `path` + `excerpt`, `kind="observation"`, or `kind="experiment"`), or `kind="testimony"` with a non-`told_by` `basis` such as `observed_firsthand`.
 - `quine render`: Generates `quine-data/views/tree.md` and `quine-data/views/cards.md`.
 - `quine doctor`: Reports Python version, SQLite version, FTS5 availability, and `quine-data` status.
-- `quine pack [--now ISO] [--format md|json] [--max-chars N]`: Strictly read-only, deterministic session context pack built directly from event logs without reading wall-clock time or writing `events/`, `.cache/`, `views/`, or `telemetry/`. Reports project directory basename only (never full paths) and computes SHA-256 over sorted event files.
+- `quine pack [--now ISO] [--format md|json] [--max-chars N]`: Strictly read-only, deterministic session context pack built directly from event logs without reading wall-clock time or writing `events/`, `.cache/`, `views/`, or `telemetry/`. Reports project directory basename only (never full paths), computes SHA-256 over sorted event files, and includes `7. Active Conjectures` (`活跃猜想`) listing all non-deprecated, `validity == "in"`, non-`refuted` `conjecture` nodes (ID, confidence, badges, statement, falsifier, source).
   - `--now ISO`: Overrides baseline time `as_of` (defaults to the last event timestamp, or `null`/`(none)` on an empty store) and passes `as_of` to internal checks; invalid timestamps fail at exit `2`.
   - `--format md|json`: Selects Markdown (default) or single-line JSON (`--format json` is equivalent to global `--json`; combining `--json` with `--format md` exits `2`).
-  - `--max-chars N`: Positive integer character budget (`<= 0` exits `2`) applied to serialized output (`md` or compact `json`, preserving JSON validity and adding `truncated_count`/`section_counts`). Never truncates `0. New-Session Notice` or `1. Header Summary` (including the baseline-time caveat and historical provenance warning count inspected via `quine check --verbose`); trims tail-backwards in priority order `referenced_nodes -> conclusions -> refuted -> todos (UNRESOLVED_EDGE, then non-blocking WARN/derived, then ERROR) -> decisions (normal, then conflict/needs_review/blocked) -> open_questions -> goals`. Budgets below the un-trimmable floor fail at exit `1` with `PACK_BUDGET_TOO_SMALL` and report the exact minimum usable budget.
+  - `--max-chars N`: Positive integer character budget (`<= 0` exits `2`) applied to serialized output (`md` or compact `json`, preserving JSON validity and adding `truncated_count`/`section_counts`). Never truncates `0. New-Session Notice` or `1. Header Summary` (including the baseline-time caveat and historical provenance warning count inspected via `quine check --verbose`); trims tail-backwards in priority order `referenced_nodes -> active_conjectures -> conclusions -> refuted -> todos (UNRESOLVED_EDGE, then non-blocking WARN/derived, then ERROR) -> decisions (normal, then conflict/needs_review/blocked) -> open_questions -> goals` (passive references drop first, followed by unverified active conjectures before settled facts, negative boundaries, and active decisions). Budgets below the un-trimmable floor fail at exit `1` with `PACK_BUDGET_TOO_SMALL` and report the exact minimum usable budget.
 
 ### Example: `quine --root dogfood --lang en pack --max-chars 2500`
 
@@ -97,26 +97,39 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-## 7. Refuted Hypotheses (0/1)
+## 7. Active Conjectures (0/7)
 
 - none
 
-## 8. Referenced Nodes (0/2)
+## 8. Refuted Hypotheses (0/1)
 
 - none
 
-Truncated: referenced_nodes 2, conclusions 13, refuted 1, todos 11, decisions 30, open_questions 1, goals 2 (60 item(s) total)
+## 9. Referenced Nodes (0/1)
+
+- none
+
+Truncated: referenced_nodes 1, active_conjectures 7, conclusions 13, refuted 1, todos 11, decisions 30, open_questions 1, goals 2 (66 item(s) total)
 ```
 
-Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Refuted Hypotheses (1/1)` and `## 8. Referenced Nodes (2/2)` without truncation:
+Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Active Conjectures (7/7)`, `## 8. Refuted Hypotheses (1/1)`, and `## 9. Referenced Nodes (1/1)` without truncation:
 
 ```markdown
-## 7. Refuted Hypotheses (1/1)
+## 7. Active Conjectures (7/7)
+
+- **C1** [conjecture]: 人向系统注入根事实时,双向对话比单向书写的结构化文件更能降低表述失真(代价是效率更低)。 | falsifier: 对同一批事实,对话记录与事后人工核对的本意相比,失真率不低于单向书写,则削弱本猜想。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C2** [conjecture]: 多通道取并集加变更触发的全量扫描,可使隐含依赖的召回相对 LLM 判断能力接近完全,且召回率可被测量。 | falsifier: 埋入的已知依赖中,并集召回低于全量扫描单独召回,或存在两者都漏掉的同类依赖。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C3** [supported]: 目标环境的 SQLite 支持 FTS5。 | falsifier: doctor 报告 FTS5 不可用。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C4** [supported]: 十万级事件的日志体积与重放成本可接受。 | falsifier: 见第 8 节基准,重放超过阈值(全量重建 > 60 秒 或 峰值内存 > 500MB)。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C6** [supported]: 猜想:PyPI 上 quine-belief 尚未被占用。 | falsifier: GET https://pypi.org/pypi/quine-belief/json 返回 200。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C7** [conjecture]: 只维护完整对话协议（docs/{en,zh}/dialogue-protocol.md）与薄适配层（AGENTS.md + SKILL.md）已足以跨模型稳定遵守 13 条对话规则。 | falsifier: 在至少两类不同模型或跨会话盲测中出现跳过滚动账本、遗漏矛盾追问或未先运行 quine check，且增厚适配器可显著改善遵守率，则反驳本猜想。 [source: kind=derivation | ref="T2 task book approved by author (2026-11-25)"]
+- **C8** [conjecture]: 在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。 | falsifier: 跨至少 5 个任务、至少 2 个模型，指标上与强基线无显著差异。 [source: kind=derivation | ref="T4 task book approved by author (2026-11-25)"]
+
+## 8. Refuted Hypotheses (1/1)
 
 - **C5** (conjecture): 100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。 [source: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | refuted_by: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [refuter source: kind=evidence | ref="T2 1M benchmark observation on Windows-11 (2026-11-25)"]
 
-## 8. Referenced Nodes (2/2)
+## 9. Referenced Nodes (1/1)
 
-- Referenced node: **C8** 在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。 (conjecture, in)
 - Referenced node: **Q2** 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核） (question, in)
 ```

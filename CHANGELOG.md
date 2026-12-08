@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Active Conjectures section in `quine pack` (`src/quine_belief/core/pack.py`, `docs/{en,zh}/cli.md`, `tests/test_t8_pack.py`):** Added section `7. Active Conjectures` / `7. 活跃猜想` (and top-level JSON key `active_conjectures`) listing all non-deprecated, `validity == "in"`, non-`refuted` `conjecture` nodes sorted naturally with ID, confidence, badges, statement, falsifier, and source, excluding them from duplicate listing in `referenced_nodes` while still scanning their statements and falsifiers for unlisted references. Renumbered `Refuted Hypotheses` to `8.` and `Referenced Nodes` to `9.`, updated `--max-chars` truncation order (`referenced_nodes -> active_conjectures -> conclusions -> ...`, preserving explicit truncation counts with zero silent loss), updated `dogfood` CLI doc excerpts and pack regression tests.
+
 ### Fixed
 - **Installation docs (`docs/{en,zh}/install.md`):** Added virtual environment creation steps (including Debian/Ubuntu/WSL `python3-venv` install guidance) to Section 1 and rewrote Section 3's `-S -I` isolated verification command to inject `'src'` explicitly via `-c` rather than relying on `PYTHONPATH` (which `-I` ignores).
 - **Actionable next-step guidance in error messages (`src/quine_belief/i18n/{en,zh}.py`):** Added bilingual next-step instructions without echoing quote text or changing `--json` error codes for `CONFIRMATION_REQUIRED` (naming `readback` + `quote`, or `same_as_quote: true` for option replies, pointing to `quine ops-example`), general `HUMAN_GATE_VIOLATION` (instructing to paraphrase, obtain human quote, and fill `quote` + `source.confirmation`), `DIGEST_MISMATCH` (instructing to re-run preview without `--commit` for the new digest and re-confirm), and `NODE_NOT_FOUND` (pointing to `quine tree`, `quine questions`, and `quine next-id <kind>`).

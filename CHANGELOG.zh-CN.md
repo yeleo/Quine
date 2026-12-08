@@ -1,9 +1,12 @@
-<!-- source-sha256: e51d7ef929cc77471456b6d94e84c7ead5391def289d58b9bdc067309c7cb4c6 -->
+<!-- source-sha256: bc9e8e20da1a3df3cbb45679586a1c435367c41f48ce60eb3ced5cbfb3346114 -->
 # 更新日志（Changelog）
 
 本项目的所有重要变更均记录于此文件（中文版与英文版 [CHANGELOG.md](CHANGELOG.md) 保持内容对等，由 `tools/check_docs_parity.py` 校验 SHA-256 同步状态）。
 
 ## [Unreleased]
+
+### 新增
+- **为 `quine pack` 增加活跃猜想（Active Conjectures）段落（`src/quine_belief/core/pack.py`、`docs/{en,zh}/cli.md`、`tests/test_t8_pack.py`）：** 新增 `7. 活跃猜想` / `7. Active Conjectures` 段落与顶层 JSON 字段 `active_conjectures`，按自然编号顺序列出所有未废弃、`validity == "in"` 且未被推翻的 `conjecture` 节点（含 ID、置信度、标记、陈述、`falsifier` 证伪条件与来源）；避免与 `referenced_nodes` 重复列出，同时继续扫描其陈述与证伪条件中的未列名节点引用。顺延编号 `8. 被推翻的假设` 与 `9. 引用节点`，更新 `--max-chars` 裁剪优先级（`referenced_nodes -> active_conjectures -> conclusions -> ...`，零静默丢失并显式计数），并同步更新 `dogfood` 文档示例与回归测试。
 
 ### 修复
 - **安装文档改进（`docs/{en,zh}/install.md`）：** 在第 1 节补充创建与激活虚拟环境步骤（含 Debian/Ubuntu/WSL 缺少 `python3-venv` 时的安装说明），并将第 3 节 `-S -I` 隔离运行命令改写为通过 `-c` 显式注入 `'src'`，不再依赖会被 `-I` 忽略的 `PYTHONPATH`。

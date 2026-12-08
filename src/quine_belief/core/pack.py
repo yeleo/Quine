@@ -28,6 +28,7 @@ _SECTION_KEYS = (
     "open_questions",
     "todos",
     "conclusions",
+    "active_conjectures",
     "refuted",
     "referenced_nodes",
 )
@@ -497,6 +498,19 @@ def _collect_all_sections(
     }
 
     # 6. Conclusions (strictly kind=='fact', validity=='in', not deprecated, verified/supported)
+    def _badges_and_evidence(node: Any) -> tuple[list[str], list[Any]]:
+        ev_list = [
+            state.evidence[eid]
+            for eid in state.node_evidence.get(node.id, [])
+            if not state.evidence[eid].retracted
+        ]
+        badges = _collect_node_badges(
+            node,
+            check_now_str,
+            has_scope_conflict=any(e.scope_conflict for e in ev_list),
+        )
+        return badges, ev_list
+
     conclusions: list[dict[str, Any]] = []
     for n in ordered_nodes:
         if (
@@ -505,12 +519,10 @@ def _collect_all_sections(
             and not n.deprecated
             and n.confidence in ("verified", "supported")
         ):
-            ev_list = [state.evidence[eid] for eid in state.node_evidence.get(n.id, []) if not state.evidence[eid].retracted]
-            has_scope_conf = any(e.scope_conflict for e in ev_list)
+            badges, ev_list = _badges_and_evidence(n)
             supp_kinds = sorted(
                 {e.kind for e in ev_list if not e.scope_conflict and e.result == "supports"}
             )
-            badges = _collect_node_badges(n, check_now_str, has_scope_conflict=has_scope_conf)
             conclusions.append(
                 {
                     "id": n.id,
@@ -522,7 +534,28 @@ def _collect_all_sections(
                 }
             )
 
-    # 7. Refuted Hypotheses (confidence == 'refuted')
+    # 7. Active Conjectures (kind == 'conjecture', validity == 'in', non-deprecated, non-refuted)
+    active_conjectures: list[dict[str, Any]] = []
+    for n in ordered_nodes:
+        if (
+            n.kind == "conjecture"
+            and n.validity == "in"
+            and not n.deprecated
+            and n.confidence != "refuted"
+        ):
+            badges, _ = _badges_and_evidence(n)
+            active_conjectures.append(
+                {
+                    "id": n.id,
+                    "confidence": n.confidence,
+                    "badges": badges,
+                    "statement": n.statement,
+                    "falsifier": n.falsifier,
+                    "source": node_sources.get(n.id, {"kind": "unknown"}),
+                }
+            )
+
+    # 8. Refuted Hypotheses (confidence == 'refuted')
     refuted: list[dict[str, Any]] = []
     for n in ordered_nodes:
         if n.confidence != "refuted":
@@ -574,6 +607,7 @@ def _collect_all_sections(
         "open_questions": open_questions,
         "todos": todos,
         "conclusions": conclusions,
+        "active_conjectures": active_conjectures,
         "refuted": refuted,
     }
     listed_ids = _collect_listed_node_ids(sections)
@@ -584,7 +618,7 @@ def _collect_all_sections(
 def _collect_listed_node_ids(sections: dict[str, list[dict[str, Any]]]) -> set[str]:
     """Return node IDs already represented with statements in primary pack layers."""
     listed: set[str] = set()
-    for sec in ("goals", "decisions", "open_questions", "conclusions", "refuted"):
+    for sec in ("goals", "decisions", "open_questions", "conclusions", "active_conjectures", "refuted"):
         for item in sections[sec]:
             listed.add(item["id"])
     for item in sections["todos"]:
@@ -619,6 +653,10 @@ def _extract_unlisted_node_refs(
     for sec in ("goals", "conclusions"):
         for item in sections[sec]:
             _scan_text(item.get("statement"))
+
+    for item in sections["active_conjectures"]:
+        _scan_text(item.get("statement"))
+        _scan_text(item.get("falsifier"))
 
     for item in sections["decisions"]:
         _scan_text(item.get("statement"))
@@ -674,15 +712,19 @@ def _build_drop_sequence(sections: dict[str, list[dict[str, Any]]]) -> list[tupl
     for idx in range(len(sections["referenced_nodes"]) - 1, -1, -1):
         drops.append(("referenced_nodes", idx))
 
-    # 1. conclusions (tail backwards)
+    # 1. active_conjectures (tail backwards — unverified hypotheses dropped before settled conclusions)
+    for idx in range(len(sections["active_conjectures"]) - 1, -1, -1):
+        drops.append(("active_conjectures", idx))
+
+    # 2. conclusions (tail backwards)
     for idx in range(len(sections["conclusions"]) - 1, -1, -1):
         drops.append(("conclusions", idx))
 
-    # 2. refuted (tail backwards)
+    # 3. refuted (tail backwards)
     for idx in range(len(sections["refuted"]) - 1, -1, -1):
         drops.append(("refuted", idx))
 
-    # 3. todos non-blocking: first UNRESOLVED_EDGE, then WARN/DERIVED non-ERROR items (tail backwards)
+    # 4. todos non-blocking: first UNRESOLVED_EDGE, then WARN/DERIVED non-ERROR items (tail backwards)
     todos = sections["todos"]
     for idx in range(len(todos) - 1, -1, -1):
         if todos[idx]["code"] == "UNRESOLVED_EDGE":
@@ -691,12 +733,12 @@ def _build_drop_sequence(sections: dict[str, list[dict[str, Any]]]) -> list[tupl
         if todos[idx]["code"] != "UNRESOLVED_EDGE" and todos[idx]["severity"] != "ERROR":
             drops.append(("todos", idx))
 
-    # 4. todos blocking ERROR (tail backwards)
+    # 5. todos blocking ERROR (tail backwards)
     for idx in range(len(todos) - 1, -1, -1):
         if todos[idx]["severity"] == "ERROR":
             drops.append(("todos", idx))
 
-    # 5. decisions: normal first, then conflict/needs_review/blocked last (each tail backwards)
+    # 6. decisions: normal first, then conflict/needs_review/blocked last (each tail backwards)
     decs = sections["decisions"]
 
     def _is_flagged_dec(d: dict[str, Any]) -> bool:
@@ -709,11 +751,11 @@ def _build_drop_sequence(sections: dict[str, list[dict[str, Any]]]) -> list[tupl
         if _is_flagged_dec(decs[idx]):
             drops.append(("decisions", idx))
 
-    # 6. open_questions (tail backwards)
+    # 7. open_questions (tail backwards)
     for idx in range(len(sections["open_questions"]) - 1, -1, -1):
         drops.append(("open_questions", idx))
 
-    # 7. goals (tail backwards)
+    # 8. goals (tail backwards)
     for idx in range(len(sections["goals"]) - 1, -1, -1):
         drops.append(("goals", idx))
 
@@ -948,9 +990,29 @@ def _render_pack_markdown(
             lines.append(f"- **{c['id']}** [{c['confidence']} | {ev_lbl}: {ev_s}]{b_s}: {c['statement']} {src_s}")
     lines.append("")
 
-    # 7. Refuted Hypotheses
-    title_7 = f"## 7. 被推翻的假设（{len(sections['refuted'])}/{section_totals['refuted']}）" if lang == "zh" else f"## 7. Refuted Hypotheses ({len(sections['refuted'])}/{section_totals['refuted']})"
+    # 7. Active Conjectures
+    title_7 = (
+        f"## 7. 活跃猜想（{len(sections['active_conjectures'])}/{section_totals['active_conjectures']}）"
+        if lang == "zh"
+        else f"## 7. Active Conjectures ({len(sections['active_conjectures'])}/{section_totals['active_conjectures']})"
+    )
     lines.extend([title_7, ""])
+    if not sections["active_conjectures"]:
+        lines.append(f"- {none_lbl}")
+    else:
+        fals_lbl = "证伪条件" if lang == "zh" else "falsifier"
+        for cj in sections["active_conjectures"]:
+            b_s = _render_badges_md(cj["badges"], lang)
+            src_s = _format_source_md(cj["source"], lang)
+            fals_val = cj["falsifier"] if cj.get("falsifier") else none_lbl
+            lines.append(
+                f"- **{cj['id']}** [{cj['confidence']}]{b_s}: {cj['statement']} | {fals_lbl}: {fals_val} {src_s}"
+            )
+    lines.append("")
+
+    # 8. Refuted Hypotheses
+    title_8 = f"## 8. 被推翻的假设（{len(sections['refuted'])}/{section_totals['refuted']}）" if lang == "zh" else f"## 8. Refuted Hypotheses ({len(sections['refuted'])}/{section_totals['refuted']})"
+    lines.extend([title_8, ""])
     if not sections["refuted"]:
         lines.append(f"- {none_lbl}")
     else:
@@ -974,13 +1036,13 @@ def _render_pack_markdown(
             lines.append(f"- **{rf['id']}** ({rf['kind']}){dep_s}: {rf['statement']} {src_s} | {ref_lbl}: {ref_joined}")
     lines.append("")
 
-    # 8. Referenced Nodes (mentioned in layers above but not listed in any layer)
-    title_8 = (
-        f"## 8. 引用节点（{len(sections['referenced_nodes'])}/{section_totals['referenced_nodes']}）"
+    # 9. Referenced Nodes (mentioned in layers above but not listed in any layer)
+    title_9 = (
+        f"## 9. 引用节点（{len(sections['referenced_nodes'])}/{section_totals['referenced_nodes']}）"
         if lang == "zh"
-        else f"## 8. Referenced Nodes ({len(sections['referenced_nodes'])}/{section_totals['referenced_nodes']})"
+        else f"## 9. Referenced Nodes ({len(sections['referenced_nodes'])}/{section_totals['referenced_nodes']})"
     )
-    lines.extend([title_8, ""])
+    lines.extend([title_9, ""])
     if not sections["referenced_nodes"]:
         lines.append(f"- {none_lbl}")
     else:
@@ -997,7 +1059,7 @@ def _render_pack_markdown(
                 )
     lines.append("")
 
-    # 9. Truncation line ONLY when truncated_count > 0
+    # 10. Truncation line ONLY when truncated_count > 0
     if truncated_count > 0:
         sec_names = (
             {
@@ -1006,6 +1068,7 @@ def _render_pack_markdown(
                 "open_questions": "未决问题",
                 "todos": "待办",
                 "conclusions": "结论卡",
+                "active_conjectures": "活跃猜想",
                 "refuted": "被推翻的假设",
                 "referenced_nodes": "引用节点",
             }
@@ -1016,12 +1079,14 @@ def _render_pack_markdown(
                 "open_questions": "open_questions",
                 "todos": "todos",
                 "conclusions": "conclusions",
+                "active_conjectures": "active_conjectures",
                 "refuted": "refuted",
                 "referenced_nodes": "referenced_nodes",
             }
         )
         order_for_msg = (
             "referenced_nodes",
+            "active_conjectures",
             "conclusions",
             "refuted",
             "todos",
@@ -1153,6 +1218,7 @@ def build_pack(
             "open_questions": kept["open_questions"],
             "todos": kept["todos"],
             "conclusions": kept["conclusions"],
+            "active_conjectures": kept["active_conjectures"],
             "refuted": kept["refuted"],
             "referenced_nodes": kept["referenced_nodes"],
         }
