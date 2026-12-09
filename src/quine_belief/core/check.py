@@ -149,7 +149,7 @@ def load_transcript_user_messages(transcript_paths: Sequence[Path]) -> list[str]
         if not tpath.is_file():
             raise UsageError("FILE_NOT_FOUND", "err.file_not_found", path=str(tpath))
         try:
-            raw_text = tpath.read_text(encoding="utf-8")
+            raw_text = tpath.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError) as exc:
             raise UsageError("INVALID_ARGS", "err.invalid_args", detail=f"{tpath}: {exc}") from exc
 
@@ -348,7 +348,7 @@ def run_check(
 
     # WARN: review_due
     for nid, node in sorted(state.nodes.items()):
-        if node.review_after is not None:
+        if not node.deprecated and node.review_after is not None:
             ra_dt = parse_date_or_iso_utc(node.review_after)
             if ra_dt < now_dt:
                 issues.append(

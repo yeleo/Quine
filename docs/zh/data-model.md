@@ -1,4 +1,4 @@
-<!-- source-sha256: be3ad33944b52e9dbaba8e9e137d580978c6c4f380dbe27533ce2b0758822b77 -->
+<!-- source-sha256: ac114d5976ec04a477cdd69938874d959ca5299beb78a4b4eda88849e1b3d6aa -->
 # Quine 数据模型与派生规则
 
 ## 工具仓库与数据目录分离
@@ -68,7 +68,7 @@
 - **未解决的失效节点 (`NODE_OUT_UNRESOLVED`)**：未被 `deprecated` 且置信度非 `refuted` 的节点若处于 `validity=out`，`quine check` 将报 `ERROR [NODE_OUT_UNRESOLVED]` 并给出上游失效链（如 `D5 ← F5(refuted)` 或 `D15 ← D5[3.12:rejected]`）。合法解除方式仅为：`node.deprecated`、将导致失效的边改为 `rejected`，或对 `under` 边改挂到有效选项下。被反驳的节点自身处于 `out` 为正常状态，不报错。
 - **需复核 (`needs_review`)**：观察状态 `S(n) = (statement, scope, kind, options+state, question_status, validity, deprecated, confidence)`。触发复核的变化包括 `statement`、`scope`、`kind`、`options`、`question_status`（`open -> answered | dropped`）、`validity`、`deprecated` 的任何变化以及置信度降级（按 `refuted < conjecture < supported < verified`；升级不触发）。`state_ts(n)` 为最近一次触发变化的事件 `ts`（含传播变化）；`ack_ts(n) = max(node.created ts, node.reaffirmed ts...)`。当且仅当 `n` 未被废弃且存在经 `confirmed depends` 或 `confirmed under` 相连的直接上游 `u` 使 `state_ts(u) > ack_ts(n)` 时为真。在 `check`、`card`、`show`、`tree` 中显示并纳入 `card.status_digest`。
 - **conflict（派生标记）**：两个 `validity=in` 且未 `deprecated` 的节点之间存在 `confirmed contradicts` 边。
-- **review_due**：当 `review_after < now` 时触发警告（可通过 `--now` 注入测试时间）。
+- **review_due**：当未废弃节点的 `review_after < now` 时触发警告（可通过 `--now` 注入测试时间）。
 
 ## 人工闸门事件与校验
 

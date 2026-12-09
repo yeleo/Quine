@@ -891,32 +891,26 @@ class TestQuinePack(unittest.TestCase):
         self.assertEqual(pack["unresolved_edges_summary"], expected_unresolved_summary)
         self.assertEqual(expected_unresolved_total, chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0))
 
-        # Referenced unlisted nodes (e.g., C8 referenced by Q1.why_it_matters & C8->supports->G5)
+        # Active conjectures section (e.g., C8 now listed directly with statement/falsifier/confidence)
+        conj_items = pack["active_conjectures"]
+        self.assertEqual(pack["section_totals"]["active_conjectures"], len(conj_items))
+        self.assertEqual(pack["section_counts"]["active_conjectures"], len(conj_items))
+        conj_map = {c["id"]: c for c in conj_items}
+        self.assertIn("C8", conj_map)
+        c_show_c8, out_show_c8, err_show_c8 = run_cli(["--root", str(dogfood_root), "--json", "show", "C8"])
+        self.assertEqual(c_show_c8, 0, err_show_c8)
+        show_c8 = json.loads(out_show_c8)
+        self.assertEqual(conj_map["C8"]["statement"], show_c8["statement"])
+        self.assertEqual(conj_map["C8"]["falsifier"], show_c8["falsifier"])
+        self.assertEqual(conj_map["C8"]["confidence"], show_c8["confidence"])
+
+        # Referenced unlisted nodes: now empty once all 4 proposed edges resolved (C8 remains in active_conjectures only)
         ref_nodes = pack["referenced_nodes"]
         self.assertEqual(pack["section_totals"]["referenced_nodes"], len(ref_nodes))
         self.assertEqual(pack["section_counts"]["referenced_nodes"], len(ref_nodes))
         ref_map = {r["id"]: r for r in ref_nodes}
-        self.assertIn("C8", ref_map)
-        c_show_c8, out_show_c8, err_show_c8 = run_cli(["--root", str(dogfood_root), "--json", "show", "C8"])
-        self.assertEqual(c_show_c8, 0, err_show_c8)
-        show_c8 = json.loads(out_show_c8)
-        self.assertEqual(
-            ref_map["C8"],
-            {
-                "id": "C8",
-                "kind": show_c8["kind"],
-                "validity": show_c8["validity"],
-                "deprecated": show_c8["deprecated"],
-                "statement": show_c8["statement"],
-            },
-        )
-        for ref_item in ref_nodes:
-            c_sh, out_sh, err_sh = run_cli(["--root", str(dogfood_root), "--json", "show", ref_item["id"]])
-            self.assertEqual(c_sh, 0, err_sh)
-            sh = json.loads(out_sh)
-            self.assertEqual(ref_item["statement"], sh["statement"])
-            self.assertEqual(ref_item["kind"], sh["kind"])
-            self.assertEqual(ref_item["validity"], sh["validity"])
+        self.assertNotIn("C8", ref_map)
+        self.assertEqual(ref_nodes, [])
 
         dec_map = {d["id"]: d for d in pack["decisions"]}
         self.assertIn("ref", dec_map["D24"]["source"])
@@ -924,15 +918,21 @@ class TestQuinePack(unittest.TestCase):
         self.assertEqual(dec_map["D30"]["source"]["quote"], "可以")
         self.assertEqual(dec_map["D30"]["source"]["confirmation_quote"], "可以")
         self.assertEqual(dec_map["D30"]["source"]["ref"], "作者对预览的回复,经第二个 AI(Claude)转述")
+        self.assertIn("D31", dec_map)
+        self.assertIn("所有直接和间接受影响的内容都要复查", dec_map["D31"]["statement"])
 
         c_md_zh, out_md_zh, _ = run_cli(["--root", str(dogfood_root), "--lang", "zh", "pack"])
         c_md_en, out_md_en, _ = run_cli(["--root", str(dogfood_root), "--lang", "en", "pack"])
         self.assertEqual(c_md_zh, 0)
         self.assertEqual(c_md_en, 0)
-        self.assertIn(f"## 8. 引用节点（{len(ref_nodes)}/{len(ref_nodes)}）", out_md_zh)
-        self.assertIn(f"## 8. Referenced Nodes ({len(ref_nodes)}/{len(ref_nodes)})", out_md_en)
-        self.assertIn(f"- 引用节点: **C8** {show_c8['statement']} ({show_c8['kind']}, {show_c8['validity']})", out_md_zh)
-        self.assertIn(f"- Referenced node: **C8** {show_c8['statement']} ({show_c8['kind']}, {show_c8['validity']})", out_md_en)
+        self.assertIn(f"## 7. 活跃猜想（{len(conj_items)}/{len(conj_items)}）", out_md_zh)
+        self.assertIn(f"## 7. Active Conjectures ({len(conj_items)}/{len(conj_items)})", out_md_en)
+        self.assertIn(f"- **C8** [{show_c8['confidence']}]: {show_c8['statement']} | 证伪条件: {show_c8['falsifier']}", out_md_zh)
+        self.assertIn(f"- **C8** [{show_c8['confidence']}]: {show_c8['statement']} | falsifier: {show_c8['falsifier']}", out_md_en)
+        self.assertIn(f"## 8. 被推翻的假设（{len(pack['refuted'])}/{len(pack['refuted'])}）", out_md_zh)
+        self.assertIn(f"## 8. Refuted Hypotheses ({len(pack['refuted'])}/{len(pack['refuted'])})", out_md_en)
+        self.assertIn("## 9. 引用节点（0/0）", out_md_zh)
+        self.assertIn("## 9. Referenced Nodes (0/0)", out_md_en)
         c5_zh = next(ln for ln in out_md_zh.splitlines() if ln.startswith("- **C5**"))
         c5_en = next(ln for ln in out_md_en.splitlines() if ln.startswith("- **C5**"))
         self.assertNotIn("]) [", c5_zh)
@@ -966,25 +966,25 @@ class TestQuinePack(unittest.TestCase):
                     ts_offset_ms=300,
                     source={"kind": "evidence", "ref": "ev-f1"},
                 ),
-                # Unlisted conjecture C1 (should NOT false-match C10 prefix)
+                # Unlisted unverified fact F2 (should NOT false-match F20 prefix)
                 make_event(
                     "node.created",
-                    "C1",
-                    {"kind": "conjecture", "statement": "Unmentioned prefix conjecture C1", "falsifier": "never"},
+                    "F2",
+                    {"kind": "fact", "statement": "Unmentioned prefix fact F2"},
                     ts_offset_ms=400,
                 ),
-                # Unlisted conjecture C10 referenced in Q1.why_it_matters (Chinese adjacent text without spaces)
+                # Unlisted unverified fact F20 referenced in Q1.why_it_matters (Chinese adjacent text without spaces)
                 make_event(
                     "node.created",
-                    "C10",
-                    {"kind": "conjecture", "statement": "Core hypothesis referenced by Q1", "falsifier": "fails test"},
+                    "F20",
+                    {"kind": "fact", "statement": "Unverified fact referenced by Q1"},
                     ts_offset_ms=500,
                 ),
-                # Unlisted conjecture C2 referenced by UNRESOLVED_EDGE endpoint in todos
+                # Unlisted unverified fact F3 referenced by UNRESOLVED_EDGE endpoint in todos
                 make_event(
                     "node.created",
-                    "C2",
-                    {"kind": "conjecture", "statement": "Endpoint conjecture C2", "falsifier": "counterexample"},
+                    "F3",
+                    {"kind": "fact", "statement": "Endpoint unverified fact F3"},
                     ts_offset_ms=600,
                 ),
                 # Answered question Q2 (not in open_questions) referenced in edge rationale
@@ -996,11 +996,11 @@ class TestQuinePack(unittest.TestCase):
                     ts_offset_ms=800,
                     actor={"type": "human", "id": "author"},
                 ),
-                # Promotable conjecture C3 listed in todos -> must NOT duplicate into referenced_nodes
+                # Promotable conjecture C3 listed in active_conjectures & todos -> must NOT duplicate into referenced_nodes
                 make_event(
                     "node.created",
                     "C3",
-                    {"kind": "conjecture", "statement": "Promotable conjecture already in todos", "falsifier": "fails"},
+                    {"kind": "conjecture", "statement": "Promotable conjecture already listed", "falsifier": "fails"},
                     ts_offset_ms=900,
                 ),
                 make_event(
@@ -1020,13 +1020,13 @@ class TestQuinePack(unittest.TestCase):
                 make_event(
                     "node.created",
                     "Q1",
-                    {"kind": "question", "statement": "Open question Q1", "why_it_matters": "决定C10能否继续（相关 C3）"},
+                    {"kind": "question", "statement": "Open question Q1", "why_it_matters": "决定F20能否继续（相关 C3）"},
                     ts_offset_ms=1100,
                 ),
                 make_event(
                     "edge.proposed",
-                    "C2->depends->G1",
-                    {"edge": {"src": "C2", "type": "depends", "dst": "G1"}, "rationale": "follows after Q2 resolved"},
+                    "F3->depends->G1",
+                    {"edge": {"src": "F3", "type": "depends", "dst": "G1"}, "rationale": "follows after Q2 resolved"},
                     ts_offset_ms=1200,
                 ),
             ]
@@ -1044,11 +1044,11 @@ class TestQuinePack(unittest.TestCase):
             self.assertEqual(zh_obj["section_totals"], en_obj["section_totals"])
             self.assertEqual(zh_obj["section_counts"], en_obj["section_counts"])
             self.assertEqual(zh_obj["referenced_nodes"], en_obj["referenced_nodes"])
-            self.assertEqual([r["id"] for r in zh_obj["referenced_nodes"]], ["C2", "C10", "Q2"])
+            self.assertEqual([r["id"] for r in zh_obj["referenced_nodes"]], ["F3", "F20", "Q2"])
             self.assertEqual(zh_obj["section_totals"]["referenced_nodes"], 3)
             self.assertEqual(zh_obj["section_counts"]["referenced_nodes"], 3)
 
-            for nid in ("C2", "C10", "Q2"):
+            for nid in ("F3", "F20", "Q2"):
                 c_sh, out_sh, _ = run_cli(["--root", str(root), "--json", "show", nid])
                 self.assertEqual(c_sh, 0)
                 sh = json.loads(out_sh)
@@ -1061,11 +1061,11 @@ class TestQuinePack(unittest.TestCase):
             c_en_m, out_en_m, _ = run_cli(["--root", str(root), "--lang", "en", "pack"])
             self.assertEqual(c_zh_m, 0)
             self.assertEqual(c_en_m, 0)
-            self.assertIn("## 8. 引用节点（3/3）", out_zh_m)
-            self.assertIn("## 8. Referenced Nodes (3/3)", out_en_m)
-            self.assertIn("- 引用节点: **C2** Endpoint conjecture C2 (conjecture, in)", out_zh_m)
-            self.assertIn("- Referenced node: **C2** Endpoint conjecture C2 (conjecture, in)", out_en_m)
-            self.assertIn("- 引用节点: **C10** Core hypothesis referenced by Q1 (conjecture, in)", out_zh_m)
+            self.assertIn("## 9. 引用节点（3/3）", out_zh_m)
+            self.assertIn("## 9. Referenced Nodes (3/3)", out_en_m)
+            self.assertIn("- 引用节点: **F3** Endpoint unverified fact F3 (fact, in)", out_zh_m)
+            self.assertIn("- Referenced node: **F3** Endpoint unverified fact F3 (fact, in)", out_en_m)
+            self.assertIn("- 引用节点: **F20** Unverified fact referenced by Q1 (fact, in)", out_zh_m)
             self.assertIn("- Referenced node: **Q2** Answered earlier question (question, in)", out_en_m)
 
             # Truncation check: referenced_nodes MUST drop before conclusions
@@ -1089,7 +1089,7 @@ class TestQuinePack(unittest.TestCase):
                 if 0 < sc["referenced_nodes"] < st_tot["referenced_nodes"] and sc["conclusions"] == st_tot["conclusions"]:
                     saw_partial_ref_with_full_conclusions = True
                     # Drops tail backwards: Q2 dropped first
-                    self.assertEqual([r["id"] for r in obj["referenced_nodes"]], ["C2", "C10"][: sc["referenced_nodes"]])
+                    self.assertEqual([r["id"] for r in obj["referenced_nodes"]], ["F3", "F20"][: sc["referenced_nodes"]])
                 if sc["referenced_nodes"] == 0 and sc["conclusions"] == st_tot["conclusions"]:
                     saw_zero_ref_with_full_conclusions = True
                     self.assertEqual(tb["referenced_nodes"], 3)
@@ -1104,7 +1104,7 @@ class TestQuinePack(unittest.TestCase):
                 ["--root", str(root), "--lang", "zh", "pack", "--max-chars", str(budget_zh_md)]
             )
             self.assertEqual(c_tm_zh, 0)
-            self.assertIn("## 8. 引用节点（", out_tm_zh)
+            self.assertIn("## 9. 引用节点（", out_tm_zh)
             self.assertIn("已裁剪：引用节点 ", out_tm_zh)
 
             budget_en_md = len(out_en_m) - 20
@@ -1112,8 +1112,189 @@ class TestQuinePack(unittest.TestCase):
                 ["--root", str(root), "--lang", "en", "pack", "--max-chars", str(budget_en_md)]
             )
             self.assertEqual(c_tm_en, 0)
-            self.assertIn("## 8. Referenced Nodes (", out_tm_en)
+            self.assertIn("## 9. Referenced Nodes (", out_tm_en)
             self.assertIn("Truncated: referenced_nodes ", out_tm_en)
+
+    def test_active_conjectures_section_bilingual_json_and_truncation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "conj_proj"
+            root.mkdir()
+            _init_repo(root)
+
+            events = [
+                make_event("node.created", "G1", {"kind": "goal", "statement": "Keep core invariant"}, ts_offset_ms=100),
+                make_event(
+                    "node.created",
+                    "C1",
+                    {
+                        "kind": "conjecture",
+                        "statement": "Open active conjecture C1",
+                        "falsifier": "fails baseline check",
+                    },
+                    ts_offset_ms=200,
+                    source={"kind": "derivation", "ref": "c1-ref"},
+                ),
+                make_event(
+                    "node.created",
+                    "C2",
+                    {
+                        "kind": "conjecture",
+                        "statement": "Supported active conjecture C2",
+                        "falsifier": "fails benchmark run",
+                    },
+                    ts_offset_ms=300,
+                    source={"kind": "derivation", "ref": "c2-ref"},
+                ),
+                make_event(
+                    "evidence.added",
+                    "C2",
+                    {
+                        "evidence_id": "ev-c2",
+                        "kind": "experiment",
+                        "method": "bench run",
+                        "result": "supports",
+                        "observed_at": "2026-11-25T00:00:00Z",
+                        "reproducible": True,
+                    },
+                    ts_offset_ms=400,
+                    source={"kind": "evidence", "ref": "ev-c2"},
+                ),
+                # Deprecated conjecture -> excluded
+                make_event(
+                    "node.created",
+                    "C3",
+                    {"kind": "conjecture", "statement": "Deprecated conjecture C3", "falsifier": "never"},
+                    ts_offset_ms=500,
+                ),
+                make_event("node.deprecated", "C3", {"reason": "obsolete"}, ts_offset_ms=600),
+                # Refuted conjecture -> goes to refuted, excluded from active_conjectures
+                make_event(
+                    "node.created",
+                    "C4",
+                    {"kind": "conjecture", "statement": "Refuted conjecture C4", "falsifier": "fails check"},
+                    ts_offset_ms=700,
+                ),
+                make_event(
+                    "evidence.added",
+                    "C4",
+                    {
+                        "evidence_id": "ev-c4",
+                        "kind": "observation",
+                        "method": "obs",
+                        "result": "refutes",
+                        "observed_at": "2026-11-25T00:00:00Z",
+                        "reproducible": True,
+                    },
+                    ts_offset_ms=800,
+                ),
+                # Out conjecture (confirmed depends on refuted C4) -> excluded
+                make_event(
+                    "node.created",
+                    "C5",
+                    {"kind": "conjecture", "statement": "Out conjecture C5", "falsifier": "out upstream"},
+                    ts_offset_ms=900,
+                ),
+                make_event(
+                    "edge.proposed",
+                    "C5->depends->C4",
+                    {"edge": {"src": "C5", "type": "depends", "dst": "C4"}, "rationale": "depends on C4"},
+                    ts_offset_ms=1000,
+                ),
+                make_event(
+                    "edge.resolved",
+                    "C5->depends->C4",
+                    {"edge": {"src": "C5", "type": "depends", "dst": "C4"}, "state": "confirmed", "note": "confirmed"},
+                    ts_offset_ms=1100,
+                ),
+                # Verified fact -> in conclusions so truncation ordering can verify conclusions survive after active_conjectures
+                make_event("node.created", "F1", {"kind": "fact", "statement": "Settled fact F1"}, ts_offset_ms=1200),
+                make_event(
+                    "evidence.added",
+                    "F1",
+                    {
+                        "evidence_id": "ev-f1",
+                        "kind": "observation",
+                        "method": "check",
+                        "result": "supports",
+                        "observed_at": "2026-11-25T00:00:00Z",
+                        "reproducible": True,
+                    },
+                    ts_offset_ms=1300,
+                ),
+            ]
+            code, res = append_events_cli(root, events)
+            self.assertEqual(code, 0, res)
+
+            c_zh_j, out_zh_j, err_zh_j = run_cli(["--root", str(root), "--lang", "zh", "pack", "--format", "json"])
+            c_en_j, out_en_j, err_en_j = run_cli(["--root", str(root), "--lang", "en", "pack", "--format", "json"])
+            self.assertEqual(c_zh_j, 0, err_zh_j)
+            self.assertEqual(c_en_j, 0, err_en_j)
+            zh_obj = json.loads(out_zh_j)
+            en_obj = json.loads(out_en_j)
+
+            self.assertEqual(sorted(zh_obj.keys()), sorted(en_obj.keys()))
+            self.assertEqual(zh_obj["section_totals"], en_obj["section_totals"])
+            self.assertEqual(zh_obj["section_counts"], en_obj["section_counts"])
+            self.assertEqual(zh_obj["active_conjectures"], en_obj["active_conjectures"])
+            self.assertEqual([c["id"] for c in zh_obj["active_conjectures"]], ["C1", "C2"])
+            self.assertEqual(zh_obj["section_totals"]["active_conjectures"], 2)
+            self.assertEqual(zh_obj["section_counts"]["active_conjectures"], 2)
+            self.assertEqual(zh_obj["active_conjectures"][0]["confidence"], "conjecture")
+            self.assertEqual(zh_obj["active_conjectures"][0]["statement"], "Open active conjecture C1")
+            self.assertEqual(zh_obj["active_conjectures"][0]["falsifier"], "fails baseline check")
+            self.assertEqual(zh_obj["active_conjectures"][1]["confidence"], "supported")
+            self.assertEqual(zh_obj["active_conjectures"][1]["falsifier"], "fails benchmark run")
+
+            c_zh_m, out_zh_m, _ = run_cli(["--root", str(root), "--lang", "zh", "pack"])
+            c_en_m, out_en_m, _ = run_cli(["--root", str(root), "--lang", "en", "pack"])
+            self.assertEqual(c_zh_m, 0)
+            self.assertEqual(c_en_m, 0)
+            self.assertIn("## 7. 活跃猜想（2/2）", out_zh_m)
+            self.assertIn("## 7. Active Conjectures (2/2)", out_en_m)
+            self.assertIn("- **C1** [conjecture]: Open active conjecture C1 | 证伪条件: fails baseline check", out_zh_m)
+            self.assertIn("- **C1** [conjecture]: Open active conjecture C1 | falsifier: fails baseline check", out_en_m)
+            self.assertIn("- **C2** [supported]: Supported active conjecture C2 | 证伪条件: fails benchmark run", out_zh_m)
+            self.assertIn("- **C2** [supported]: Supported active conjecture C2 | falsifier: fails benchmark run", out_en_m)
+
+            # Truncation drops active_conjectures before conclusions and never drops silently
+            _, err_min, _ = run_cli(["--root", str(root), "--lang", "zh", "pack", "--format", "json", "--max-chars", "1"])
+            min_b = _extract_min_budget(err_min)
+            budget = len(out_zh_j) - 1
+            saw_partial = False
+            saw_zero_with_conclusions = False
+            while budget >= min_b:
+                cb, out_b, err_b = run_cli(
+                    ["--root", str(root), "--lang", "zh", "pack", "--format", "json", "--max-chars", str(budget)]
+                )
+                self.assertEqual(cb, 0, err_b)
+                obj = json.loads(out_b)
+                sc = obj["section_counts"]
+                st_tot = obj["section_totals"]
+                tb = obj["truncated_by_section"]
+                self.assertEqual(obj["truncated_count"], sum(tb.values()))
+                if sc["active_conjectures"] == 1 and sc["conclusions"] == st_tot["conclusions"]:
+                    saw_partial = True
+                    self.assertEqual([c["id"] for c in obj["active_conjectures"]], ["C1"])
+                    self.assertEqual(tb["active_conjectures"], 1)
+                if sc["active_conjectures"] == 0 and sc["conclusions"] == st_tot["conclusions"]:
+                    saw_zero_with_conclusions = True
+                    self.assertEqual(tb["active_conjectures"], 2)
+                budget = len(out_b) - 1
+            self.assertTrue(saw_partial)
+            self.assertTrue(saw_zero_with_conclusions)
+
+            c_md_trunc, out_md_trunc, _ = run_cli(
+                ["--root", str(root), "--lang", "zh", "pack", "--max-chars", str(len(out_zh_m) - 40)]
+            )
+            self.assertEqual(c_md_trunc, 0)
+            self.assertIn("已裁剪：", out_md_trunc)
+            self.assertIn("活跃猜想 ", out_md_trunc)
+            c_en_trunc, out_en_trunc, _ = run_cli(
+                ["--root", str(root), "--lang", "en", "pack", "--max-chars", str(len(out_en_m) - 40)]
+            )
+            self.assertEqual(c_en_trunc, 0)
+            self.assertIn("Truncated: ", out_en_trunc)
+            self.assertIn("active_conjectures ", out_en_trunc)
 
     def test_pack_files_clean_of_privacy_and_legacy_name(self) -> None:
         legacy_name = bytes([100, 116, 114, 101, 101]).decode("ascii")

@@ -1,4 +1,4 @@
-<!-- source-sha256: 840ec5d1271f9d91f4ec6d577da54c2887f2c1e6f03b96557c30887676ce10ac -->
+<!-- source-sha256: a74a2cf940e0e578272b78a68f0984302df4e5126628e2ff0984823d125d3e32 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -39,17 +39,17 @@
 - `quine stats [--json]`：汇总 `quine-data/telemetry/apply.jsonl` 中的 `quine apply` 遥测统计：预览次数、提交次数、拒绝总次数及按错误码分布，以及报告了 `first_reaction` 的确认中 `readback` 的 `accepted_as_is` / `edited` 次数与占比。
 - `quine check [--now ISO] [--verbose] [--transcript FILE ...]`：直接基于事件日志和磁盘证据文件执行完整校验。人读输出按 `code` 聚合（每个 code 一行，最多显示 3 个示例）；`--verbose` 输出全部。JSON 输出保留完整的 `errors`、`warnings` 与 `findings` 列表，并附带 `counts` 汇总。可选且可重复传入 `--transcript FILE`（含 `{role, text|content}` 的规范化 JSONL 对话记录），校验所有 `actor.type=ai` 且 `source.kind=human_utterance` 事件的 `source.quote` 与 `confirmation.quote`（空白规范化后）是否均在 `role=user` 消息中命中（限制与格式详见 [`docs/zh/trust-model-transcripts.md`](trust-model-transcripts.md)）。
   - **ERROR**（退出 `1`）：信封/载荷校验失败、事件引用悬空、`confirmed depends`/`under` 组合环路、活跃 `conflict`、`NODE_OUT_UNRESOLVED`（未废弃且非 `refuted` 的节点因上游失效或非选中选项而处于 `out`，并输出失效链）、`file_sha256` 未变时 `excerpt` 不再唯一命中、活跃证据文件缺失或路径越界、重放未知类型/版本。
-  - **WARN**（无 ERROR 时退出 `0`）：`NEEDS_REVIEW`、`review_due`、证据 `scope` 冲突、重新提议被否决的边未带 `reopen_reason`、证据文件哈希已变（`STALE`，含 `excerpt` 是否仍存在）、`source.kind=conversation_summary` 事件、`NO_CONFIRMATION`（缺 `source.confirmation` 的旧 AI `human_utterance` 事件）、`TESTIMONY_NO_BASIS`（缺 `basis`/`certainty` 的旧 `testimony`）、`HEARSAY_ONLY`（仅由 `told_by` 口头证言支撑的 `fact` 节点）、`OPEN_QUESTION_BLOCKS`（被未决问题经 `confirmed depends` 阻塞的 `decision` 节点）、`QUOTE_REUSED`（启发式警告：空白规范化后的同一 `confirmation.quote` 被复用于 `>= 3` 条事件——同 `subject` 且通过 `causes` 关联到相同确认引文前置事件的 `evidence.added` 合算为 1 条——且跨 `>= 2` 个不同 subject，仅输出涉及事件数、subject 数与前 3 个事件 ID，绝不回显引文内容）、`QUOTE_NOT_FOUND`（`source.ref` 为仓库相对路径且 `source.quote` 或不同于它的 `source.confirmation.quote` 未唯一命中）、`QUOTE_NOT_IN_TRANSCRIPT`（传入 `--transcript` 时，AI 写入的 `human_utterance` 原话或确认引文未在 `role=user` 消息中命中，仅显示事件 ID 与数量，绝不回显内容）、现有日志中的 `SENSITIVE_PATTERN` 命中（按模式聚合，只显示事件 ID 与模式名，绝不显示命中内容），以及未决（`proposed`/`investigating`）边。
+  - **WARN**（无 ERROR 时退出 `0`）：`NEEDS_REVIEW`、`review_due`（未废弃节点）、证据 `scope` 冲突、重新提议被否决的边未带 `reopen_reason`、证据文件哈希已变（`STALE`，含 `excerpt` 是否仍存在）、`source.kind=conversation_summary` 事件、`NO_CONFIRMATION`（缺 `source.confirmation` 的旧 AI `human_utterance` 事件）、`TESTIMONY_NO_BASIS`（缺 `basis`/`certainty` 的旧 `testimony`）、`HEARSAY_ONLY`（仅由 `told_by` 口头证言支撑的 `fact` 节点）、`OPEN_QUESTION_BLOCKS`（被未决问题经 `confirmed depends` 阻塞的 `decision` 节点）、`QUOTE_REUSED`（启发式警告：空白规范化后的同一 `confirmation.quote` 被复用于 `>= 3` 条事件——同 `subject` 且通过 `causes` 关联到相同确认引文前置事件的 `evidence.added` 合算为 1 条——且跨 `>= 2` 个不同 subject，仅输出涉及事件数、subject 数与前 3 个事件 ID，绝不回显引文内容）、`QUOTE_NOT_FOUND`（`source.ref` 为仓库相对路径且 `source.quote` 或不同于它的 `source.confirmation.quote` 未唯一命中）、`QUOTE_NOT_IN_TRANSCRIPT`（传入 `--transcript` 时，AI 写入的 `human_utterance` 原话或确认引文未在 `role=user` 消息中命中，仅显示事件 ID 与数量，绝不回显内容）、现有日志中的 `SENSITIVE_PATTERN` 命中（按模式聚合，只显示事件 ID 与模式名，绝不显示命中内容），以及未决（`proposed`/`investigating`）边。
   - **处置 `WARN [HEARSAY_ONLY]`：**
     - *警告含义：* 当某个 `fact` 节点存在至少 1 条未撤回的 `result="supports"` 证据，且所有活跃支持证据均为 `kind="testimony"` 且 `basis="told_by"`（仅传闻支撑）时触发。
     - *退出码影响：* 仅作 `WARN` 警告，**不影响** `quine check` 退出码（无 `ERROR` 时仍退出 `0`）。
     - *消除方式：* 通过 `quine apply` 执行 `add_evidence`（`result="supports"`）补充非传闻支撑证据——通常应补充一手可核验证据（如带 `path` 与 `excerpt` 的 `document`、`observation` 或 `experiment`），或非 `told_by` 类型的 `testimony`（如 `basis="observed_firsthand"`）。
 - `quine render`：生成 `quine-data/views/tree.md` 与 `quine-data/views/cards.md`。
 - `quine doctor`：报告 Python 版本、SQLite 版本、FTS5 可用性及 `quine-data` 状态。
-- `quine pack [--now ISO] [--format md|json] [--max-chars N]`：严格只读、确定性的新会话上下文恢复包命令，直接从事件日志读取而不读系统时钟，也不写入 `events/`、`.cache/`、`views/` 或 `telemetry/`。项目名仅取 `--root` 的目录名（绝不输出完整本机路径），并对排序后的事件文件计算 SHA-256。
+- `quine pack [--now ISO] [--format md|json] [--max-chars N]`：严格只读、确定性的新会话上下文恢复包命令，直接从事件日志读取而不读系统时钟，也不写入 `events/`、`.cache/`、`views/` 或 `telemetry/`。项目名仅取 `--root` 的目录名（绝不输出完整本机路径），对排序后的事件文件计算 SHA-256，并在 `7. 活跃猜想`（`Active Conjectures`）节完整列出所有未废弃、`validity == "in"` 且未推翻的猜想节点（含 ID、置信度、标记、陈述、证伪条件与来源）。
   - `--now ISO`：显式指定统计基准时间 `as_of`（省略时取最后一个事件的时间戳；空库时为 `null`/`（无事件）`），并透传给内部检查；非法时间戳按退出码 `2` 报错。
   - `--format md|json`：指定输出 Markdown（默认）或单行 JSON（`--format json` 与全局 `--json` 等价；同时传 `--json` 与 `--format md` 按退出码 `2` 报错）。
-  - `--max-chars N`：按正整数字符预算裁剪输出（`<= 0` 按退出码 `2` 报错）；按序列化后字符串长度计算，JSON 始终保持合法可解析并附带 `truncated_count` 与 `section_counts`。绝不裁剪 `0. 新会话须知` 与 `1. 头部概览`（含统计基准时间说明及需用 `quine check --verbose` 查看的历史来源警告条数），其余各层按优先级从尾部向前逐条裁剪：`引用节点 -> 结论卡 -> 被推翻的假设 -> 待办（UNRESOLVED_EDGE，再非阻塞 WARN/派生待办，最后 ERROR） -> 有效决策（普通决策，再含冲突/需复核/阻塞标记的决策） -> 未决问题 -> 目标`。若预算低于头部与须知最小可用值，则以退出码 `1` 返回 `PACK_BUDGET_TOO_SMALL` 并给出精确最小可用预算。
+  - `--max-chars N`：按正整数字符预算裁剪输出（`<= 0` 按退出码 `2` 报错）；按序列化后字符串长度计算，JSON 始终保持合法可解析并附带 `truncated_count` 与 `section_counts`。绝不裁剪 `0. 新会话须知` 与 `1. 头部概览`（含统计基准时间说明及需用 `quine check --verbose` 查看的历史来源警告条数），其余各层按优先级从尾部向前逐条裁剪：`引用节点 -> 活跃猜想 -> 结论卡 -> 被推翻的假设 -> 待办（UNRESOLVED_EDGE，再非阻塞 WARN/派生待办，最后 ERROR） -> 有效决策（普通决策，再含冲突/需复核/阻塞标记的决策） -> 未决问题 -> 目标`（先弃被动引用上下文，再弃尚未证实的活跃猜想，保留已证实事实结论、负向边界、阻塞修复与有效决策）。若预算低于头部与须知最小可用值，则以退出码 `1` 返回 `PACK_BUDGET_TOO_SMALL` 并给出精确最小可用预算。
 
 ### 示例：`quine --root dogfood --lang zh pack --max-chars 1600`
 
@@ -68,10 +68,10 @@
 ## 1. 头部概览
 
 - 项目名：`dogfood` | Quine 版本：`0.5.0`
-- 统计基准时间：`2026-12-03T04:03:27.612Z`
-- 事件日志摘要哈希：`5d1ec17987a73f2a556ae905a50ee86fa2c637ec61c488ea038c80bc3009456c`
-- 规模统计：节点 59、边 29、事件 137
-- 检查计数：错误 0（无）；警告 68（CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=3, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=5）
+- 统计基准时间：`2026-12-09T04:46:42.579Z`
+- 事件日志摘要哈希：`f50110767a846af18ee7f43c88d7d26666757c604d12379fd59c6ef4ebfa447c`
+- 规模统计：节点 60、边 29、事件 143
+- 检查计数：错误 0（无）；警告 65（CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=4, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=1）
 - 注：检查结果以统计基准时间为准，不是实时状态。
 - 注：另有 60 条历史来源警告，用 `quine check --verbose` 查看。
 
@@ -82,7 +82,7 @@
 - **G3**: 完全开源,方法论优先。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 - **G4**: 中文将逐步成为核心沟通语言,与英文同等重要。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 
-## 3. 有效决策（0/30）
+## 3. 有效决策（0/31）
 
 - 无
 
@@ -90,34 +90,47 @@
 
 - 无
 
-## 5. 待办（0/11）
+## 5. 待办（0/8）
 
 - 无
 
-## 6. 结论卡（0/13）
+## 6. 结论卡（0/12）
 
 - 无
 
-## 7. 被推翻的假设（0/1）
+## 7. 活跃猜想（0/7）
 
 - 无
 
-## 8. 引用节点（0/2）
+## 8. 被推翻的假设（0/1）
 
 - 无
 
-已裁剪：引用节点 2 条、结论卡 13 条、被推翻的假设 1 条、待办 11 条、有效决策 30 条、未决问题 1 条、目标 2 条（共 60 条）
+## 9. 引用节点（0/0）
+
+- 无
+
+已裁剪：活跃猜想 7 条、结论卡 12 条、被推翻的假设 1 条、待办 8 条、有效决策 31 条、未决问题 1 条、目标 2 条（共 62 条）
 ```
 
-未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 被推翻的假设（1/1）` 与 `## 8. 引用节点（2/2）` 节示例：
+未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 活跃猜想（7/7）`、`## 8. 被推翻的假设（1/1）` 与 `## 9. 引用节点（0/0）` 节示例：
 
 ```markdown
-## 7. 被推翻的假设（1/1）
+## 7. 活跃猜想（7/7）
+
+- **C1** [conjecture]: 人向系统注入根事实时,双向对话比单向书写的结构化文件更能降低表述失真(代价是效率更低)。 | 证伪条件: 对同一批事实,对话记录与事后人工核对的本意相比,失真率不低于单向书写,则削弱本猜想。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C2** [conjecture]: 多通道取并集加变更触发的全量扫描,可使隐含依赖的召回相对 LLM 判断能力接近完全,且召回率可被测量。 | 证伪条件: 埋入的已知依赖中,并集召回低于全量扫描单独召回,或存在两者都漏掉的同类依赖。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C3** [supported]: 目标环境的 SQLite 支持 FTS5。 | 证伪条件: doctor 报告 FTS5 不可用。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C4** [supported]: 十万级事件的日志体积与重放成本可接受。 | 证伪条件: 见第 8 节基准,重放超过阈值(全量重建 > 60 秒 或 峰值内存 > 500MB)。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C6** [supported]: 猜想:PyPI 上 quine-belief 尚未被占用。 | 证伪条件: GET https://pypi.org/pypi/quine-belief/json 返回 200。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
+- **C7** [conjecture]: 只维护完整对话协议（docs/{en,zh}/dialogue-protocol.md）与薄适配层（AGENTS.md + SKILL.md）已足以跨模型稳定遵守 13 条对话规则。 | 证伪条件: 在至少两类不同模型或跨会话盲测中出现跳过滚动账本、遗漏矛盾追问或未先运行 quine check，且增厚适配器可显著改善遵守率，则反驳本猜想。 [来源: kind=derivation | ref="T2 task book approved by author (2026-11-25)"]
+- **C8** [conjecture]: 在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。 | 证伪条件: 跨至少 5 个任务、至少 2 个模型，指标上与强基线无显著差异。 [来源: kind=derivation | ref="T4 task book approved by author (2026-11-25)"]
+
+## 8. 被推翻的假设（1/1）
 
 - **C5** (conjecture): 100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。 [来源: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | 推翻方: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [推翻方来源: kind=evidence | ref="T2 1M benchmark observation on Windows-11 (2026-11-25)"]
 
-## 8. 引用节点（2/2）
+## 9. 引用节点（0/0）
 
-- 引用节点: **C8** 在同等人力与 token 预算下，于一个复杂项目、至少两个模型上，使用 Quine 优于强基线（AGENTS.md 加 ADR 笔记）。 (conjecture, in)
-- 引用节点: **Q2** 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核） (question, in)
+- 无
 ```

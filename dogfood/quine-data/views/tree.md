@@ -2,10 +2,10 @@
 
 ## 概览统计
 
-- 节点数: 59
+- 节点数: 60
 - 边数: 29
 - 活跃冲突: 0
-- 待定/调查中边: 5
+- 待定/调查中边: 1
 
 ## 节点列表（按类型）
 
@@ -44,6 +44,7 @@
 - **D29** (`in`, conf=`null`): AI 不要求人类运行命令、编辑文件或点击设置;确实只有人才能做的事(登录、双因素、凭据,以及批准不可逆动作),AI 必须说明原因并给出最小操作。
 - **D3** (`in`, conf=`null`): 核心仅用 Python 标准库,可选扩展隔离。
 - **D30** (`in`, conf=`null`): T5.0 已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，仓库已关联并推送至 https://github.com/yeleo/Quine 的 main 分支（历史标签 v0.4.2 仍指向 f6534c1 保留不动）。（本条目由 Hydrogen 于 T5.5 自行写入；T8 修订，修订文本经作者预览确认。）
+- **D31** (`in`, conf=`null`): 上游有任何变动（包括变得更可靠），所有直接和间接受影响的内容都要复查；先由 AI 逐条查，只有结论可能要改或 AI 拿不准时才找人。
 - **D4** (`in`, conf=`null`): 许可证 Apache-2.0,贡献流程用 DCO。
 - **D5** (`in`, conf=`null`): 最低 Python 版本为 3.12。
 - **D6** (`in`, conf=`null`): 四类节点(猜想、事实、目标、决策);置信度为有序等级且由证据派生;AI 提议统一采用三态(确认、否决、需要调查);采用结论卡。
@@ -71,7 +72,7 @@
 
 - **F1** (`in`, conf=`supported`): AI 的算力和耐心近似不受限,但单次推理上下文有限,需要索引分片保证全量检查不遗漏。
 - **F10** (`in`, conf=`supported`): dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。
-- **F11** (`in`, conf=`supported`): 项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。
+- **F11** (`out`, conf=`supported`) [已废弃]: 项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。
 - **F12** (`in`, conf=`supported`): GitHub 仓库 https://github.com/yeleo/Quine 已完成推送并已有提交（截至 2026-12-01 共 30 个提交），首个提交哈希为 90370e25d4a9890be36bda14e014688637f273d5，提交时间为 2026-11-25T08:36:01Z。
 - **F13** (`in`, conf=`supported`): 在 5 个通用模式（tools/privacy_patterns.generic.json，sha256=27d28b9c755e5e381c3a815352d1504e86a2207ca0e0b7f4ac988bf0c46974a2）覆盖范围内，截至当前 main（498b2b1）对全部 36 个提交元数据、2 个附注标签对象、428 个历史对象与 124 个工作树受跟踪文件的扫描结果：非 noreply 邮箱 0 处；提交元数据、附注标签对象与当前工作树均 0 处匹配；未重写的历史对象中残留 6 处本机路径匹配（blobs 8b4df31/904c37a 共 4 处，v0.4.2、v0.4.3 标签的快照仍含旧版文档里的路径；blobs 596b7bb/83ae222 共 2 处，T2.P0 前早期对象），仓库历史未重写。
 - **F2** (`in`, conf=`supported`): 某台目标环境的 Python 版本输出为 3.10.22
@@ -99,6 +100,8 @@
 - `D21` -> `depends` -> `G1`
 - `D24` -> `depends` -> `D23`
 - `D25` -> `depends` -> `G1`
+- `D26` -> `depends` -> `G2`
+- `D27` -> `depends` -> `G2`
 - `D29` -> `depends` -> `G6`
 - `D3` -> `depends` -> `D9`
 - `D5` -> `depends` -> `D9`
@@ -108,7 +111,7 @@
 ## 全部关系边
 
 - `C8` -[depends, `rejected`]-> `G5`
-- `C8` -[supports, `proposed`]-> `G5`
+- `C8` -[supports, `confirmed`]-> `G5`
 - `D1` -[depends, `confirmed`]-> `F3`
 - `D13` -[depends, `confirmed`]-> `C6`
 - `D13` -[depends, `confirmed`]-> `F7`
@@ -126,12 +129,12 @@
 - `D24` -[depends, `confirmed`]-> `D23`
 - `D25` -[depends, `confirmed`]-> `G1`
 - `D26` -[depends, `rejected`]-> `G1`
-- `D26` -[depends, `proposed`]-> `G2`
+- `D26` -[depends, `confirmed`]-> `G2`
 - `D27` -[depends, `rejected`]-> `G1`
-- `D27` -[depends, `proposed`]-> `G2`
+- `D27` -[depends, `confirmed`]-> `G2`
 - `D29` -[depends, `confirmed`]-> `G6`
 - `D3` -[depends, `confirmed`]-> `D9`
-- `D30` -[depends, `proposed`]-> `F13`
+- `D30` -[depends, `rejected`]-> `F13`
 - `D30` -[depends, `rejected`]-> `Q2`
 - `D5` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `F5`

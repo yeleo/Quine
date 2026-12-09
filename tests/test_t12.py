@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.helpers import run_cli
+from tests.helpers import make_event, run_cli
 
 
 class TestT12ErrorNextSteps(unittest.TestCase):
@@ -354,3 +354,150 @@ class TestT12ErrorNextSteps(unittest.TestCase):
             self.assertIn(tok, cli_en)
         for tok in ("处置 `WARN [HEARSAY_ONLY]`", "add_evidence", "退出码", "document", "observed_firsthand"):
             self.assertIn(tok, cli_zh)
+
+    def test_utf8_bom_accepted_across_user_json_inputs_and_ledger_preserved(self) -> None:
+        from quine_belief.core.events import iter_event_files
+        from quine_belief.core.store import get_data_dir, load_config, load_graph_state_from_log
+
+        root = self._init_root()
+        ops_doc = {
+            "schema": "quine-ops/1",
+            "ops": [
+                {
+                    "op": "add_node",
+                    "kind": "goal",
+                    "statement": "BOM input acceptance goal",
+                    "source": {
+                        "kind": "human_utterance",
+                        "quote": "Please accept UTF-8 BOM operations files",
+                        "confirmation": {
+                            "quote": "Confirm adding BOM goal",
+                            "readback": "Add goal to accept UTF-8 BOM operations files.",
+                        },
+                    },
+                }
+            ],
+        }
+        ops_text = json.dumps(ops_doc, ensure_ascii=False, indent=2)
+        ops_nobom = root.parent / "ops_nobom.json"
+        ops_bom = root.parent / "ops_bom.json"
+        ops_nobom.write_text(ops_text, encoding="utf-8", newline="\n")
+        ops_bom.write_bytes(b"\xef\xbb\xbf" + ops_text.encode("utf-8"))
+
+        # 1. quine apply --file with UTF-8 BOM matches non-BOM digest and commits cleanly
+        c_nb, out_nb, err_nb = run_cli(
+            ["--root", str(root), "--json", "apply", "--file", str(ops_nobom), "--actor-type", "ai", "--actor-id", "bom-test"]
+        )
+        self.assertEqual(c_nb, 0, msg=f"{out_nb} {err_nb}")
+        dig_nb = json.loads(out_nb)["digest"]
+
+        c_prev, out_prev, err_prev = run_cli(
+            ["--root", str(root), "--json", "apply", "--file", str(ops_bom), "--actor-type", "ai", "--actor-id", "bom-test"]
+        )
+        self.assertEqual(c_prev, 0, msg=f"{out_prev} {err_prev}")
+        self.assertEqual(json.loads(out_prev)["digest"], dig_nb)
+
+        # BOM-only file still produces EMPTY_INPUT rather than INVALID_JSON
+        bom_empty = root.parent / "ops_bom_empty.json"
+        bom_empty.write_bytes(b"\xef\xbb\xbf   \n")
+        c_emp, out_emp, _ = run_cli(["--root", str(root), "--json", "apply", "--file", str(bom_empty)])
+        self.assertNotEqual(c_emp, 0)
+        self.assertEqual(json.loads(out_emp)["code"], "EMPTY_INPUT")
+
+        # 2. quine apply stdin with leading UTF-8 BOM matches digest and --commit via BOM file works
+        c_stdin, out_stdin, err_stdin = run_cli(
+            ["--root", str(root), "--json", "apply", "--actor-type", "ai", "--actor-id", "bom-test"],
+            stdin_text="\ufeff" + ops_text,
+        )
+        self.assertEqual(c_stdin, 0, msg=f"{out_stdin} {err_stdin}")
+        self.assertEqual(json.loads(out_stdin)["digest"], dig_nb)
+
+        c_com, out_com, err_com = run_cli(
+            [
+                "--root",
+                str(root),
+                "--json",
+                "apply",
+                "--file",
+                str(ops_bom),
+                "--actor-type",
+                "ai",
+                "--actor-id",
+                "bom-test",
+                "--commit",
+                "--expect-digest",
+                dig_nb,
+            ]
+        )
+        self.assertEqual(c_com, 0, msg=f"{out_com} {err_com}")
+
+        # 3. quine append --file (single JSON with BOM) and stdin (JSONL with BOM)
+        ev_file_item = make_event(
+            "node.created",
+            "F1",
+            {"kind": "fact", "statement": "Fact via BOM append file"},
+            ts_offset_ms=100,
+            source={
+                "kind": "human_utterance",
+                "quote": "fact quote from file",
+                "confirmation": {"quote": "confirm file fact", "readback": "Fact from BOM file"},
+            },
+        )
+        ev_bom_file = root.parent / "event_bom.json"
+        ev_bom_file.write_bytes(b"\xef\xbb\xbf" + json.dumps(ev_file_item, ensure_ascii=False, indent=2).encode("utf-8"))
+        c_ap_f, out_ap_f, err_ap_f = run_cli(["--root", str(root), "--json", "append", "--file", str(ev_bom_file)])
+        self.assertEqual(c_ap_f, 0, msg=f"{out_ap_f} {err_ap_f}")
+
+        ev_stdin_item = make_event(
+            "node.created",
+            "F2",
+            {"kind": "fact", "statement": "Fact via BOM append stdin"},
+            ts_offset_ms=200,
+            source={
+                "kind": "human_utterance",
+                "quote": "fact quote from stdin",
+                "confirmation": {"quote": "confirm stdin fact", "readback": "Fact from BOM stdin"},
+            },
+        )
+        c_ap_s, out_ap_s, err_ap_s = run_cli(
+            ["--root", str(root), "--json", "append"],
+            stdin_text="\ufeff" + json.dumps(ev_stdin_item, ensure_ascii=False) + "\n",
+        )
+        self.assertEqual(c_ap_s, 0, msg=f"{out_ap_s} {err_ap_s}")
+
+        # Ledger format under quine-data/events/*.jsonl must NOT emit UTF-8 BOM
+        data_dir = get_data_dir(root)
+        ev_files = iter_event_files(data_dir)
+        self.assertTrue(ev_files)
+        for ef in ev_files:
+            raw = ef.read_bytes()
+            self.assertFalse(raw.startswith(b"\xef\xbb\xbf"), msg=f"Event log unexpectedly wrote BOM: {ef}")
+
+        # 4. quine check --transcript FILE with UTF-8 BOM
+        tr_bom = root.parent / "transcript_bom.jsonl"
+        tr_lines = [
+            json.dumps({"role": "user", "text": "Please accept UTF-8 BOM operations files"}, ensure_ascii=False),
+            json.dumps({"role": "user", "text": "Confirm adding BOM goal"}, ensure_ascii=False),
+            json.dumps({"role": "user", "text": "fact quote from file"}, ensure_ascii=False),
+            json.dumps({"role": "user", "text": "confirm file fact"}, ensure_ascii=False),
+            json.dumps({"role": "user", "text": "fact quote from stdin"}, ensure_ascii=False),
+            json.dumps({"role": "user", "text": "confirm stdin fact"}, ensure_ascii=False),
+        ]
+        tr_bom.write_bytes(b"\xef\xbb\xbf" + ("\n".join(tr_lines) + "\n").encode("utf-8"))
+        c_tr, out_tr, err_tr = run_cli(
+            ["--root", str(root), "--json", "check", "--now", "2026-12-04T00:00:00Z", "--transcript", str(tr_bom)]
+        )
+        self.assertEqual(c_tr, 0, msg=f"{out_tr} {err_tr}")
+
+        # 5. quine-data/config.json with UTF-8 BOM loads cleanly via load_config & CLI commands
+        cfg_path = data_dir / "config.json"
+        cfg_path.write_bytes(b"\xef\xbb\xbf" + b'{"redaction": "warn", "telemetry": "off"}')
+        loaded_cfg = load_config(data_dir)
+        self.assertEqual(loaded_cfg, {"redaction": "warn", "telemetry": "off"})
+
+        # 6. Event-log ledger reader keeps strict plain UTF-8 format (BOM in events/*.jsonl still surfaces issues)
+        bom_ledger_root = self._init_root()
+        bad_ledger = get_data_dir(bom_ledger_root) / "events" / "2026-11.jsonl"
+        bad_ledger.write_bytes(b"\xef\xbb\xbf" + json.dumps(ev_file_item, ensure_ascii=False).encode("utf-8") + b"\n")
+        _, ledger_issues = load_graph_state_from_log(get_data_dir(bom_ledger_root))
+        self.assertTrue(ledger_issues, msg="quine-data/events/*.jsonl should keep strict non-BOM event-log format")

@@ -218,17 +218,20 @@ def rebuild_dogfood_store(
             tmp_jsonl.unlink()
 
     _ops_actor_by_prefix = (
-        ("0001-", "quine-t4-bootstrap"),
-        ("0002-", "quine-t5-bootstrap"),
-        ("0003-", "quine-t7-bootstrap"),
-        ("0004-", "quine-t7-release"),
-        ("0005-", "quine-t8"),
-        ("0006-", "quine-t9"),
+        ("0001-", "quine-t4-bootstrap", "gemini-4"),
+        ("0002-", "quine-t5-bootstrap", "gemini-4"),
+        ("0003-", "quine-t7-bootstrap", "gemini-4"),
+        ("0004-", "quine-t7-release", "gemini-4"),
+        ("0005-", "quine-t8", "gemini-4"),
+        ("0006-", "quine-t9", "gemini-4"),
+        ("0007-", "hydrogen", "gemini-4-hydrogen-xhigh"),
+        ("0008-", "hydrogen", "gemini-4-hydrogen-xhigh"),
+        ("0009-", "hydrogen", "gemini-4-hydrogen-xhigh"),
     )
     for op_file in sorted(ops_dir.glob("*.json")):
-        actor_id = next(
-            (aid for pfx, aid in _ops_actor_by_prefix if op_file.name.startswith(pfx)),
-            "quine-t8",
+        actor_id, actor_model = next(
+            ((aid, mdl) for pfx, aid, mdl in _ops_actor_by_prefix if op_file.name.startswith(pfx)),
+            ("quine-t8", "gemini-4"),
         )
         rc_p, out_p, err_p = _run_quine(
             [
@@ -243,7 +246,7 @@ def rebuild_dogfood_store(
                 "--actor-id",
                 actor_id,
                 "--model",
-                "gemini-4",
+                actor_model,
             ]
         )
         if rc_p != 0:
@@ -263,7 +266,7 @@ def rebuild_dogfood_store(
                 "--actor-id",
                 actor_id,
                 "--model",
-                "gemini-4",
+                actor_model,
                 "--commit",
                 "--expect-digest",
                 digest,

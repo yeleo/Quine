@@ -183,6 +183,40 @@ class TestEvidenceSandboxAndCheck(unittest.TestCase):
         self.assertEqual(chk_code, 1)
         self.assertIn("UNKNOWN_EVENT_TYPE", [e["code"] for e in json.loads(chk_out)["errors"]])
 
+    def test_deprecated_node_does_not_emit_review_due(self) -> None:
+        f3 = make_event(
+            "node.created",
+            "F3",
+            {"kind": "fact", "statement": "obsolete fact", "review_after": "2026-11-20"},
+            ts_offset_ms=25,
+        )
+        dep = make_event(
+            "node.deprecated",
+            "F3",
+            {"reason": "superseded by newer fact"},
+            ts_offset_ms=26,
+            causes=[f3["id"]],
+            source={
+                "kind": "human_utterance",
+                "quote": "Deprecate the obsolete bootstrap fact",
+                "confirmation": {
+                    "quote": "Confirmed deprecating obsolete fact",
+                    "readback": "Mark obsolete bootstrap fact as deprecated.",
+                },
+            },
+        )
+        self.assertEqual(append_events_cli(self.root, [f3, dep])[0], 0)
+
+        chk_code, chk_out, err_out = run_cli(
+            ["--root", str(self.root), "--json", "check", "--now", "2026-11-25T00:00:00.000Z"]
+        )
+        self.assertEqual(chk_code, 0, msg=f"{chk_out} {err_out}")
+        chk = json.loads(chk_out)
+        self.assertEqual(chk["error_count"], 0)
+        review_due_subjects = [w["subject"] for w in chk["warnings"] if w["code"] == "REVIEW_DUE"]
+        self.assertEqual(review_due_subjects, ["F2"])
+        self.assertEqual(chk["counts"]["warnings"].get("REVIEW_DUE", 0), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -39,7 +39,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
 
         # 2. Assert T4 + T5 + T7 nodes exist cleanly with required fields
         expected_ids = (
-            "D20", "D21", "D22", "D23", "D24", "D25", "D26", "D27", "D28", "D29", "D30",
+            "D20", "D21", "D22", "D23", "D24", "D25", "D26", "D27", "D28", "D29", "D30", "D31",
             "G5", "G6", "C8", "F10", "F11", "F12", "F13", "Q1", "Q2",
         )
         cards: dict[str, dict] = {}
@@ -86,7 +86,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertEqual(ev_kinds["document"]["uri"], "https://www.deepseek.com/harness/")
         self.assertTrue(ev_kinds["document"]["reproducible"])
 
-        # F11 restored T5 task book definition + live GitHub API experiment evidence preserved
+        # F11 restored T5 task book definition + live GitHub API experiment evidence preserved; deprecated in 0007 (superseded by F12)
         self.assertEqual(cards["F11"]["kind"], "fact")
         self.assertEqual(
             cards["F11"]["statement"],
@@ -97,6 +97,8 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             "awaiting read-back confirmation; reviewer's 2026-11-25 read-back date was wrong, corrected to 2026-11-28",
         )
         self.assertEqual(shows["F11"]["review_after"], "2026-12-05")
+        self.assertTrue(shows["F11"]["deprecated"])
+        self.assertEqual(cards["F11"]["validity"], "out")
         self.assertEqual(cards["F11"]["confidence"], "supported")
         self.assertGreaterEqual(cards["F11"]["evidence_counts"]["supports"], 1)
 
@@ -150,6 +152,15 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertEqual(cards["G6"]["statement"], g6_stmt)
         self.assertEqual(cards["D29"]["kind"], "decision")
         self.assertEqual(cards["D29"]["statement"], d29_stmt)
+
+        # D31 new review rule (recorded cleanly without revising D17 yet)
+        self.assertEqual(cards["D31"]["kind"], "decision")
+        self.assertEqual(cards["D31"]["validity"], "in")
+        self.assertEqual(
+            cards["D31"]["statement"],
+            "上游有任何变动（包括变得更可靠），所有直接和间接受影响的内容都要复查；先由 AI 逐条查，只有结论可能要改或 AI 拿不准时才找人。",
+        )
+        self.assertIn("尚未实现", shows["D31"]["note"])
 
         # 3. Verify T7 §1.2 & §1.3 exact event provenance & confirmations
         events = [
@@ -283,13 +294,13 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             ("D25", "depends", "G1", "confirmed"),
             ("D29", "depends", "G6", "confirmed"),
             ("C8", "depends", "G5", "rejected"),
-            ("C8", "supports", "G5", "proposed"),
+            ("C8", "supports", "G5", "confirmed"),
             ("D26", "depends", "G1", "rejected"),
-            ("D26", "depends", "G2", "proposed"),
+            ("D26", "depends", "G2", "confirmed"),
             ("D27", "depends", "G1", "rejected"),
-            ("D27", "depends", "G2", "proposed"),
+            ("D27", "depends", "G2", "confirmed"),
             ("D30", "depends", "Q2", "rejected"),
-            ("D30", "depends", "F13", "proposed"),
+            ("D30", "depends", "F13", "rejected"),
         )
         for src, etype, expected_dst, expected_state in expected_edge_states:
             if src not in shows:
@@ -304,8 +315,8 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
                 ),
                 msg=f"expected {src}-[{etype}:{expected_state}]->{expected_dst} in {outgoing}",
             )
-        self.assertEqual(chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0), 5)
-        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 3)
+        self.assertEqual(chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0), 1)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 4)
 
         # 5. Offline CI parity check: rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github
         with tempfile.TemporaryDirectory() as tmp:
@@ -338,11 +349,14 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
                     "0004-post-push-fact.json",
                     "0005-t8-f13-q2-d30.json",
                     "0006-t9-edge-triage.json",
+                    "0007-deprecate-f11.json",
+                    "0008-d31-review-rule.json",
+                    "0009-resolve-four-edges.json",
                 ],
             )
-            self.assertEqual(rebuild_summary["nodes"], 59)
+            self.assertEqual(rebuild_summary["nodes"], 60)
             self.assertEqual(rebuild_summary["edges"], 29)
-            self.assertEqual(rebuild_summary["total_events"], 134)
+            self.assertEqual(rebuild_summary["total_events"], 140)
             self.assertEqual(rebuild_summary["errors"], 0)
             c_tchk, out_tchk, _ = run_cli(["--root", tmp, "--json", "check"])
             self.assertEqual(c_tchk, 0, msg=out_tchk)
