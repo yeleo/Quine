@@ -1,4 +1,4 @@
-<!-- source-sha256: 0e714ce9456558a4f736feb4c1bc659ea28c5ca1c3e4cc70f3b97c36edb925dc -->
+<!-- source-sha256: a74a2cf940e0e578272b78a68f0984302df4e5126628e2ff0984823d125d3e32 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -68,10 +68,10 @@
 ## 1. 头部概览
 
 - 项目名：`dogfood` | Quine 版本：`0.5.0`
-- 统计基准时间：`2026-12-09T03:30:37.850Z`
-- 事件日志摘要哈希：`7b66bd5d7d0fc3019815db7c5a43a4f84b38505d4c1a87d6ed16b4985cf07f70`
-- 规模统计：节点 59、边 29、事件 138
-- 检查计数：错误 0（无）；警告 68（CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=3, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=5）
+- 统计基准时间：`2026-12-09T04:46:42.579Z`
+- 事件日志摘要哈希：`f50110767a846af18ee7f43c88d7d26666757c604d12379fd59c6ef4ebfa447c`
+- 规模统计：节点 60、边 29、事件 143
+- 检查计数：错误 0（无）；警告 65（CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=4, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=1）
 - 注：检查结果以统计基准时间为准，不是实时状态。
 - 注：另有 60 条历史来源警告，用 `quine check --verbose` 查看。
 
@@ -82,7 +82,7 @@
 - **G3**: 完全开源,方法论优先。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 - **G4**: 中文将逐步成为核心沟通语言,与英文同等重要。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 
-## 3. 有效决策（0/30）
+## 3. 有效决策（0/31）
 
 - 无
 
@@ -90,7 +90,7 @@
 
 - 无
 
-## 5. 待办（0/11）
+## 5. 待办（0/8）
 
 - 无
 
@@ -106,14 +106,14 @@
 
 - 无
 
-## 9. 引用节点（0/1）
+## 9. 引用节点（0/0）
 
 - 无
 
-已裁剪：引用节点 1 条、活跃猜想 7 条、结论卡 12 条、被推翻的假设 1 条、待办 11 条、有效决策 30 条、未决问题 1 条、目标 2 条（共 65 条）
+已裁剪：活跃猜想 7 条、结论卡 12 条、被推翻的假设 1 条、待办 8 条、有效决策 31 条、未决问题 1 条、目标 2 条（共 62 条）
 ```
 
-未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 活跃猜想（7/7）`、`## 8. 被推翻的假设（1/1）` 与 `## 9. 引用节点（1/1）` 节示例：
+未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 活跃猜想（7/7）`、`## 8. 被推翻的假设（1/1）` 与 `## 9. 引用节点（0/0）` 节示例：
 
 ```markdown
 ## 7. 活跃猜想（7/7）
@@ -130,7 +130,7 @@
 
 - **C5** (conjecture): 100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。 [来源: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | 推翻方: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [推翻方来源: kind=evidence | ref="T2 1M benchmark observation on Windows-11 (2026-11-25)"]
 
-## 9. 引用节点（1/1）
+## 9. 引用节点（0/0）
 
-- 引用节点: **Q2** 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核） (question, in)
+- 无
 ```

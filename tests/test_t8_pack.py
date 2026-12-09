@@ -904,33 +904,13 @@ class TestQuinePack(unittest.TestCase):
         self.assertEqual(conj_map["C8"]["falsifier"], show_c8["falsifier"])
         self.assertEqual(conj_map["C8"]["confidence"], show_c8["confidence"])
 
-        # Referenced unlisted nodes (e.g., Q2 referenced by D30->depends->F13 rationale; C8 must NOT duplicate here)
+        # Referenced unlisted nodes: now empty once all 4 proposed edges resolved (C8 remains in active_conjectures only)
         ref_nodes = pack["referenced_nodes"]
         self.assertEqual(pack["section_totals"]["referenced_nodes"], len(ref_nodes))
         self.assertEqual(pack["section_counts"]["referenced_nodes"], len(ref_nodes))
         ref_map = {r["id"]: r for r in ref_nodes}
         self.assertNotIn("C8", ref_map)
-        self.assertIn("Q2", ref_map)
-        c_show_q2, out_show_q2, err_show_q2 = run_cli(["--root", str(dogfood_root), "--json", "show", "Q2"])
-        self.assertEqual(c_show_q2, 0, err_show_q2)
-        show_q2 = json.loads(out_show_q2)
-        self.assertEqual(
-            ref_map["Q2"],
-            {
-                "id": "Q2",
-                "kind": show_q2["kind"],
-                "validity": show_q2["validity"],
-                "deprecated": show_q2["deprecated"],
-                "statement": show_q2["statement"],
-            },
-        )
-        for ref_item in ref_nodes:
-            c_sh, out_sh, err_sh = run_cli(["--root", str(dogfood_root), "--json", "show", ref_item["id"]])
-            self.assertEqual(c_sh, 0, err_sh)
-            sh = json.loads(out_sh)
-            self.assertEqual(ref_item["statement"], sh["statement"])
-            self.assertEqual(ref_item["kind"], sh["kind"])
-            self.assertEqual(ref_item["validity"], sh["validity"])
+        self.assertEqual(ref_nodes, [])
 
         dec_map = {d["id"]: d for d in pack["decisions"]}
         self.assertIn("ref", dec_map["D24"]["source"])
@@ -938,6 +918,8 @@ class TestQuinePack(unittest.TestCase):
         self.assertEqual(dec_map["D30"]["source"]["quote"], "可以")
         self.assertEqual(dec_map["D30"]["source"]["confirmation_quote"], "可以")
         self.assertEqual(dec_map["D30"]["source"]["ref"], "作者对预览的回复,经第二个 AI(Claude)转述")
+        self.assertIn("D31", dec_map)
+        self.assertIn("所有直接和间接受影响的内容都要复查", dec_map["D31"]["statement"])
 
         c_md_zh, out_md_zh, _ = run_cli(["--root", str(dogfood_root), "--lang", "zh", "pack"])
         c_md_en, out_md_en, _ = run_cli(["--root", str(dogfood_root), "--lang", "en", "pack"])
@@ -949,10 +931,8 @@ class TestQuinePack(unittest.TestCase):
         self.assertIn(f"- **C8** [{show_c8['confidence']}]: {show_c8['statement']} | falsifier: {show_c8['falsifier']}", out_md_en)
         self.assertIn(f"## 8. 被推翻的假设（{len(pack['refuted'])}/{len(pack['refuted'])}）", out_md_zh)
         self.assertIn(f"## 8. Refuted Hypotheses ({len(pack['refuted'])}/{len(pack['refuted'])})", out_md_en)
-        self.assertIn(f"## 9. 引用节点（{len(ref_nodes)}/{len(ref_nodes)}）", out_md_zh)
-        self.assertIn(f"## 9. Referenced Nodes ({len(ref_nodes)}/{len(ref_nodes)})", out_md_en)
-        self.assertIn(f"- 引用节点: **Q2** {show_q2['statement']} ({show_q2['kind']}, {show_q2['validity']})", out_md_zh)
-        self.assertIn(f"- Referenced node: **Q2** {show_q2['statement']} ({show_q2['kind']}, {show_q2['validity']})", out_md_en)
+        self.assertIn("## 9. 引用节点（0/0）", out_md_zh)
+        self.assertIn("## 9. Referenced Nodes (0/0)", out_md_en)
         c5_zh = next(ln for ln in out_md_zh.splitlines() if ln.startswith("- **C5**"))
         c5_en = next(ln for ln in out_md_en.splitlines() if ln.startswith("- **C5**"))
         self.assertNotIn("]) [", c5_zh)

@@ -1,4 +1,4 @@
-<!-- source-sha256: 69cdc924b462ecd12895b26efbc36b4a5bface09173d4e175adcff58d6c82cad -->
+<!-- source-sha256: 1d123f73413ecd228e007e9af1660f6f5b3e8fb9b8d8a9b9888f7a8c0a229423 -->
 # 更新日志（Changelog）
 
 本项目的所有重要变更均记录于此文件（中文版与英文版 [CHANGELOG.md](CHANGELOG.md) 保持内容对等，由 `tools/check_docs_parity.py` 校验 SHA-256 同步状态）。
@@ -9,6 +9,7 @@
 - **为 `quine pack` 增加活跃猜想（Active Conjectures）段落（`src/quine_belief/core/pack.py`、`docs/{en,zh}/cli.md`、`tests/test_t8_pack.py`）：** 新增 `7. 活跃猜想` / `7. Active Conjectures` 段落与顶层 JSON 字段 `active_conjectures`，按自然编号顺序列出所有未废弃、`validity == "in"` 且未被推翻的 `conjecture` 节点（含 ID、置信度、标记、陈述、`falsifier` 证伪条件与来源）；避免与 `referenced_nodes` 重复列出，同时继续扫描其陈述与证伪条件中的未列名节点引用。顺延编号 `8. 被推翻的假设` 与 `9. 引用节点`，更新 `--max-chars` 裁剪优先级（`referenced_nodes -> active_conjectures -> conclusions -> ...`，零静默丢失并显式计数），并同步更新 `dogfood` 文档示例与回归测试。
 
 ### 变更
+- **在 `dogfood` 中记录新复查规则 `D31` 并完成 4 条待定边裁决（`dogfood/quine-data/events/2026-12.jsonl`、`dogfood/ops/0008-d31-review-rule.json`、`dogfood/ops/0009-resolve-four-edges.json`、`dogfood/quine-data/views/{tree,cards}.md`、`tools/rebuild_dogfood.py`、`tests/test_t4_dogfood.py`、`tests/test_t8_pack.py`、`tests/test_t10.py`、`docs/{en,zh}/cli.md`）：** 通过 `quine apply --commit --expect-digest` 写入新决策 `D31`（规定上游有任何变动包括变得更可靠时由 AI 先逐条复查直接与间接受影响条目，仅结论可能改或拿不准时找人；计划 0.6.0 后实现，暂不修订 `D17`）及 4 条边裁决（`C8->supports->G5`、`D26->depends->G2`、`D27->depends->G2` 置为 `confirmed`，`D30->depends->F13` 置为 `rejected`，仅留 `D17->depends->F1` 保持 `investigating`），归档 `0008-` 与 `0009-` ops 文件并重新生成视图；在 `tools/rebuild_dogfood.py` 注册（离线重建 `total_events=140` / 库内提交 `143`、`60` 节点、`29` 边、`0` 错误、`65` 警告：`UNRESOLVED_EDGE` `5 -> 1`、`QUOTE_REUSED` `3 -> 4`），并同步更新回归测试与中英文文档示例。
 - **在 `dogfood` 中正式弃用过期节点 `F11`（`dogfood/quine-data/events/2026-12.jsonl`、`dogfood/ops/0007-deprecate-f11.json`、`dogfood/quine-data/views/{tree,cards}.md`、`tools/rebuild_dogfood.py`、`tests/test_t4_dogfood.py`、`docs/{en,zh}/cli.md`）：** 通过 `quine apply --commit --expect-digest` 写入弃用事件以标注早期空仓事实 `F11` 已由 `F12` 取代，归档 `dogfood/ops/0007-deprecate-f11.json` 并重新生成 `dogfood` Markdown 视图；在 `tools/rebuild_dogfood.py` 注册 `0007-`，同步更新 `tests/test_t4_dogfood.py`（离线重建 `total_events: 135` / 库内提交 `138`、`F11` `validity="out"` 且 `deprecated=true`）与 `docs/{en,zh}/cli.md` 文档示例统计数字（`events=138`、`conclusions 0/12`、`65 item(s) total`；`quine check` 0 错误、68 警告且 `REVIEW_DUE` 为 0）。
 
 ### 修复

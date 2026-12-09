@@ -67,10 +67,10 @@ All subcommands accept the following flags (either before or after the subcomman
 ## 1. Header Summary
 
 - Project: `dogfood` | Quine version: `0.5.0`
-- as_of (baseline time): `2026-12-09T03:30:37.850Z`
-- Event log SHA-256: `7b66bd5d7d0fc3019815db7c5a43a4f84b38505d4c1a87d6ed16b4985cf07f70`
-- Counts: nodes=59, edges=29, events=138
-- Check counts: errors=0 (none); warnings=68 (CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=3, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=5)
+- as_of (baseline time): `2026-12-09T04:46:42.579Z`
+- Event log SHA-256: `f50110767a846af18ee7f43c88d7d26666757c604d12379fd59c6ef4ebfa447c`
+- Counts: nodes=60, edges=29, events=143
+- Check counts: errors=0 (none); warnings=65 (CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=4, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=1)
 - Note: Check results are evaluated as of `as_of` (baseline time), not live wall-clock time.
 - Note: 60 additional historical provenance warning(s); run `quine check --verbose` to inspect.
 
@@ -81,7 +81,7 @@ All subcommands accept the following flags (either before or after the subcomman
 - **G3**: 完全开源,方法论优先。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 - **G4**: 中文将逐步成为核心沟通语言,与英文同等重要。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 
-## 3. Active Decisions (0/30)
+## 3. Active Decisions (0/31)
 
 - none
 
@@ -89,7 +89,7 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-## 5. Todos (0/11)
+## 5. Todos (0/8)
 
 - none
 
@@ -105,14 +105,14 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-## 9. Referenced Nodes (0/1)
+## 9. Referenced Nodes (0/0)
 
 - none
 
-Truncated: referenced_nodes 1, active_conjectures 7, conclusions 12, refuted 1, todos 11, decisions 30, open_questions 1, goals 2 (65 item(s) total)
+Truncated: active_conjectures 7, conclusions 12, refuted 1, todos 8, decisions 31, open_questions 1, goals 2 (62 item(s) total)
 ```
 
-Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Active Conjectures (7/7)`, `## 8. Refuted Hypotheses (1/1)`, and `## 9. Referenced Nodes (1/1)` without truncation:
+Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Active Conjectures (7/7)`, `## 8. Refuted Hypotheses (1/1)`, and `## 9. Referenced Nodes (0/0)` without truncation:
 
 ```markdown
 ## 7. Active Conjectures (7/7)
@@ -129,7 +129,7 @@ Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Active Conject
 
 - **C5** (conjecture): 100 万事件（20 万节点）的全量重放耗时不超过 60 秒且峰值内存不超过 500 MB。 [source: kind=derivation | ref="T2 task book approved by author (2026-11-25)"] | refuted_by: ev-C5-1 [observation | actor=ai:seed-builder] method=`python bench/run.py --scales 1000000 --skip-impact (T1 90370e2 baseline & P1 b0b8308 on Windows-11)` [refuter source: kind=evidence | ref="T2 1M benchmark observation on Windows-11 (2026-11-25)"]
 
-## 9. Referenced Nodes (1/1)
+## 9. Referenced Nodes (0/0)
 
-- Referenced node: **Q2** 首次推向 GitHub yeleo/Quine 之前，是否已核查并清理全部历史与工作树中的隐私或本机路径泄露?（本条目由 Hydrogen 于 T5.5 自行写入，未经作者复核） (question, in)
+- none
 ```

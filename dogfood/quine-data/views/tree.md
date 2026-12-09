@@ -2,10 +2,10 @@
 
 ## 概览统计
 
-- 节点数: 59
+- 节点数: 60
 - 边数: 29
 - 活跃冲突: 0
-- 待定/调查中边: 5
+- 待定/调查中边: 1
 
 ## 节点列表（按类型）
 
@@ -44,6 +44,7 @@
 - **D29** (`in`, conf=`null`): AI 不要求人类运行命令、编辑文件或点击设置;确实只有人才能做的事(登录、双因素、凭据,以及批准不可逆动作),AI 必须说明原因并给出最小操作。
 - **D3** (`in`, conf=`null`): 核心仅用 Python 标准库,可选扩展隔离。
 - **D30** (`in`, conf=`null`): T5.0 已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，仓库已关联并推送至 https://github.com/yeleo/Quine 的 main 分支（历史标签 v0.4.2 仍指向 f6534c1 保留不动）。（本条目由 Hydrogen 于 T5.5 自行写入；T8 修订，修订文本经作者预览确认。）
+- **D31** (`in`, conf=`null`): 上游有任何变动（包括变得更可靠），所有直接和间接受影响的内容都要复查；先由 AI 逐条查，只有结论可能要改或 AI 拿不准时才找人。
 - **D4** (`in`, conf=`null`): 许可证 Apache-2.0,贡献流程用 DCO。
 - **D5** (`in`, conf=`null`): 最低 Python 版本为 3.12。
 - **D6** (`in`, conf=`null`): 四类节点(猜想、事实、目标、决策);置信度为有序等级且由证据派生;AI 提议统一采用三态(确认、否决、需要调查);采用结论卡。
@@ -99,6 +100,8 @@
 - `D21` -> `depends` -> `G1`
 - `D24` -> `depends` -> `D23`
 - `D25` -> `depends` -> `G1`
+- `D26` -> `depends` -> `G2`
+- `D27` -> `depends` -> `G2`
 - `D29` -> `depends` -> `G6`
 - `D3` -> `depends` -> `D9`
 - `D5` -> `depends` -> `D9`
@@ -108,7 +111,7 @@
 ## 全部关系边
 
 - `C8` -[depends, `rejected`]-> `G5`
-- `C8` -[supports, `proposed`]-> `G5`
+- `C8` -[supports, `confirmed`]-> `G5`
 - `D1` -[depends, `confirmed`]-> `F3`
 - `D13` -[depends, `confirmed`]-> `C6`
 - `D13` -[depends, `confirmed`]-> `F7`
@@ -126,12 +129,12 @@
 - `D24` -[depends, `confirmed`]-> `D23`
 - `D25` -[depends, `confirmed`]-> `G1`
 - `D26` -[depends, `rejected`]-> `G1`
-- `D26` -[depends, `proposed`]-> `G2`
+- `D26` -[depends, `confirmed`]-> `G2`
 - `D27` -[depends, `rejected`]-> `G1`
-- `D27` -[depends, `proposed`]-> `G2`
+- `D27` -[depends, `confirmed`]-> `G2`
 - `D29` -[depends, `confirmed`]-> `G6`
 - `D3` -[depends, `confirmed`]-> `D9`
-- `D30` -[depends, `proposed`]-> `F13`
+- `D30` -[depends, `rejected`]-> `F13`
 - `D30` -[depends, `rejected`]-> `Q2`
 - `D5` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `F5`
