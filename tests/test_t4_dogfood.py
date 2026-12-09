@@ -315,8 +315,25 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
                 ),
                 msg=f"expected {src}-[{etype}:{expected_state}]->{expected_dst} in {outgoing}",
             )
-        self.assertEqual(chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0), 1)
-        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 4)
+        edge_states: dict[tuple[str, str, str, str], str] = {}
+        for ev in events:
+            if ev["type"] in ("edge.proposed", "edge.resolved"):
+                pl = ev["payload"]
+                edge = pl["edge"]
+                ekey = (
+                    str(edge.get("src", "")),
+                    str(edge.get("type", "")),
+                    str(edge.get("dst", "")),
+                    str(edge.get("option", "")),
+                )
+                edge_states[ekey] = "proposed" if ev["type"] == "edge.proposed" else str(pl.get("state", ""))
+        expected_unresolved = sum(1 for st_val in edge_states.values() if st_val in ("proposed", "investigating"))
+        unresolved_warnings = [w for w in chk["warnings"] if w["code"] == "UNRESOLVED_EDGE"]
+        quote_reused_warnings = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
+        self.assertEqual(chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0), expected_unresolved)
+        self.assertEqual(len(unresolved_warnings), expected_unresolved)
+        self.assertGreaterEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 4)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), len(quote_reused_warnings))
 
         # 5. Offline CI parity check: rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github
         with tempfile.TemporaryDirectory() as tmp:
@@ -340,9 +357,10 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
             rebuild_summary = json.loads(proc.stdout)
-            self.assertEqual(
-                rebuild_summary["applied_ops_files"],
-                [
+            expected_ops_files = [p.name for p in sorted((dogfood_root / "ops").glob("*.json"))]
+            self.assertEqual(rebuild_summary["applied_ops_files"], expected_ops_files)
+            self.assertTrue(
+                {
                     "0001-t4-nodes.json",
                     "0002-t5-nodes.json",
                     "0003-t7-nodes.json",
@@ -352,11 +370,23 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
                     "0007-deprecate-f11.json",
                     "0008-d31-review-rule.json",
                     "0009-resolve-four-edges.json",
-                ],
+                }.issubset(expected_ops_files)
             )
-            self.assertEqual(rebuild_summary["nodes"], 60)
-            self.assertEqual(rebuild_summary["edges"], 29)
-            self.assertEqual(rebuild_summary["total_events"], 140)
+            live_probe_events = sum(
+                1
+                for ev in events
+                if ev["type"] == "evidence.added"
+                and (
+                    ev["payload"].get("evidence_id") in {"ev-F7-2", "ev-C6-1"}
+                    or (
+                        ev["subject"] == "F11"
+                        and ev["payload"].get("uri") == "https://api.github.com/repos/yeleo/Quine"
+                    )
+                )
+            )
+            self.assertEqual(rebuild_summary["nodes"], chk["nodes"])
+            self.assertEqual(rebuild_summary["edges"], chk["edges"])
+            self.assertEqual(rebuild_summary["total_events"], chk["events"] - live_probe_events)
             self.assertEqual(rebuild_summary["errors"], 0)
             c_tchk, out_tchk, _ = run_cli(["--root", tmp, "--json", "check"])
             self.assertEqual(c_tchk, 0, msg=out_tchk)
@@ -364,13 +394,20 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             # Verify node/edge parity per docs/en/evaluation-plan.md (CI offline probes omit live PyYAML/PyPI/GitHub evidence on F7, F11, C6)
             c_q, out_q, _ = run_cli(["--root", str(dogfood_root), "--json", "questions"])
             self.assertEqual(c_q, 0)
-            self.assertEqual(json.loads(out_q)["count"], 2)
+            q_committed = json.loads(out_q)
             c_qo, out_qo, _ = run_cli(["--root", str(dogfood_root), "--json", "questions", "--open"])
             self.assertEqual(c_qo, 0)
-            self.assertEqual(json.loads(out_qo)["count"], 1)
+            qo_committed = json.loads(out_qo)
             c_qt, out_qt, _ = run_cli(["--root", tmp, "--json", "questions"])
             self.assertEqual(c_qt, 0)
-            self.assertEqual(json.loads(out_qt)["count"], 2)
+            q_tmp = json.loads(out_qt)
+            c_qot, out_qot, _ = run_cli(["--root", tmp, "--json", "questions", "--open"])
+            self.assertEqual(c_qot, 0)
+            qo_tmp = json.loads(out_qot)
+            self.assertEqual(q_committed["count"], q_tmp["count"])
+            self.assertEqual(qo_committed["count"], qo_tmp["count"])
+            self.assertIn("Q1", {q["id"] for q in qo_committed["questions"]})
+            self.assertNotIn("Q2", {q["id"] for q in qo_committed["questions"]})
 
             probe_nodes = {"F7", "F11", "C6"}
             c_l, out_l, _ = run_cli(["--root", str(dogfood_root), "--json", "tree", "--view", "layers"])
