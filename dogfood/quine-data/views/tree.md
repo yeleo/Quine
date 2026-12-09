@@ -71,7 +71,7 @@
 
 - **F1** (`in`, conf=`supported`): AI 的算力和耐心近似不受限,但单次推理上下文有限,需要索引分片保证全量检查不遗漏。
 - **F10** (`in`, conf=`supported`): dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。
-- **F11** (`in`, conf=`supported`): 项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。
+- **F11** (`out`, conf=`supported`) [已废弃]: 项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。
 - **F12** (`in`, conf=`supported`): GitHub 仓库 https://github.com/yeleo/Quine 已完成推送并已有提交（截至 2026-12-01 共 30 个提交），首个提交哈希为 90370e25d4a9890be36bda14e014688637f273d5，提交时间为 2026-11-25T08:36:01Z。
 - **F13** (`in`, conf=`supported`): 在 5 个通用模式（tools/privacy_patterns.generic.json，sha256=27d28b9c755e5e381c3a815352d1504e86a2207ca0e0b7f4ac988bf0c46974a2）覆盖范围内，截至当前 main（498b2b1）对全部 36 个提交元数据、2 个附注标签对象、428 个历史对象与 124 个工作树受跟踪文件的扫描结果：非 noreply 邮箱 0 处；提交元数据、附注标签对象与当前工作树均 0 处匹配；未重写的历史对象中残留 6 处本机路径匹配（blobs 8b4df31/904c37a 共 4 处，v0.4.2、v0.4.3 标签的快照仍含旧版文档里的路径；blobs 596b7bb/83ae222 共 2 处，T2.P0 前早期对象），仓库历史未重写。
 - **F2** (`in`, conf=`supported`): 某台目标环境的 Python 版本输出为 3.10.22

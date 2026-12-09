@@ -1,4 +1,4 @@
-<!-- source-sha256: 0a1edf8ec010746a315e460482c35bc4a758e76a7601037aa943018d64d9e806 -->
+<!-- source-sha256: 69cdc924b462ecd12895b26efbc36b4a5bface09173d4e175adcff58d6c82cad -->
 # 更新日志（Changelog）
 
 本项目的所有重要变更均记录于此文件（中文版与英文版 [CHANGELOG.md](CHANGELOG.md) 保持内容对等，由 `tools/check_docs_parity.py` 校验 SHA-256 同步状态）。
@@ -7,6 +7,9 @@
 
 ### 新增
 - **为 `quine pack` 增加活跃猜想（Active Conjectures）段落（`src/quine_belief/core/pack.py`、`docs/{en,zh}/cli.md`、`tests/test_t8_pack.py`）：** 新增 `7. 活跃猜想` / `7. Active Conjectures` 段落与顶层 JSON 字段 `active_conjectures`，按自然编号顺序列出所有未废弃、`validity == "in"` 且未被推翻的 `conjecture` 节点（含 ID、置信度、标记、陈述、`falsifier` 证伪条件与来源）；避免与 `referenced_nodes` 重复列出，同时继续扫描其陈述与证伪条件中的未列名节点引用。顺延编号 `8. 被推翻的假设` 与 `9. 引用节点`，更新 `--max-chars` 裁剪优先级（`referenced_nodes -> active_conjectures -> conclusions -> ...`，零静默丢失并显式计数），并同步更新 `dogfood` 文档示例与回归测试。
+
+### 变更
+- **在 `dogfood` 中正式弃用过期节点 `F11`（`dogfood/quine-data/events/2026-12.jsonl`、`dogfood/ops/0007-deprecate-f11.json`、`dogfood/quine-data/views/{tree,cards}.md`、`tools/rebuild_dogfood.py`、`tests/test_t4_dogfood.py`、`docs/{en,zh}/cli.md`）：** 通过 `quine apply --commit --expect-digest` 写入弃用事件以标注早期空仓事实 `F11` 已由 `F12` 取代，归档 `dogfood/ops/0007-deprecate-f11.json` 并重新生成 `dogfood` Markdown 视图；在 `tools/rebuild_dogfood.py` 注册 `0007-`，同步更新 `tests/test_t4_dogfood.py`（离线重建 `total_events: 135` / 库内提交 `138`、`F11` `validity="out"` 且 `deprecated=true`）与 `docs/{en,zh}/cli.md` 文档示例统计数字（`events=138`、`conclusions 0/12`、`65 item(s) total`；`quine check` 0 错误、68 警告且 `REVIEW_DUE` 为 0）。
 
 ### 修复
 - **兼容用户输入 JSON 的 UTF-8 BOM 头（`src/quine_belief/cli/main.py`、`src/quine_belief/core/{events,check,store}.py`、`tools/scan_privacy.py`、`tests/test_t12.py`）：** 在 `quine apply`（`--file` 与 `stdin`）、`quine append`（`--file`、`stdin` 与 `parse_event_input`）、`quine check --transcript`、`quine-data/config.json`（`load_config`）以及 `tools/scan_privacy.py --patterns` 中兼容去除可选的开头 UTF-8 BOM（`\ufeff`），同时严格保持 `quine-data/events/*.jsonl` 事件日志的无 BOM 纯 UTF-8 读写格式不变。

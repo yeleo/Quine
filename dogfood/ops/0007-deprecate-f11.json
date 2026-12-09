@@ -1,0 +1,20 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "deprecate_node",
+      "id": "F11",
+      "reason": "它说的是以前空仓库的情况。仓库地址和后来已有提交的情况由 F12 记录，现状以 F12 为准。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "同意弃用 F11，它说的是以前空仓库的情况，现状以 F12 为准",
+        "ref": "作者在与 Claude 对话中的回复，经 Claude 任务书转述；source.quote 沿用了 Claude 建议的句子，仅无句末句号",
+        "confirmation": {
+          "quote": "同意写入",
+          "readback": "将写入账本的内容\n把 F11（“项目仓库地址为 https://github.com/yeleo/Quine，截至 2026-11-28 尚无任何提交”）标为弃用。\n理由：它说的是以前空仓库的情况。仓库地址和后来已有提交的情况由 F12 记录，现状以 F12 为准。\n影响：F11 不删除，历史里仍能查到，但不再当作现状。没有别的结论依赖它。这不代表您确认过它当初的内容。",
+          "rounds": 3
+        }
+      }
+    }
+  ]
+}

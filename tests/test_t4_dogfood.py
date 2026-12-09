@@ -86,7 +86,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         self.assertEqual(ev_kinds["document"]["uri"], "https://www.deepseek.com/harness/")
         self.assertTrue(ev_kinds["document"]["reproducible"])
 
-        # F11 restored T5 task book definition + live GitHub API experiment evidence preserved
+        # F11 restored T5 task book definition + live GitHub API experiment evidence preserved; deprecated in 0007 (superseded by F12)
         self.assertEqual(cards["F11"]["kind"], "fact")
         self.assertEqual(
             cards["F11"]["statement"],
@@ -97,6 +97,8 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             "awaiting read-back confirmation; reviewer's 2026-11-25 read-back date was wrong, corrected to 2026-11-28",
         )
         self.assertEqual(shows["F11"]["review_after"], "2026-12-05")
+        self.assertTrue(shows["F11"]["deprecated"])
+        self.assertEqual(cards["F11"]["validity"], "out")
         self.assertEqual(cards["F11"]["confidence"], "supported")
         self.assertGreaterEqual(cards["F11"]["evidence_counts"]["supports"], 1)
 
@@ -338,11 +340,12 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
                     "0004-post-push-fact.json",
                     "0005-t8-f13-q2-d30.json",
                     "0006-t9-edge-triage.json",
+                    "0007-deprecate-f11.json",
                 ],
             )
             self.assertEqual(rebuild_summary["nodes"], 59)
             self.assertEqual(rebuild_summary["edges"], 29)
-            self.assertEqual(rebuild_summary["total_events"], 134)
+            self.assertEqual(rebuild_summary["total_events"], 135)
             self.assertEqual(rebuild_summary["errors"], 0)
             c_tchk, out_tchk, _ = run_cli(["--root", tmp, "--json", "check"])
             self.assertEqual(c_tchk, 0, msg=out_tchk)

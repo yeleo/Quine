@@ -67,9 +67,9 @@ All subcommands accept the following flags (either before or after the subcomman
 ## 1. Header Summary
 
 - Project: `dogfood` | Quine version: `0.5.0`
-- as_of (baseline time): `2026-12-03T04:03:27.612Z`
-- Event log SHA-256: `5d1ec17987a73f2a556ae905a50ee86fa2c637ec61c488ea038c80bc3009456c`
-- Counts: nodes=59, edges=29, events=137
+- as_of (baseline time): `2026-12-09T03:30:37.850Z`
+- Event log SHA-256: `7b66bd5d7d0fc3019815db7c5a43a4f84b38505d4c1a87d6ed16b4985cf07f70`
+- Counts: nodes=59, edges=29, events=138
 - Check counts: errors=0 (none); warnings=68 (CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=3, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=5)
 - Note: Check results are evaluated as of `as_of` (baseline time), not live wall-clock time.
 - Note: 60 additional historical provenance warning(s); run `quine check --verbose` to inspect.
@@ -93,7 +93,7 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-## 6. Conclusions (0/13)
+## 6. Conclusions (0/12)
 
 - none
 
@@ -109,7 +109,7 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-Truncated: referenced_nodes 1, active_conjectures 7, conclusions 13, refuted 1, todos 11, decisions 30, open_questions 1, goals 2 (66 item(s) total)
+Truncated: referenced_nodes 1, active_conjectures 7, conclusions 12, refuted 1, todos 11, decisions 30, open_questions 1, goals 2 (65 item(s) total)
 ```
 
 Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Active Conjectures (7/7)`, `## 8. Refuted Hypotheses (1/1)`, and `## 9. Referenced Nodes (1/1)` without truncation:

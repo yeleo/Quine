@@ -605,7 +605,7 @@
 - 类型: `fact`
 - Statement: 项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。
 - 置信度: `supported`
-- 有效性: `in`
+- 有效性: `out`
 - 需复核: `False`
 - 已委托: `False`
 - 适用范围: `{}`
@@ -613,7 +613,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `3f2801ca3983b3c42f7321f585bee693234bb0c9472d1e95ef4d42749d00c0e2`
+- 状态摘要: `84178623fcb7b3542513ca20141b9622aab64e532fd2ee1ed1c8e97b1021c911`
 
 ## F12
 
