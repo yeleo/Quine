@@ -332,8 +332,11 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         quote_reused_warnings = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
         self.assertEqual(chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0), expected_unresolved)
         self.assertEqual(len(unresolved_warnings), expected_unresolved)
-        self.assertGreaterEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 4)
-        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), len(quote_reused_warnings))
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 4)
+        self.assertEqual(len(quote_reused_warnings), 4)
+        self.assertGreaterEqual(chk["nodes"], 60)
+        self.assertGreaterEqual(chk["edges"], 29)
+        self.assertGreaterEqual(chk["events"], 143)
 
         # 5. Offline CI parity check: rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github
         with tempfile.TemporaryDirectory() as tmp:
