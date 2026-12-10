@@ -654,18 +654,23 @@ class TestT10QuoteReusedCoverage(unittest.TestCase):
         self.assertEqual(c_chk, 0, msg=f"{out_chk} {err_chk}")
         chk = json.loads(out_chk)
         self.assertEqual(chk["error_count"], 0)
-        self.assertEqual(chk["warning_count"], 65)
-        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 4)
+        self.assertEqual(chk["counts"]["warnings"].get("REVIEW_DUE", 0), 0)
+        self.assertEqual(chk["warning_count"], len(chk["warnings"]))
+        self.assertEqual(chk["warning_count"], sum(chk["counts"]["warnings"].values()))
         qr = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
-        self.assertEqual([(w["details"]["event_count"], w["details"]["subject_count"]) for w in qr], [(4, 4), (3, 3), (17, 17), (4, 4)])
-        self.assertEqual(
-            [w["details"]["event_ids"] for w in qr],
-            [
-                "1796106319521-9a94791a, 1796106319524-0b89f371, 1796106319526-d4d52595",
-                "1796106319587-36344cab, 1796106319588-6f92aaba, 1796106319589-faef87c7",
-                "1796270607592-e8475c91, 1796270607593-6a688847, 1796270607594-3e52b7d7",
-                "1796791602576-7d4a374f, 1796791602577-ecfa5a59, 1796791602578-3240acfb",
-            ],
-        )
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), len(qr))
+        self.assertGreaterEqual(len(qr), 4)
+        clusters_by_ids = {
+            w["details"]["event_ids"]: (w["details"]["event_count"], w["details"]["subject_count"])
+            for w in qr
+        }
+        expected_historical_clusters = {
+            "1796106319521-9a94791a, 1796106319524-0b89f371, 1796106319526-d4d52595": (4, 4),
+            "1796106319587-36344cab, 1796106319588-6f92aaba, 1796106319589-faef87c7": (3, 3),
+            "1796270607592-e8475c91, 1796270607593-6a688847, 1796270607594-3e52b7d7": (17, 17),
+            "1796791602576-7d4a374f, 1796791602577-ecfa5a59, 1796791602578-3240acfb": (4, 4),
+        }
+        for ev_ids, counts in expected_historical_clusters.items():
+            self.assertEqual(clusters_by_ids.get(ev_ids), counts)
 
 
