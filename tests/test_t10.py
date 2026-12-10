@@ -648,16 +648,56 @@ class TestT10QuoteReusedCoverage(unittest.TestCase):
         self.assertEqual(qr[0]["details"]["subject_count"], 2)
 
     def test_t10_2_dogfood_quote_reused_real_clusters(self) -> None:
+        from quine_belief.core.events import iter_events_sorted
+        from quine_belief.core.store import get_data_dir
+
+        dogfood_root = REPO_ROOT / "dogfood"
+        issues_df: list = []
+        raw_events = [ev for _, _, ev in iter_events_sorted(get_data_dir(dogfood_root), issues_df)]
+        self.assertEqual(issues_df, [])
+
+        conv_summary_count = sum(1 for ev in raw_events if (ev.get("source") or {}).get("kind") == "conversation_summary")
+        no_basis_count = sum(
+            1
+            for ev in raw_events
+            if ev.get("type") == "evidence.added"
+            and (ev.get("payload") or {}).get("kind") == "testimony"
+            and ((ev.get("payload") or {}).get("basis") is None or (ev.get("payload") or {}).get("certainty") is None)
+        )
+        no_conf_count = sum(
+            1
+            for ev in raw_events
+            if (ev.get("actor") or {}).get("type") == "ai"
+            and (ev.get("source") or {}).get("kind") == "human_utterance"
+            and not isinstance((ev.get("source") or {}).get("confirmation"), dict)
+        )
+        edge_states: dict[tuple[str, str, str, str], str] = {}
+        for ev in raw_events:
+            if ev.get("type") in ("edge.proposed", "edge.resolved"):
+                pl = ev["payload"]
+                edge = pl["edge"]
+                ekey = (str(edge.get("src", "")), str(edge.get("type", "")), str(edge.get("dst", "")), str(edge.get("option", "")))
+                edge_states[ekey] = "proposed" if ev["type"] == "edge.proposed" else str(pl.get("state", ""))
+        unresolved_edge_count = sum(1 for st_val in edge_states.values() if st_val in ("proposed", "investigating"))
+
         c_chk, out_chk, err_chk = run_cli(
-            ["--root", str(REPO_ROOT / "dogfood"), "--json", "check", "--now", "2026-12-04T00:00:00Z"]
+            ["--root", str(dogfood_root), "--json", "check", "--now", "2026-12-04T00:00:00Z"]
         )
         self.assertEqual(c_chk, 0, msg=f"{out_chk} {err_chk}")
         chk = json.loads(out_chk)
         self.assertEqual(chk["error_count"], 0)
-        self.assertEqual(chk["warning_count"], 65)
-        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 4)
+        warns_by_code = chk["counts"]["warnings"]
+        self.assertEqual(warns_by_code.get("REVIEW_DUE", 0), 0)
+        self.assertEqual(warns_by_code.get("CONVERSATION_SUMMARY_SOURCE", 0), conv_summary_count)
+        self.assertEqual(warns_by_code.get("TESTIMONY_NO_BASIS", 0), no_basis_count)
+        self.assertEqual(warns_by_code.get("NO_CONFIRMATION", 0), no_conf_count)
+        self.assertEqual(warns_by_code.get("UNRESOLVED_EDGE", 0), unresolved_edge_count)
+        self.assertEqual(warns_by_code.get("QUOTE_REUSED", 0), 5)
+        expected_total = conv_summary_count + no_basis_count + no_conf_count + unresolved_edge_count + 5
+        self.assertEqual(chk["warning_count"], expected_total)
+        self.assertEqual(len(chk["warnings"]), expected_total)
         qr = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
-        self.assertEqual([(w["details"]["event_count"], w["details"]["subject_count"]) for w in qr], [(4, 4), (3, 3), (17, 17), (4, 4)])
+        self.assertEqual([(w["details"]["event_count"], w["details"]["subject_count"]) for w in qr], [(4, 4), (3, 3), (17, 17), (4, 4), (4, 4)])
         self.assertEqual(
             [w["details"]["event_ids"] for w in qr],
             [
@@ -665,6 +705,7 @@ class TestT10QuoteReusedCoverage(unittest.TestCase):
                 "1796106319587-36344cab, 1796106319588-6f92aaba, 1796106319589-faef87c7",
                 "1796270607592-e8475c91, 1796270607593-6a688847, 1796270607594-3e52b7d7",
                 "1796791602576-7d4a374f, 1796791602577-ecfa5a59, 1796791602578-3240acfb",
+                "1796872692464-dcb5e561, 1796872692465-32d4d4b8, 1796872692466-5d267690",
             ],
         )
 

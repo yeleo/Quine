@@ -253,7 +253,7 @@
 - 所属选项: （无）
 - 依赖项: D1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `399c7efb2398ac9c9da7a3fd6f016cbf5e9a5818692d552872a490a96cef05ce`
+- 状态摘要: `273eb30f385a4b622eab13ca3a6cff0b2ca70253a8c1b476cfa44a526ed7db25`
 
 ## D18
 
@@ -491,9 +491,24 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
+- 依赖项: G1(in)
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `ec3c15cb3662a1808f5fd58250219c9c329647a6a6274d5b66ef794f329919fb`
+
+## D32
+
+- 类型: `decision`
+- Statement: 项目大到超出单次上下文时，用索引分片保证全量检查不遗漏。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `c73bfc1031736587a4d83391b593c03f951b38e25f655a59848bc6e34f74dca8`
+- 状态摘要: `45d7447f0a829365d7cd2098d6f7dad46e4cd236a2fcb95491bf494e58634000`
 
 ## D4
 
@@ -588,7 +603,7 @@
 ## F1
 
 - 类型: `fact`
-- Statement: AI 的算力和耐心近似不受限,但单次推理上下文有限,需要索引分片保证全量检查不遗漏。
+- Statement: AI 单次推理能处理的上下文有上限，但远大于人一次能同时关注的量。
 - 置信度: `supported`
 - 有效性: `in`
 - 需复核: `False`
@@ -598,7 +613,7 @@
 - 所属选项: （无）
 - 依赖项: （无）
 - 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `7a183157c9519f7cb7eee07c815d6966010d4c4c91536bf19ec6abf2536fd6ed`
+- 状态摘要: `7971e15a29df46012badde68f35eab012affd88848f71dfdebcc401f1ccd7d67`
 
 ## F10
 

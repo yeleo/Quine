@@ -322,7 +322,7 @@ class TestT12ErrorNextSteps(unittest.TestCase):
         # 4. Chinese starter human quotes do not appear anywhere in dogfood or docs/examples
         repo_root = Path(__file__).resolve().parent.parent
         existing_quotes: set[str] = set()
-        for base in (repo_root / "dogfood" / "events", repo_root / "docs" / "examples"):
+        for base in (repo_root / "dogfood" / "quine-data" / "events", repo_root / "docs" / "examples"):
             for p in base.rglob("*.json*"):
                 raw = p.read_text(encoding="utf-8")
                 items = [json.loads(ln) for ln in raw.splitlines() if ln.strip()] if p.suffix == ".jsonl" else json.loads(raw).get("ops", [])

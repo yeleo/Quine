@@ -1,4 +1,4 @@
-<!-- source-sha256: a74a2cf940e0e578272b78a68f0984302df4e5126628e2ff0984823d125d3e32 -->
+<!-- source-sha256: 635864e834ce4e5022c2b462b9d9c495d61cdd8a3311016c0b3379312f93dbe7 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -68,10 +68,10 @@
 ## 1. 头部概览
 
 - 项目名：`dogfood` | Quine 版本：`0.5.0`
-- 统计基准时间：`2026-12-09T04:46:42.579Z`
-- 事件日志摘要哈希：`f50110767a846af18ee7f43c88d7d26666757c604d12379fd59c6ef4ebfa447c`
-- 规模统计：节点 60、边 29、事件 143
-- 检查计数：错误 0（无）；警告 65（CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=4, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=1）
+- 统计基准时间：`2026-12-10T03:18:12.468Z`
+- 事件日志摘要哈希：`a16ff6981761f03d8176f105483e9228e63be0ca4e26c34abde10cfd819a3609`
+- 规模统计：节点 61、边 30、事件 148
+- 检查计数：错误 0（无）；警告 65（CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=5, TESTIMONY_NO_BASIS=4）
 - 注：检查结果以统计基准时间为准，不是实时状态。
 - 注：另有 60 条历史来源警告，用 `quine check --verbose` 查看。
 
@@ -82,7 +82,7 @@
 - **G3**: 完全开源,方法论优先。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 - **G4**: 中文将逐步成为核心沟通语言,与英文同等重要。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 
-## 3. 有效决策（0/31）
+## 3. 有效决策（0/32）
 
 - 无
 
@@ -110,7 +110,7 @@
 
 - 无
 
-已裁剪：活跃猜想 7 条、结论卡 12 条、被推翻的假设 1 条、待办 8 条、有效决策 31 条、未决问题 1 条、目标 2 条（共 62 条）
+已裁剪：活跃猜想 7 条、结论卡 12 条、被推翻的假设 1 条、待办 8 条、有效决策 32 条、未决问题 1 条、目标 2 条（共 63 条）
 ```
 
 未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 活跃猜想（7/7）`、`## 8. 被推翻的假设（1/1）` 与 `## 9. 引用节点（0/0）` 节示例：
@@ -134,3 +134,73 @@
 
 - 无
 ```
+
+## 在 Windows PowerShell 写 ops 文件（5.1）
+
+虽然 `quine apply` 与 `quine append` 已兼容跳过用户输入 JSON 开头的 UTF-8 BOM，但在 **Windows PowerShell 5.1** 中准备含中文或全角标点的 `quine-ops/1` 数据时，仍有三个常见编码与语法陷阱：
+
+1. 重定向（`>` / `Out-File`）默认写入 **带 BOM 的 UTF-16 LE**，而 `Set-Content -Encoding UTF8` 默认写入带 UTF-8 BOM 的文件。
+2. 管道 `$OutputEncoding` 默认为 `us-ascii`，不覆盖时直接通过 `stdin` 传给外部命令会把中文字符变成 `?`。
+3. PowerShell 词法解析器会把双引号字符串（`"..."`）或裸参数里的中文全角引号（`“` / `”`）当作字符串定界符从而截断/报错（而单引号 here-string `@' ... '@` 与 Python 字符串/JSON 字面量会原样保留）。
+
+### 方案 A：设置 UTF-8 后通过 `stdin` 直接传入单引号 JSON（无 BOM）
+
+```powershell
+[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
+@'
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "fact",
+      "statement": "示例：通过 stdin 保留“中文引号”",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "请记录“中文引号”这条测试事实",
+        "confirmation": {
+          "quote": "确认内容一致",
+          "readback": "记录“中文引号”测试事实"
+        }
+      }
+    }
+  ]
+}
+'@ | quine --root <proj> --lang zh apply --actor-type ai --actor-id <id>
+```
+
+### 方案 B：用 Python 写入无 BOM 的 UTF-8 文件再传 `--file`
+
+在按上述三行设置 UTF-8 管道（或直接从独立 `.py` 脚本 / ASCII `\u201c` 转义运行）后，使用 Python `encoding="utf-8"` 写出 `ops.json`：
+
+```powershell
+@'
+import json, pathlib
+doc = {
+    "schema": "quine-ops/1",
+    "ops": [{
+        "op": "add_node",
+        "kind": "fact",
+        "statement": "示例：Python 写入无 BOM 的“中文引号”操作文件",
+        "source": {
+            "kind": "human_utterance",
+            "quote": "用 Python 保存“中文引号”再预览",
+            "confirmation": {
+                "quote": "确认无误可预览",
+                "readback": "Python 写入无 BOM 的“中文引号”操作文件"
+            }
+        }
+    }]
+}
+pathlib.Path("ops.json").write_text(
+    json.dumps(doc, ensure_ascii=False, indent=2) + "\n",
+    encoding="utf-8",
+)
+'@ | python -
+quine --root <proj> --lang zh apply --file ops.json --actor-type ai --actor-id <id>
+```
+
+> **提示：** 若在 Windows PowerShell 5.1 里把上述中文直接存为 `.ps1` 脚本文件执行，PowerShell 5.1 要求该 `.ps1` 脚本自身带 UTF-8 BOM（而上述两种写法生成或传入 `quine apply` 的 JSON 内容仍严格保持无 BOM UTF-8）。

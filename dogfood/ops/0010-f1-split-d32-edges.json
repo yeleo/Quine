@@ -1,0 +1,82 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "revise_node",
+      "id": "F1",
+      "statement": "AI 单次推理能处理的上下文有上限，但远大于人一次能同时关注的量。",
+      "reason": "拆分观察与做法：陈述只保留观察。来源仅为转述，无实测。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "你提的几点我看了  就按照你写的来  我觉得没有问题",
+        "ref": "作者对 Claude 四项问题的一句总括回复，本操作对应第 1 项，经 Claude 任务书转述",
+        "confirmation": {
+          "quote": "你提的几点我看了  就按照你写的来  我觉得没有问题",
+          "readback": "更正 F1。现在这句是“AI 的算力和耐心近似不受限，但单次推理上下文有限，需要索引分片保证全量检查不遗漏”。拟拆成两条：事实 F1 改为：AI 单次推理能处理的上下文有上限，但远大于人一次能同时关注的量。来源只是转述，没有实测，我会如实标注。",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "kind": "decision",
+      "statement": "项目大到超出单次上下文时，用索引分片保证全量检查不遗漏。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "你提的几点我看了  就按照你写的来  我觉得没有问题",
+        "ref": "作者对 Claude 四项问题的一句总括回复，本操作对应第 1 项，经 Claude 任务书转述",
+        "confirmation": {
+          "quote": "你提的几点我看了  就按照你写的来  我觉得没有问题",
+          "readback": "更正 F1。现在这句是“AI 的算力和耐心近似不受限，但单次推理上下文有限，需要索引分片保证全量检查不遗漏”。拟拆成两条：新增一条决策：项目大到超出单次上下文时，用索引分片保证全量检查不遗漏。",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D17",
+      "dst": "F1",
+      "type": "depends",
+      "state": "rejected",
+      "note": "两句话看不出直接联系，D31 已说明复查规则要变；只去掉连线，节点保留。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "你提的几点我看了  就按照你写的来  我觉得没有问题",
+        "ref": "作者对 Claude 四项问题的一句总括回复，本操作对应第 2 项，经 Claude 任务书转述",
+        "confirmation": {
+          "quote": "你提的几点我看了  就按照你写的来  我觉得没有问题",
+          "readback": "否决 D17→F1 那条关系。D17（什么变动要提醒复查）依赖 F1（AI 上下文有限），两句话看不出直接联系，而 D31 已经说明复查规则要变。否决不删节点，只去掉这条连线。",
+          "rounds": 1
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D31",
+      "dst": "G1",
+      "type": "depends",
+      "rationale": "D31 要解决的正是 G1：用 AI 的注意力解决人注意力有限的问题。",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D31",
+      "dst": "G1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "D31 要解决的正是 G1：用 AI 的注意力解决人注意力有限的问题。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "你提的几点我看了  就按照你写的来  我觉得没有问题",
+        "ref": "作者对 Claude 四项问题的一句总括回复，本操作对应第 3 项，经 Claude 任务书转述",
+        "confirmation": {
+          "quote": "你提的几点我看了  就按照你写的来  我觉得没有问题",
+          "readback": "把 D31 连到目标 G1。G1 是“减少人的注意力消耗”，您说的“用 AI 的无限注意力解决人注意力有限的问题”正是这个。这条关系建议为“D31 依赖 G1”。",
+          "rounds": 1
+        }
+      }
+    }
+  ]
+}

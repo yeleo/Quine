@@ -227,6 +227,7 @@ def rebuild_dogfood_store(
         ("0007-", "hydrogen", "gemini-4-hydrogen-xhigh"),
         ("0008-", "hydrogen", "gemini-4-hydrogen-xhigh"),
         ("0009-", "hydrogen", "gemini-4-hydrogen-xhigh"),
+        ("0010-", "hydrogen", "gemini-4-hydrogen-xhigh"),
     )
     for op_file in sorted(ops_dir.glob("*.json")):
         actor_id, actor_model = next(

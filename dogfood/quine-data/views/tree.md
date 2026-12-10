@@ -2,10 +2,10 @@
 
 ## 概览统计
 
-- 节点数: 60
-- 边数: 29
+- 节点数: 61
+- 边数: 30
 - 活跃冲突: 0
-- 待定/调查中边: 1
+- 待定/调查中边: 0
 
 ## 节点列表（按类型）
 
@@ -45,6 +45,7 @@
 - **D3** (`in`, conf=`null`): 核心仅用 Python 标准库,可选扩展隔离。
 - **D30** (`in`, conf=`null`): T5.0 已将本地提交历史的作者与署名邮箱重写为作者的 GitHub noreply 邮箱，仓库已关联并推送至 https://github.com/yeleo/Quine 的 main 分支（历史标签 v0.4.2 仍指向 f6534c1 保留不动）。（本条目由 Hydrogen 于 T5.5 自行写入；T8 修订，修订文本经作者预览确认。）
 - **D31** (`in`, conf=`null`): 上游有任何变动（包括变得更可靠），所有直接和间接受影响的内容都要复查；先由 AI 逐条查，只有结论可能要改或 AI 拿不准时才找人。
+- **D32** (`in`, conf=`null`): 项目大到超出单次上下文时，用索引分片保证全量检查不遗漏。
 - **D4** (`in`, conf=`null`): 许可证 Apache-2.0,贡献流程用 DCO。
 - **D5** (`in`, conf=`null`): 最低 Python 版本为 3.12。
 - **D6** (`in`, conf=`null`): 四类节点(猜想、事实、目标、决策);置信度为有序等级且由证据派生;AI 提议统一采用三态(确认、否决、需要调查);采用结论卡。
@@ -70,7 +71,7 @@
 
 ### fact
 
-- **F1** (`in`, conf=`supported`): AI 的算力和耐心近似不受限,但单次推理上下文有限,需要索引分片保证全量检查不遗漏。
+- **F1** (`in`, conf=`supported`): AI 单次推理能处理的上下文有上限，但远大于人一次能同时关注的量。
 - **F10** (`in`, conf=`supported`): dsh 指 DeepSeek Harness,DeepSeek 开源的 Agent 程序。
 - **F11** (`out`, conf=`supported`) [已废弃]: 项目仓库地址为 https://github.com/yeleo/Quine,截至 2026-11-28 尚无任何提交。
 - **F12** (`in`, conf=`supported`): GitHub 仓库 https://github.com/yeleo/Quine 已完成推送并已有提交（截至 2026-12-01 共 30 个提交），首个提交哈希为 90370e25d4a9890be36bda14e014688637f273d5，提交时间为 2026-11-25T08:36:01Z。
@@ -104,6 +105,7 @@
 - `D27` -> `depends` -> `G2`
 - `D29` -> `depends` -> `G6`
 - `D3` -> `depends` -> `D9`
+- `D31` -> `depends` -> `G1`
 - `D5` -> `depends` -> `D9`
 - `D5` -> `depends` -> `F5`
 - `D8` -> `depends` -> `G1`
@@ -119,7 +121,7 @@
 - `D16` -[depends, `confirmed`]-> `D6`
 - `D16` -[depends, `confirmed`]-> `G1`
 - `D17` -[depends, `confirmed`]-> `D1`
-- `D17` -[depends, `investigating`]-> `F1`
+- `D17` -[depends, `rejected`]-> `F1`
 - `D18` -[depends, `confirmed`]-> `D8`
 - `D18` -[depends, `confirmed`]-> `G1`
 - `D19` -[depends, `confirmed`]-> `G2`
@@ -136,6 +138,7 @@
 - `D3` -[depends, `confirmed`]-> `D9`
 - `D30` -[depends, `rejected`]-> `F13`
 - `D30` -[depends, `rejected`]-> `Q2`
+- `D31` -[depends, `confirmed`]-> `G1`
 - `D5` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `F5`
 - `D8` -[depends, `confirmed`]-> `G1`

@@ -636,6 +636,22 @@ class TestT4ApplyAndAuxCommands(unittest.TestCase):
             self.assertEqual(c_n, 0)
             self.assertEqual(json.loads(out_n)["next_id"], exp)
 
-        c_dn, out_dn, _ = run_cli(["--root", str(REPO_ROOT / "dogfood"), "--json", "next-id", "decision"])
+        # next-id on dogfood derives dynamically from existing decision node IDs
+        from quine_belief.core.events import iter_events_sorted
+        from quine_belief.core.store import get_data_dir
+
+        dogfood_root = REPO_ROOT / "dogfood"
+        issues_df: list = []
+        decision_nums = [
+            int(ev["subject"][1:])
+            for _, _, ev in iter_events_sorted(get_data_dir(dogfood_root), issues_df)
+            if ev.get("type") == "node.created"
+            and isinstance(ev.get("subject"), str)
+            and ev["subject"].startswith("D")
+            and ev["subject"][1:].isdigit()
+        ]
+        self.assertEqual(issues_df, [])
+        self.assertGreaterEqual(max(decision_nums), 31)
+        c_dn, out_dn, _ = run_cli(["--root", str(dogfood_root), "--json", "next-id", "decision"])
         self.assertEqual(c_dn, 0)
-        self.assertEqual(json.loads(out_dn)["next_id"], "D32")
+        self.assertEqual(json.loads(out_dn)["next_id"], f"D{max(decision_nums) + 1}")

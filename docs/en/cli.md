@@ -67,10 +67,10 @@ All subcommands accept the following flags (either before or after the subcomman
 ## 1. Header Summary
 
 - Project: `dogfood` | Quine version: `0.5.0`
-- as_of (baseline time): `2026-12-09T04:46:42.579Z`
-- Event log SHA-256: `f50110767a846af18ee7f43c88d7d26666757c604d12379fd59c6ef4ebfa447c`
-- Counts: nodes=60, edges=29, events=143
-- Check counts: errors=0 (none); warnings=65 (CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=4, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=1)
+- as_of (baseline time): `2026-12-10T03:18:12.468Z`
+- Event log SHA-256: `a16ff6981761f03d8176f105483e9228e63be0ca4e26c34abde10cfd819a3609`
+- Counts: nodes=61, edges=30, events=148
+- Check counts: errors=0 (none); warnings=65 (CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=5, TESTIMONY_NO_BASIS=4)
 - Note: Check results are evaluated as of `as_of` (baseline time), not live wall-clock time.
 - Note: 60 additional historical provenance warning(s); run `quine check --verbose` to inspect.
 
@@ -81,7 +81,7 @@ All subcommands accept the following flags (either before or after the subcomman
 - **G3**: 完全开源,方法论优先。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 - **G4**: 中文将逐步成为核心沟通语言,与英文同等重要。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 
-## 3. Active Decisions (0/31)
+## 3. Active Decisions (0/32)
 
 - none
 
@@ -109,7 +109,7 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-Truncated: active_conjectures 7, conclusions 12, refuted 1, todos 8, decisions 31, open_questions 1, goals 2 (62 item(s) total)
+Truncated: active_conjectures 7, conclusions 12, refuted 1, todos 8, decisions 32, open_questions 1, goals 2 (63 item(s) total)
 ```
 
 Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Active Conjectures (7/7)`, `## 8. Refuted Hypotheses (1/1)`, and `## 9. Referenced Nodes (0/0)` without truncation:
@@ -133,3 +133,73 @@ Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Active Conject
 
 - none
 ```
+
+## Writing `ops` Files in Windows PowerShell (5.1)
+
+Although `quine apply` and `quine append` strip an optional leading UTF-8 BOM on user JSON inputs, **Windows PowerShell 5.1** introduces three common pitfalls when preparing non-ASCII / Chinese `quine-ops/1` payloads:
+
+1. Redirection (`>` / `Out-File`) defaults to **UTF-16 LE with BOM**, and `Set-Content -Encoding UTF8` adds a UTF-8 BOM.
+2. Pipe `$OutputEncoding` defaults to `us-ascii`, turning non-ASCII characters piped via `stdin` into `?` unless overridden.
+3. PowerShell's tokenizer treats typographic Chinese/curly quotes (`“` / `”`) inside double-quoted strings (`"..."`) or bare arguments as quote delimiters (whereas single-quoted here-strings `@' ... '@` and Python string/JSON literals preserve them verbatim).
+
+### Option A: Pipe single-quoted JSON via `stdin` (UTF-8 without BOM)
+
+```powershell
+[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+
+@'
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_node",
+      "kind": "fact",
+      "statement": "示例：通过 stdin 保留“中文引号”",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "请记录“中文引号”这条测试事实",
+        "confirmation": {
+          "quote": "确认内容一致",
+          "readback": "记录“中文引号”测试事实"
+        }
+      }
+    }
+  ]
+}
+'@ | quine --root <proj> --lang zh apply --actor-type ai --actor-id <id>
+```
+
+### Option B: Write a BOM-free UTF-8 file via Python, then pass `--file`
+
+After setting the three UTF-8 encodings above (or running from a saved `.py` file / ASCII `\u201c` escapes), write `ops.json` using Python `encoding="utf-8"`:
+
+```powershell
+@'
+import json, pathlib
+doc = {
+    "schema": "quine-ops/1",
+    "ops": [{
+        "op": "add_node",
+        "kind": "fact",
+        "statement": "示例：Python 写入无 BOM 的“中文引号”操作文件",
+        "source": {
+            "kind": "human_utterance",
+            "quote": "用 Python 保存“中文引号”再预览",
+            "confirmation": {
+                "quote": "确认无误可预览",
+                "readback": "Python 写入无 BOM 的“中文引号”操作文件"
+            }
+        }
+    }]
+}
+pathlib.Path("ops.json").write_text(
+    json.dumps(doc, ensure_ascii=False, indent=2) + "\n",
+    encoding="utf-8",
+)
+'@ | python -
+quine --root <proj> --lang zh apply --file ops.json --actor-type ai --actor-id <id>
+```
+
+> **Note:** If you store non-ASCII literals inside a `.ps1` script file run by Windows PowerShell 5.1 itself, PowerShell 5.1 requires UTF-8 with BOM on that `.ps1` file (while the JSON written or piped by the two recipes above stays strictly UTF-8 without BOM).
