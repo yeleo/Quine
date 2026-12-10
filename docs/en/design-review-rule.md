@@ -24,7 +24,7 @@ Introduce a dedicated non-human-gated event type `node.ai_reviewed` (and corresp
 - **Event envelope (`schema_v = 2` backward-compatible additive type):**
   - `type`: `"node.ai_reviewed"`
   - `subject`: target node ID (e.g., `"D15"`)
-  - `actor`: `{ "type": "ai", "id": "<agent-id>", "model": "<model-id>" }` (may also be run by human operators if explicitly needed, though `reaffirm` is preferred for humans)
+  - `actor`: `{ "type": "ai" | "human", "id": "<agent-id>", "model"?: "<model-id>" }` (`node.ai_reviewed` records AI-stage review only and never sets human `ack_ts`; human confirmations continue using `reaffirm`)
   - `source`: restricted to `{"kind": "derivation", "ref": "<review-context>"}` or `{"kind": "evidence", "ref": "<evidence-ref>"}` (**must reject** `source.kind = "human_utterance"` and `source.kind = "delegated"` so AI cannot attach human quotes or masquerade as human delegation)
   - `payload`:
     ```json
@@ -45,7 +45,7 @@ Introduce a dedicated non-human-gated event type `node.ai_reviewed` (and corresp
 
 - **Separate derived fields on `NodeState` (`src/quine_belief/core/models.py`):**
   - `ack_ts`: **Human** acknowledgment timestamp (`max` over `node.created` `ts` and all human `node.reaffirmed` `ts`). Never touched by `node.ai_reviewed`.
-  - `ai_ack_ts`: Effective AI acknowledgment timestamp (`max(ack_ts, node.ai_reviewed ts where outcome == "no_change_needed")`, taking `min(ev.ts, reviewed_upstream_ts)` or strictly `reviewed_upstream_ts` capped at `ev.ts` — recommended: track `ai_reviewed_through_ts = min(ev.ts, payload.reviewed_upstream_ts)` so a stale batch cannot accidentally pre-ack future concurrent edits!).
+  - `ai_ack_ts`: Effective AI acknowledgment timestamp, computed as `max` over `ack_ts` and `min(ev.ts, payload.reviewed_upstream_ts)` across `node.ai_reviewed` events with `outcome == "no_change_needed"` (capping `reviewed_upstream_ts` at `ev.ts` ensures a stale preview batch cannot pre-acknowledge later concurrent edits).
   - `escalation_state`: `None | {"escalated_ts": str, "reason": str, "uncertain_points": list[str], "event_id": str}` populated whenever `outcome == "escalate_to_human"`, and cleared only when a **subsequent human-gated resolution** (`node.reaffirmed`, substantive `node.revised`, `option.state_set`, `edge.resolved`, or `node.deprecated`) completes on `subject` at `ts > escalated_ts`.
   - Derived enum `review_state`: `"clean" | "needs_ai_review" | "needs_human_review"` (computed deterministically alongside backward-compatible boolean `needs_review = (review_state != "clean")`).
 
@@ -76,7 +76,7 @@ Introduce a dedicated non-human-gated event type `node.ai_reviewed` (and corresp
 Under `D31`, separate two distinct timestamps or define `effective_change_ts(u)` cleanly:
 
 - **Included upstream change events on non-deprecated node `u`** (updated even if `confidence` stays equal or improves):
-  - `node.revised`: any change to `statement`, `scope`, `scope_universal`, `kind`, `falsifier`, `revisit_if`, or `note` (excluding `review_after`-only schedule nudges? Design recommendation: exclude `review_after`-only edits from resetting downstream review, while keeping every semantic/epistemic edit included; document that rule explicitly in `ops-schema`).
+  - `node.revised`: any change to `statement`, `scope`, `scope_universal`, `kind`, `falsifier`, `revisit_if`, or `note`. **Pending author decision:** whether `review_after`-only edits on `node.revised` trigger downstream AI review (default proposal for confirmation: exempt `review_after`-only schedule updates while propagating all semantic and epistemic fields).
   - `node.deprecated`: marking `u` deprecated.
   - `option.defined`, `option.state_set`: option creation or state change on decision `u` (not only `chosen` flips).
   - `evidence.added`, `evidence.retracted`: **all** evidence changes (supports, refutes, inconclusive; upgrades `conjecture -> supported -> verified` as well as downgrades).
@@ -87,22 +87,17 @@ Under `D31`, separate two distinct timestamps or define `effective_change_ts(u)`
 
 - **Events that do NOT trigger downstream review:**
   - Read-only commands (`check`, `pack`, `tree`, `show`, `why`, `card`, `impact`, `questions`, `stats`).
-  - `node.ai_reviewed` on `u` (merely recording that AI inspected `u`; if AI *changes* `u`, that emits `node.revised`/`option.*` which *does* trigger downstream!).
-  - `node.reaffirmed` on `u` (reaffirming `u` without altering `u`'s statement, evidence, or validity does not invalidate downstream; note: clearing `delegated` on `u` via `human_utterance` reaffirm optionally triggers or stays informational—recommended: keep pure `node.reaffirmed` non-propagating unless `u` changes content).
+  - `node.ai_reviewed` on `u` (merely recording that AI inspected `u`; if AI modifies `u`, the accompanying `node.revised` or `option.*` event triggers downstream review).
+  - `node.reaffirmed` on `u` when content, evidence, options, and validity remain unchanged. **Pending author decision:** whether `human_utterance` `node.reaffirmed` that clears `delegated` without changing content should notify downstream nodes (default proposal for confirmation: keep pure `node.reaffirmed` non-propagating).
 
 ### 2. Transitive Propagation Semantics (`depends` + `under`, Including Edge Confirmation Floor)
 
 Follow **confirmed `depends`** (`confirmed_depends_rev`: `u -> src`) and **confirmed `under`** (`confirmed_under_by_dst`: `u -> child`). Do **not** propagate mandatory review across `proposed`, `investigating`, `rejected`, `supports`, or `contradicts` edges (`quine impact` continues listing `proposed`/`investigating` hits as `possible`).
 
-For each directed confirmed edge `e = (child -> upstream)` confirmed at timestamp `edge_ts(e)`:
-- Events on `upstream` **prior to** `edge_ts(e)` were already visible when `e` was confirmed. Counting pre-edge timestamps causes false-positive `needs_ai_review` warnings on nodes created before an upstream fact existed and linked afterwards (confirmed in live `dogfood` analysis below).
-- Therefore, define transitive propagated frontier `upstream_dirty_ts(n)` over all confirmed `depends`/`under` paths of length `k >= 1` (`v_0 -> v_1`, continuing transitively to `v_k`) starting from `v_0 = n`:
-  - Let `self_change_ts(v_i)` be the latest `D31` change timestamp on node `v_i` (excluding `node.created` prior to the outgoing edge confirmation).
-  - Along each confirmed edge `e_1 = (v_0 -> v_1)`, only changes occurring **strictly after** `edge_ts(e_1)` (or strictly after any intermediate edge confirmation along the path, i.e., `path_effective_ts = max over downstream prefix`) count as post-linkage upstream changes for `v_0`!
-  - Equivalently, run **forward event propagation during replay** (or topological bottom-up pass): whenever event `ev` at timestamp `ts` changes node `u`:
-    - Propagate along confirmed reverse edges `(u -> child)` into `child.latest_upstream_change_ts = max(child.latest_upstream_change_ts, ts)` using BFS from `u`!
-    - Also, when a confirmed edge `(child -> u)` is newly added at `ts`, only future events (`> ts`) on `u` or `u`'s upstream will forward-propagate through that edge (or if `u` is currently `validity="out"` / `refuted` / `open question`, validity & `NODE_OUT_UNRESOLVED` / `OPEN_QUESTION_BLOCKS` already catch it!).
-  - Forward BFS during replay has a decisive semantic advantage: **exact causality with respect to when edges existed**, and naturally handles multi-hop indirect propagation (`u -> mid -> leaf` sets `latest_upstream_change_ts` on both `mid` and `leaf`!).
+Use **Forward Causal Propagation during replay**:
+- Events on `upstream` **prior to** an edge's confirmation timestamp `edge_ts(e)` were already visible when `e = (child -> upstream)` was confirmed. Propagating pre-edge timestamps would generate false `needs_ai_review` warnings on nodes created before an upstream fact existed and linked afterwards (confirmed in `dogfood` section (c)).
+- During deterministic replay in `(ts, id)` order, whenever an included change event at timestamp `ts` mutates node `u`, run a forward BFS across all currently confirmed reverse dependency edges (`confirmed_depends_rev` and `confirmed_under_by_dst`) and update `child.latest_upstream_change_ts = max(child.latest_upstream_change_ts, ts)` on every reachable non-deprecated descendant `child` (covering both direct `1`-hop and indirect `>= 2`-hop dependents).
+- When a new confirmed edge `(child -> u)` is committed at timestamp `ts`, only subsequent upstream events strictly after `ts` forward-propagate along that edge; if `u` is already `validity="out"`, `refuted`, or an open `question` at link time, `NODE_OUT_UNRESOLVED` and `OPEN_QUESTION_BLOCKS` already surface the dependency issue immediately.
 
 ### 3. Cycle Handling
 
@@ -121,7 +116,7 @@ Inspecting the actual `dogfood` store yields exact migration numbers:
 - **Current `D17` state:** **`0` nodes** currently have `needs_review = true`. (`NEEDS_REVIEW` count in `quine check` = `0`).
 - **Max confirmed dependency depth:** `2` hops (`D15`, `D17`, `D18`).
 - **Two migration cases observed in historical `dogfood` timestamps:**
-  1. **Forward post-edge model (recommended):** Zero existing `dogfood` edges experienced an un-acknowledged `node.revised`, `evidence.added`, `option.*`, or `defeater.*` strictly *after* the confirmed edge existed without a later `ack_ts` (checking every node in `dogfood`: `D15`'s `ack_ts` already postdates `D5`'s option/validity change at `.065Z`; `F11` has `0` downstream dependents; `D30` & `Q2` have `0` downstream dependents). Therefore, under post-edge propagation, **existing `dogfood` produces `0` false-positive backlog items** at migration time!
+  1. **Forward post-edge model (selected design):** Zero existing `dogfood` edges experienced an un-acknowledged upstream change strictly *after* the confirmed edge existed across all 60 nodes and all multi-hop paths (checking every node in `dogfood`: `D15`'s `ack_ts` at `.066Z` postdates `D5`'s option/validity change at `.065Z`; `F11`, `D30`, and `Q2` have `0` downstream dependents). Under forward post-edge propagation, **existing `dogfood` produces `0` false-positive backlog items** at migration time.
   2. **Naive `max(node.state_ts) > ack_ts` without edge timestamps:** Only **3 bootstrap nodes** (`D3`, `D5`, `D13`) have `ack_ts` earlier than upstream `node.created` / `evidence.added` events (`D9` `.027Z` vs `D3` `.021Z` / `D5` `.023Z`; `F7`/`C6` `.046Z–.050Z` vs `D13` `.036Z`), because their `depends` edges were resolved slightly *after* (`D5->D9` `.030Z`, `D3->D9` `.031Z`, `D13->F7` `.051Z`, `D13->C6` `.052Z`). Using forward post-edge propagation avoids spurious historical warnings on all three.
 
 ### 2. Phased Migration Procedure
@@ -147,9 +142,13 @@ Inspecting the actual `dogfood` store yields exact migration numbers:
 ### 2. `quine pack`
 
 - **`New-Session Notice` update:** Add one bullet telling the next session AI to triage `NEEDS_AI_REVIEW` items item-by-item (`ai_review` with `no_change_needed` when conclusions hold, or `escalate_to_human` when conclusions may change or AI is uncertain).
-- **`Todos` tiering (`section 5`):**
-  - Place `NEEDS_HUMAN_REVIEW` in **Tier 2** alongside `CONFLICT` / `REVIEW_DUE` / `OPEN_DEFEATER` (human attention required).
-  - Place `NEEDS_AI_REVIEW` in **Tier 3/4** (AI-actionable queue, below human-escalated items and above passive `UNRESOLVED_EDGE`, or explicit Tier 3b below `OPEN_QUESTION_BLOCKS`), so under `--max-chars N` tail-backwards truncation drops lower-priority AI review items before dropping human-blocking `NEEDS_HUMAN_REVIEW`, `OPEN_DEFEATER`, or `ERROR` items (explicitly counted in `truncated_count` with zero silent loss).
+- **`Todos` tiering (`section 5`):** Assign fixed priority tiers as follows:
+  - **Tier 1 (`priority=1`):** `ERROR` items.
+  - **Tier 2 (`priority=2`):** Human-blocking `WARN` items (`NEEDS_HUMAN_REVIEW`, `CONFLICT`, `REVIEW_DUE`, `OPEN_DEFEATER`).
+  - **Tier 3 (`priority=3`):** `OPEN_QUESTION_BLOCKS`.
+  - **Tier 4 (`priority=4`):** `NEEDS_AI_REVIEW` (AI triage queue; under `--max-chars N`, tail-backwards truncation drops Tiers 4–6 before Tiers 1–3, with explicit `truncated_count` reporting and zero silent loss).
+  - **Tier 5 (`priority=5`):** `PROMOTABLE_CONJECTURE`.
+  - **Tier 6 (`priority=6`):** `UNRESOLVED_EDGE` (`proposed` / `investigating`).
 - **Badges & JSON parity:**
   - Markdown badges localize as `[needs_ai_review]` / `[待AI复查]` and `[needs_human_review]` / `[需人工复核]`.
   - JSON node entries (`decisions`, `goals`, `conclusions`, `active_conjectures`) expose `"review_state": "clean" | "needs_ai_review" | "needs_human_review"` while retaining boolean `"needs_review": review_state != "clean"` for backwards compatibility.

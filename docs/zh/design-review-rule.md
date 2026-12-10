@@ -1,4 +1,4 @@
-<!-- source-sha256: 5e4abcc64322902ec4887f6b9b5c3374040fe2c3bd06d98e79194508d513963d -->
+<!-- source-sha256: 3a0e7f70c975bdda19fd6d2ad68a12ea85d946426d49ae4c79e0d246d6d4901e -->
 # 设计文档：扩展复查规则（`D31`）——尚未实现
 
 > **状态：** 仅设计方案（目标版本在 `0.6.0` 之后）。**本文档不修改任何运行时代码、事件格式或 CLI 行为。**
@@ -25,7 +25,7 @@
 - **事件信封（`schema_v = 2` 向后兼容增量扩展）：**
   - `type`：`"node.ai_reviewed"`
   - `subject`：目标节点 ID（如 `"D15"`）
-  - `actor`：`{ "type": "ai", "id": "<agent-id>", "model": "<model-id>" }`（若人工运维显式执行也可兼容，但人类仍应优先用 `reaffirm`）
+  - `actor`：`{ "type": "ai" | "human", "id": "<agent-id>", "model"?: "<model-id>" }`（`node.ai_reviewed` 仅用于记录 AI 阶段复查，绝不改写人工 `ack_ts`；人工确认继续使用 `reaffirm`）
   - `source`：严格限定为 `{"kind": "derivation", "ref": "<review-context>"}` 或 `{"kind": "evidence", "ref": "<evidence-ref>"}`（**必须拒绝** `source.kind = "human_utterance"` 与 `source.kind = "delegated"`，防止 AI 借此附带伪造人类原话或冒充授权）
   - `payload`：
     ```json
@@ -46,7 +46,7 @@
 
 - **`NodeState` 上的分离派生字段（`src/quine_belief/core/models.py`）：**
   - `ack_ts`：**人工**确认时间戳（取 `node.created` 的 `ts` 与各人工 `node.reaffirmed` `ts` 之最大值）。`node.ai_reviewed` 绝不修改 `ack_ts`。
-  - `ai_ack_ts`：AI 核查有效基线时间戳（当 `outcome == "no_change_needed"` 时取 `min(ev.ts, payload.reviewed_upstream_ts)`，防止并发提交时预支尚未观测到的后续变更）。
+  - `ai_ack_ts`：AI 核查有效基线时间戳，按 `ack_ts` 与所有 `outcome == "no_change_needed"` 的 `node.ai_reviewed` 事件中 `min(ev.ts, payload.reviewed_upstream_ts)` 的最大值计算（将 `reviewed_upstream_ts` 上限截断在 `ev.ts`，确保陈旧预览批次不会提前覆盖并发写入的后续变更）。
   - `escalation_state`：`None | {"escalated_ts": str, "reason": str, "uncertain_points": list[str], "event_id": str}`，只要发生 `outcome == "escalate_to_human"` 即置位，且只有在同一 `subject` 上出现**时间严格晚于 `escalated_ts` 的后续人工闸门决议**（`node.reaffirmed`、实质性 `node.revised`、`option.state_set`、`edge.resolved` 或 `node.deprecated`）时才可清除。
   - 派生状态枚举 `review_state`：`{"clean", "needs_ai_review", "needs_human_review"}`（与向后兼容布尔字段 `needs_review = (review_state != "clean")` 并行输出）。
 
@@ -77,7 +77,7 @@
 在 `D31` 下，将节点自身语义/可靠性变动（涵盖置信度升格与降格）全部纳入传播源：
 
 - **纳入传播的上游变更事件（作用于未废弃节点 `u`）：**
-  - `node.revised`：`statement`、`scope`、`scope_universal`、`kind`、`falsifier`、`revisit_if`、`note` 任一变更（建议规则：仅调整 `review_after` 日期的提醒延期可豁免触发下游全面复查，并在 `ops-schema` 明文写明，其余实质及补充注释变动一律纳入）。
+  - `node.revised`：`statement`、`scope`、`scope_universal`、`kind`、`falsifier`、`revisit_if`、`note` 任一变更。**待作者决定：** 仅修改 `review_after` 日期的 `node.revised` 是否触发下游复查（默认草案建议为：豁免仅调整 `review_after` 的延期操作，对其余语义与认识论字段变更一律传播）。
   - `node.deprecated`：废弃节点 `u`。
   - `option.defined`、`option.state_set`：决策 `u` 上任何选项定义或状态变化（不再限于 `chosen` 翻转）。
   - `evidence.added`、`evidence.retracted`：**全部**证据增撤事件（包含 `supports`、`refutes`、`inconclusive`；无论触发 `conjecture -> supported -> verified` 升格、同级增强还是降格，均纳入触发）。
@@ -88,19 +88,17 @@
 
 - **不触发下游传播的事件：**
   - 所有只读命令（`check`、`pack`、`tree`、`show`、`why`、`card`、`impact`、`questions`、`stats`）。
-  - 上游节点 `u` 上的 `node.ai_reviewed`（单纯“AI 已复查 `u`”本身不是世界事实变化；若 AI 因复查而修改 `u`，则会生成 `node.revised` / `option.*` 并正常传播）。
-  - 上游节点 `u` 上的纯 `node.reaffirmed`（未伴随 `u` 的内容、证据或有效性变动时不触发下游重查）。
+  - 上游节点 `u` 上的 `node.ai_reviewed`（仅表示 AI 已核查 `u`；若 AI 借此修改 `u`，随附的 `node.revised` 或 `option.*` 事件会正常触发下游）。
+  - 内容、证据、选项与有效性均未变更的 `node.reaffirmed`。**待作者决定：** 仅用于清除 `delegated` 且未修改节点内容的 `human_utterance` `node.reaffirmed` 是否触发下游复查（默认草案建议为：不触发下游传播）。
 
 ### 2. 传递传播语义（`depends` + `under` 与建边确认时间戳边界）
 
 仅沿已确认边传播：**confirmed `depends`**（`confirmed_depends_rev`: `u -> src`）与 **confirmed `under`**（`confirmed_under_by_dst`: `u -> child`）。`proposed`、`investigating`、`rejected`、`supports` 与 `contradicts` 边不传播强制 `review_state`（`quine impact` 仍按现状将 `proposed`/`investigating` 边列为 `possible`）。
 
-对每条在时刻 `edge_ts(e)` 被确认的有向边 `e = (child -> upstream)`：
-- 在 `edge_ts(e)` **之前**发生于 `upstream` 上的历史事件，在人确认边 `e` 时已经存在并可被看见。若拿边尚未建立前的旧时间戳对比，会让“先建节点、后补齐证据再确认连边”的历史节点在零新变动时大面积误报（下方实测 `dogfood` 印证了这一点）。
-- 因此，推荐采用**重放阶段的前向 BFS 传播（Forward Causal Propagation）**：每当事件 `ev` 在时刻 `ts` 改变节点 `u` 时：
-  - 沿当前图中所有已确认的反向依存边 `(u -> child)` 从 `u` 发起 BFS，为所有直接与间接可达的未废弃下游节点 `child` 更新 `child.latest_upstream_change_ts = max(child.latest_upstream_change_ts, ts)`。
-  - 当新边 `(child -> u)` 在时刻 `ts` 被首次确认时，只有此后（`> ts`）在上游发生的变更才会通过该边向 `child` 前向传播（若 `u` 在建边当下已为 `out`/`refuted`/未决问题，`validity` 与 `NODE_OUT_UNRESOLVED` / `OPEN_QUESTION_BLOCKS` 规则会立即给出提示）。
-  - 前向传播天然满足全传递语义：若 `u -> mid -> leaf` 均已确认，则 `u` 的任何变动（含 `evidence.added` 升级）都会同时刷新 `mid` 和 `leaf` 的 `latest_upstream_change_ts`。
+采用**重放阶段前向因果传播（Forward Causal Propagation）**：
+- 在边 `e = (child -> upstream)` 的确认时间戳 `edge_ts(e)` **之前**发生于 `upstream` 上的历史事件，在人确认边 `e` 时已经存在并可见；若传播建边前时间戳，会让先建节点、后补齐证据再确认连边的节点产生误报（见第 (c) 节 `dogfood` 实测）。
+- 因此，在按 `(ts, id)` 确定性重放过程中，每当纳入传播的变更事件在时刻 `ts` 改变节点 `u` 时，沿当前已确认的反向依存边（`confirmed_depends_rev` 与 `confirmed_under_by_dst`）从 `u` 执行前向 BFS，更新所有直接（1 跳）与间接（`>= 2` 跳）可达未废弃下游节点 `child` 的 `child.latest_upstream_change_ts = max(child.latest_upstream_change_ts, ts)`。
+- 当一条新确认边 `(child -> u)` 在时刻 `ts` 提交时，仅严格晚于 `ts` 的上游后续变更沿该边前向传播；若建边当下 `u` 已处于 `validity="out"`、`refuted` 或未决 `question` 状态，`NODE_OUT_UNRESOLVED` 与 `OPEN_QUESTION_BLOCKS` 规则会立即给出提示。
 
 ### 3. 环的处理策略
 
@@ -118,7 +116,7 @@
 - **现行 `D17` 现状：** 当前 **`0` 个节点** 处于 `needs_review = true`（`quine check` 的 `NEEDS_REVIEW` 为 `0`）。
 - **已确认依赖最大深度：** `2` 跳（节点 `D15`、`D17`、`D18`）。
 - **历史时间戳对照结果：**
-  1. **采用“仅前向传播建边确认之后的新变更”（推荐方案）：** `dogfood` 中没有任何已确认边在确认连边之后出现过未确认的上游内容/证据/选项变动（其中 `D15` 的 `ack_ts` 晚于 `D5` 的 `.065Z` 变更；`F11`、`D30`、`Q2` 均无下游依存节点）。因此在启用该规则当下，`dogfood` 的存量待查积压为 **`0` 条**，不会造成历史误报海啸。
+  1. **前向建边后因果模型（选定方案）：** 全库 `60` 个节点与全部多跳路径上，没有任何已确认边在确认连边之后出现过未确认的上游变更（核查全部相关节点：`D15` 的 `ack_ts` `.066Z` 晚于 `D5` 的 `.065Z` 变更；`F11`、`D30` 与 `Q2` 均无下游依存节点）。因此在该模型下，**现有 `dogfood` 存量待查积压为 `0` 条**，不会造成历史误报。
   2. **若朴素扩大 `node.state_ts` 且不考虑建边时间顺序：** 仅有 **3 个引导期节点**（`D3`、`D5`、`D13`）会因 `node.created`/`evidence.added` 时间晚于自身初始创建 `ack_ts` 而触发 `needs_ai_review`（`D9` 建于 `.027Z` 而 `D3` 建于 `.021Z`、`D5` 建于 `.023Z`；`F7`/`C6` 建于 `.046Z–.050Z` 而 `D13` 建于 `.036Z`），但它们的 `depends` 边均是在这批节点与证据完成**之后**（`.030Z`、`.031Z`、`.051Z`、`.052Z`）才确认连边的。采用前向因果传播即可自然消除这 3 条伪触发；若按朴素方案迁移，则上线时对这 3 条执行一次 `ai_review` 核查批即可清零。
 
 ### 2. 分阶段迁移步骤
@@ -144,9 +142,13 @@
 ### 2. `quine pack`
 
 - **`New-Session Notice`（新会话须知）更新：** 新增一条工作纪律提示：新会话 AI 应先逐条核对 `NEEDS_AI_REVIEW` 队列（结论不改时写入 `ai_review` `no_change_needed`；结论可能改或拿不准时标记 `escalate_to_human` 交由人决定）。
-- **`Todos` 分级（第 5 节）：**
-  - 将 `NEEDS_HUMAN_REVIEW` 放入 **Tier 2**（与 `CONFLICT`、`REVIEW_DUE`、`OPEN_DEFEATER` 同级，属于待人决策高优项）。
-  - 将 `NEEDS_AI_REVIEW` 放入 **Tier 3/4**（待 AI 消化队列，优先级低于已升级给人拍板的问题、高于被动 `UNRESOLVED_EDGE` 或单独列在 `OPEN_QUESTION_BLOCKS` 之后），确保在 `--max-chars N` 预算受限时优先保留 `ERROR`、`NEEDS_HUMAN_REVIEW`、`OPEN_DEFEATER`，先裁剪待 AI 例行复查条目并在 `truncated_count` 如实计数，零静默丢失。
+- **`Todos` 分级（第 5 节）：** 固定按以下 6 级优先级排列：
+  - **Tier 1（`priority=1`）：** `ERROR` 条目。
+  - **Tier 2（`priority=2`）：** 需人介入的高优 `WARN`（`NEEDS_HUMAN_REVIEW`、`CONFLICT`、`REVIEW_DUE`、`OPEN_DEFEATER`）。
+  - **Tier 3（`priority=3`）：** `OPEN_QUESTION_BLOCKS`。
+  - **Tier 4（`priority=4`）：** `NEEDS_AI_REVIEW`（待 AI 例行核查队列；受 `--max-chars N` 预算限制时，尾部回退优先裁剪 Tier 4–6，保留 Tier 1–3，并在 `truncated_count` 如实计数、零静默丢失）。
+  - **Tier 5（`priority=5`）：** `PROMOTABLE_CONJECTURE`。
+  - **Tier 6（`priority=6`）：** `UNRESOLVED_EDGE`（`proposed` / `investigating`）。
 - **徽标与 JSON 结构兼容：**
   - Markdown 徽标中英文分别显示为 `[needs_ai_review]` / `[待AI复查]` 与 `[needs_human_review]` / `[需人工复核]`。
   - JSON 节点条目（`decisions`、`goals`、`conclusions`、`active_conjectures`）新增 `"review_state": "clean" | "needs_ai_review" | "needs_human_review"`，同时保留布尔字段 `"needs_review": review_state != "clean"` 以兼顾兼容。
