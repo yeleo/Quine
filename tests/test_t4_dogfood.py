@@ -39,8 +39,8 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
 
         # 2. Assert T4 + T5 + T7 nodes exist cleanly with required fields
         expected_ids = (
-            "D20", "D21", "D22", "D23", "D24", "D25", "D26", "D27", "D28", "D29", "D30", "D31",
-            "G5", "G6", "C8", "F10", "F11", "F12", "F13", "Q1", "Q2",
+            "D20", "D21", "D22", "D23", "D24", "D25", "D26", "D27", "D28", "D29", "D30", "D31", "D32",
+            "G5", "G6", "C8", "F1", "F10", "F11", "F12", "F13", "Q1", "Q2",
         )
         cards: dict[str, dict] = {}
         shows: dict[str, dict] = {}
@@ -161,6 +161,20 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             "上游有任何变动（包括变得更可靠），所有直接和间接受影响的内容都要复查；先由 AI 逐条查，只有结论可能要改或 AI 拿不准时才找人。",
         )
         self.assertIn("尚未实现", shows["D31"]["note"])
+
+        # F1 revised (observation only) & D32 split out (sharding decision)
+        self.assertEqual(cards["F1"]["kind"], "fact")
+        self.assertEqual(cards["F1"]["validity"], "in")
+        self.assertEqual(
+            cards["F1"]["statement"],
+            "AI 单次推理能处理的上下文有上限，但远大于人一次能同时关注的量。",
+        )
+        self.assertEqual(cards["D32"]["kind"], "decision")
+        self.assertEqual(cards["D32"]["validity"], "in")
+        self.assertEqual(
+            cards["D32"]["statement"],
+            "项目大到超出单次上下文时，用索引分片保证全量检查不遗漏。",
+        )
 
         # 3. Verify T7 §1.2 & §1.3 exact event provenance & confirmations
         events = [
@@ -283,7 +297,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             ("D16", "depends", "D6", "confirmed"),
             ("D16", "depends", "G1", "confirmed"),
             ("D17", "depends", "D1", "confirmed"),
-            ("D17", "depends", "F1", "investigating"),
+            ("D17", "depends", "F1", "rejected"),
             ("D18", "depends", "D8", "confirmed"),
             ("D18", "depends", "G1", "confirmed"),
             ("D19", "depends", "G2", "confirmed"),
@@ -301,6 +315,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
             ("D27", "depends", "G2", "confirmed"),
             ("D30", "depends", "Q2", "rejected"),
             ("D30", "depends", "F13", "rejected"),
+            ("D31", "depends", "G1", "confirmed"),
         )
         for src, etype, expected_dst, expected_state in expected_edge_states:
             if src not in shows:
@@ -332,11 +347,11 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         quote_reused_warnings = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
         self.assertEqual(chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0), expected_unresolved)
         self.assertEqual(len(unresolved_warnings), expected_unresolved)
-        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 4)
-        self.assertEqual(len(quote_reused_warnings), 4)
-        self.assertGreaterEqual(chk["nodes"], 60)
-        self.assertGreaterEqual(chk["edges"], 29)
-        self.assertGreaterEqual(chk["events"], 143)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 5)
+        self.assertEqual(len(quote_reused_warnings), 5)
+        self.assertGreaterEqual(chk["nodes"], 61)
+        self.assertGreaterEqual(chk["edges"], 30)
+        self.assertGreaterEqual(chk["events"], 148)
 
         # 5. Offline CI parity check: rebuild_dogfood.py --check-temp --no-pyyaml --no-pypi --no-github
         with tempfile.TemporaryDirectory() as tmp:
@@ -373,6 +388,7 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
                     "0007-deprecate-f11.json",
                     "0008-d31-review-rule.json",
                     "0009-resolve-four-edges.json",
+                    "0010-f1-split-d32-edges.json",
                 }.issubset(expected_ops_files)
             )
             live_probe_events = sum(

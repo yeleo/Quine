@@ -692,12 +692,12 @@ class TestT10QuoteReusedCoverage(unittest.TestCase):
         self.assertEqual(warns_by_code.get("TESTIMONY_NO_BASIS", 0), no_basis_count)
         self.assertEqual(warns_by_code.get("NO_CONFIRMATION", 0), no_conf_count)
         self.assertEqual(warns_by_code.get("UNRESOLVED_EDGE", 0), unresolved_edge_count)
-        self.assertEqual(warns_by_code.get("QUOTE_REUSED", 0), 4)
-        expected_total = conv_summary_count + no_basis_count + no_conf_count + unresolved_edge_count + 4
+        self.assertEqual(warns_by_code.get("QUOTE_REUSED", 0), 5)
+        expected_total = conv_summary_count + no_basis_count + no_conf_count + unresolved_edge_count + 5
         self.assertEqual(chk["warning_count"], expected_total)
         self.assertEqual(len(chk["warnings"]), expected_total)
         qr = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
-        self.assertEqual([(w["details"]["event_count"], w["details"]["subject_count"]) for w in qr], [(4, 4), (3, 3), (17, 17), (4, 4)])
+        self.assertEqual([(w["details"]["event_count"], w["details"]["subject_count"]) for w in qr], [(4, 4), (3, 3), (17, 17), (4, 4), (4, 4)])
         self.assertEqual(
             [w["details"]["event_ids"] for w in qr],
             [
@@ -705,6 +705,7 @@ class TestT10QuoteReusedCoverage(unittest.TestCase):
                 "1796106319587-36344cab, 1796106319588-6f92aaba, 1796106319589-faef87c7",
                 "1796270607592-e8475c91, 1796270607593-6a688847, 1796270607594-3e52b7d7",
                 "1796791602576-7d4a374f, 1796791602577-ecfa5a59, 1796791602578-3240acfb",
+                "1796872692464-dcb5e561, 1796872692465-32d4d4b8, 1796872692466-5d267690",
             ],
         )
 

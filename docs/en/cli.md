@@ -67,10 +67,10 @@ All subcommands accept the following flags (either before or after the subcomman
 ## 1. Header Summary
 
 - Project: `dogfood` | Quine version: `0.5.0`
-- as_of (baseline time): `2026-12-09T04:46:42.579Z`
-- Event log SHA-256: `f50110767a846af18ee7f43c88d7d26666757c604d12379fd59c6ef4ebfa447c`
-- Counts: nodes=60, edges=29, events=143
-- Check counts: errors=0 (none); warnings=65 (CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=4, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=1)
+- as_of (baseline time): `2026-12-10T03:18:12.468Z`
+- Event log SHA-256: `a16ff6981761f03d8176f105483e9228e63be0ca4e26c34abde10cfd819a3609`
+- Counts: nodes=61, edges=30, events=148
+- Check counts: errors=0 (none); warnings=65 (CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=5, TESTIMONY_NO_BASIS=4)
 - Note: Check results are evaluated as of `as_of` (baseline time), not live wall-clock time.
 - Note: 60 additional historical provenance warning(s); run `quine check --verbose` to inspect.
 
@@ -81,7 +81,7 @@ All subcommands accept the following flags (either before or after the subcomman
 - **G3**: 完全开源,方法论优先。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 - **G4**: 中文将逐步成为核心沟通语言,与英文同等重要。 [source: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 
-## 3. Active Decisions (0/31)
+## 3. Active Decisions (0/32)
 
 - none
 
@@ -109,7 +109,7 @@ All subcommands accept the following flags (either before or after the subcomman
 
 - none
 
-Truncated: active_conjectures 7, conclusions 12, refuted 1, todos 8, decisions 31, open_questions 1, goals 2 (62 item(s) total)
+Truncated: active_conjectures 7, conclusions 12, refuted 1, todos 8, decisions 32, open_questions 1, goals 2 (63 item(s) total)
 ```
 
 Excerpt from `quine --root dogfood --lang en pack` showing `## 7. Active Conjectures (7/7)`, `## 8. Refuted Hypotheses (1/1)`, and `## 9. Referenced Nodes (0/0)` without truncation:

@@ -1,4 +1,4 @@
-<!-- source-sha256: 13dcec7c2e3e4762ea68ee8086a87cdc7d243447ebcb5ea577e2c23571b49f29 -->
+<!-- source-sha256: 635864e834ce4e5022c2b462b9d9c495d61cdd8a3311016c0b3379312f93dbe7 -->
 # Quine CLI 命令参考
 
 ## 全局参数
@@ -68,10 +68,10 @@
 ## 1. 头部概览
 
 - 项目名：`dogfood` | Quine 版本：`0.5.0`
-- 统计基准时间：`2026-12-09T04:46:42.579Z`
-- 事件日志摘要哈希：`f50110767a846af18ee7f43c88d7d26666757c604d12379fd59c6ef4ebfa447c`
-- 规模统计：节点 60、边 29、事件 143
-- 检查计数：错误 0（无）；警告 65（CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=4, TESTIMONY_NO_BASIS=4, UNRESOLVED_EDGE=1）
+- 统计基准时间：`2026-12-10T03:18:12.468Z`
+- 事件日志摘要哈希：`a16ff6981761f03d8176f105483e9228e63be0ca4e26c34abde10cfd819a3609`
+- 规模统计：节点 61、边 30、事件 148
+- 检查计数：错误 0（无）；警告 65（CONVERSATION_SUMMARY_SOURCE=56, QUOTE_REUSED=5, TESTIMONY_NO_BASIS=4）
 - 注：检查结果以统计基准时间为准，不是实时状态。
 - 注：另有 60 条历史来源警告，用 `quine check --verbose` 查看。
 
@@ -82,7 +82,7 @@
 - **G3**: 完全开源,方法论优先。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 - **G4**: 中文将逐步成为核心沟通语言,与英文同等重要。 [来源: kind=conversation_summary | ref="quine-bootstrap-2026-11-25"]
 
-## 3. 有效决策（0/31）
+## 3. 有效决策（0/32）
 
 - 无
 
@@ -110,7 +110,7 @@
 
 - 无
 
-已裁剪：活跃猜想 7 条、结论卡 12 条、被推翻的假设 1 条、待办 8 条、有效决策 31 条、未决问题 1 条、目标 2 条（共 62 条）
+已裁剪：活跃猜想 7 条、结论卡 12 条、被推翻的假设 1 条、待办 8 条、有效决策 32 条、未决问题 1 条、目标 2 条（共 63 条）
 ```
 
 未经裁剪的 `quine --root dogfood --lang zh pack` 中 `## 7. 活跃猜想（7/7）`、`## 8. 被推翻的假设（1/1）` 与 `## 9. 引用节点（0/0）` 节示例：
