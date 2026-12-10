@@ -1,4 +1,4 @@
-<!-- source-sha256: 1d123f73413ecd228e007e9af1660f6f5b3e8fb9b8d8a9b9888f7a8c0a229423 -->
+<!-- source-sha256: 7992820be5422b21a82f209b125c9c380e78833d56c07605a41ee49a8fe504c6 -->
 # 更新日志（Changelog）
 
 本项目的所有重要变更均记录于此文件（中文版与英文版 [CHANGELOG.md](CHANGELOG.md) 保持内容对等，由 `tools/check_docs_parity.py` 校验 SHA-256 同步状态）。
@@ -6,6 +6,7 @@
 ## [Unreleased]
 
 ### 新增
+- **扩展复查规则 `D31` 设计文档（`docs/{en,zh}/design-review-rule.md`、`tools/check_docs_parity.py`）——仅设计文档，尚未实现：** 记录了计划在 `0.6.0` 之后实现的 `node.ai_reviewed` 方案（`ai_ack_ts` 与 `review_state` 物理隔离于人工 `ack_ts`、`delegated` 与现行人工闸门）、含建边确认基线与 `visited` 有环终止保障的间接传递传播规则、对 `dogfood` 库的实测影响分析（前向建边后因果模型下存量积压为 `0`，朴素时间戳下仅 3 个引导节点受影响）、`check`/`pack`/`tree` 输出调整、4 个备选方案取舍及 5 项分步实现与验收标准。当前运行时行为完全保持不变。
 - **为 `quine pack` 增加活跃猜想（Active Conjectures）段落（`src/quine_belief/core/pack.py`、`docs/{en,zh}/cli.md`、`tests/test_t8_pack.py`）：** 新增 `7. 活跃猜想` / `7. Active Conjectures` 段落与顶层 JSON 字段 `active_conjectures`，按自然编号顺序列出所有未废弃、`validity == "in"` 且未被推翻的 `conjecture` 节点（含 ID、置信度、标记、陈述、`falsifier` 证伪条件与来源）；避免与 `referenced_nodes` 重复列出，同时继续扫描其陈述与证伪条件中的未列名节点引用。顺延编号 `8. 被推翻的假设` 与 `9. 引用节点`，更新 `--max-chars` 裁剪优先级（`referenced_nodes -> active_conjectures -> conclusions -> ...`，零静默丢失并显式计数），并同步更新 `dogfood` 文档示例与回归测试。
 
 ### 变更
