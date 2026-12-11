@@ -1,0 +1,131 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "add_evidence",
+      "node": "F1",
+      "kind": "testimony",
+      "method": "作者本人及同事长期与 AI 协同工作的经验观察",
+      "result": "supports",
+      "observed_at": "2026-12-10",
+      "reproducible": false,
+      "basis": "observed_firsthand",
+      "certainty": "sure",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "就按照你推荐的来",
+        "confirmation": {
+          "quote": "就按照你推荐的来",
+          "readback": "给 F1 补一条证据，记为\"证词\"：来源是你本人和同事长期与 AI 协同工作的亲身体会（一手经验），把握程度记\"很确定\"。它是经验观察，不是可重复的实验，所以标不可复现。你说的\"这个世界上其他人\"那部分不是你亲眼所见，我不算作你的证据。F1 保持\"事实\"。"
+        }
+      }
+    },
+    {
+      "op": "retract_evidence",
+      "id": "ev-F1-1",
+      "reason": "已被作者的经验证据取代",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "就按照你推荐的来",
+        "confirmation": {
+          "quote": "就按照你推荐的来",
+          "readback": "把原来挂在旧句子上、没有依据的那条转述撤回，理由是\"已被你的经验证据取代\"。撤回后 F1 只靠你这条经验撑着。"
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D32",
+      "dst": "F1",
+      "type": "depends",
+      "rationale": "D32（项目太大就用索引分片）依赖 F1（AI 一次能处理的上下文有上限）。",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D32",
+      "dst": "F1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "D32（项目太大就用索引分片）依赖 F1（AI 一次能处理的上下文有上限），一次放不下整个大项目所以需要分片。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "都连",
+        "confirmation": {
+          "quote": "都连",
+          "readback": "把 D32 连到 F1：D32（项目太大就用索引分片）依赖 F1（AI 一次能处理的上下文有上限）。用到的是\"有上限\"这一半：一次放不下整个大项目，所以要分片。建议这条关系为\"D32 依赖 F1\"。"
+        }
+      }
+    },
+    {
+      "op": "link",
+      "src": "D32",
+      "dst": "G1",
+      "type": "depends",
+      "rationale": "D32 依赖目标 G1（减少人的注意力消耗）：分片让 AI 自己完成全量检查，无需人盯着，间接服务目标。",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "D32",
+      "dst": "G1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "D32 依赖目标 G1（减少人的注意力消耗）：分片让 AI 能自己把全量检查做完，不用人盯着，间接服务目标。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "都连",
+        "confirmation": {
+          "quote": "都连",
+          "readback": "把 D32 连到目标 G1（减少人的注意力消耗）：分片让 AI 能自己把全量检查做完，不用人盯着。这是间接服务目标。建议这条关系为\"D32 依赖 G1\"。"
+        }
+      }
+    },
+    {
+      "op": "revise_node",
+      "id": "D31",
+      "note": "尚未实现；程序改造计划放在 0.6.0 之后，需先设计“AI 已查”的记录方式，不得冒充人的确认。与现行 D17（复查仅在部分变动时触发）不一致，待实现时再处理 D17，本次不修订 D17。作者 2026-12-10 决定：只修改 review_after 的修订、只清除 delegated 标记而内容未改的重申，也都触发下游复查（宁可多查，AI 复查成本低）。",
+      "reason": "补记作者 2026-12-10 决定：仅改 review_after 与仅清除 delegated 也触发下游复查；不动 statement。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "3和4其实都是是否要增加Quine工作量的问题   这块我更倾向于有一点问题就重新复查  毕竟没啥成本",
+        "confirmation": {
+          "quote": "3和4其实都是是否要增加Quine工作量的问题   这块我更倾向于有一点问题就重新复查  毕竟没啥成本",
+          "readback": "在 D31 的说明里补记两个决定：一是只把复查提醒日期往后挪的修改，也触发下游复查；二是只清除\"代办标记\"、内容没改的重申，也触发下游复查。理由是你说的：有一点问题就重新复查，成本低。D31 的正文不动。"
+        }
+      }
+    },
+    {
+      "op": "revise_node",
+      "id": "D31",
+      "note": "尚未实现；程序改造计划放在 0.6.0 之后，需先设计“AI 已查”的记录方式，不得冒充人的确认。与现行 D17（复查仅在部分变动时触发）不一致，待实现时再处理 D17，本次不修订 D17。作者 2026-12-10 决定：只修改 review_after 的修订、只清除 delegated 标记而内容未改的重申，也都触发下游复查（宁可多查，AI 复查成本低）。作者 2026-12-10 补充理由：人的注意力有限，人只存结论、按结论办；Quine 学这一点，日常只读结论，以减少上下文消耗、避免信息因上下文装不下而丢失（见新目标节点）。但人往往等结论反复出问题才从头排查，Quine 不学这一点：AI 耐心不受限，上游一有变动就把受影响部分全部重查，把问题消灭在萌芽状态；节点间有依赖关系，所以排查范围可控。",
+      "reason": "补记作者对复查规则理由的说明",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "就按照你推荐的来",
+        "confirmation": {
+          "quote": "就按照你推荐的来",
+          "readback": "在 D31 的说明里补记理由：人遇到问题往往等结论反复出错才从头排查，Quine 不学这一点；AI 耐心不受限，上游一有变动就把受影响部分全部重查，把问题消灭在萌芽状态，而且因为节点有依赖关系，排查范围可控。D31 的正文不动。"
+        }
+      }
+    },
+    {
+      "op": "add_node",
+      "id": "G7",
+      "kind": "goal",
+      "statement": "学人的做法：人的注意力有限，所以只记结论、后续按结论办。Quine 日常只读结论、不重读全部过程，以减少上下文消耗，避免因上下文装不下而丢信息。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "就按照你推荐的来",
+        "confirmation": {
+          "quote": "就按照你推荐的来",
+          "readback": "新增一个目标：学人只记结论的做法，日常只读结论、不重读全部过程，减少上下文消耗，避免因上下文装不下而丢信息。先不连任何关系，等你想好它服务哪条再连。"
+        }
+      }
+    }
+  ]
+}

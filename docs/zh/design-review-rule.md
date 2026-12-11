@@ -1,4 +1,4 @@
-<!-- source-sha256: 3a0e7f70c975bdda19fd6d2ad68a12ea85d946426d49ae4c79e0d246d6d4901e -->
+<!-- source-sha256: 2a693c9ed723142de4b0d0ec789f626f4c9c9f866b51aa79fb1bf9a29cc294f8 -->
 # 设计文档：扩展复查规则（`D31`）——尚未实现
 
 > **状态：** 仅设计方案（目标版本在 `0.6.0` 之后）。**本文档不修改任何运行时代码、事件格式或 CLI 行为。**
@@ -77,7 +77,7 @@
 在 `D31` 下，将节点自身语义/可靠性变动（涵盖置信度升格与降格）全部纳入传播源：
 
 - **纳入传播的上游变更事件（作用于未废弃节点 `u`）：**
-  - `node.revised`：`statement`、`scope`、`scope_universal`、`kind`、`falsifier`、`revisit_if`、`note` 任一变更。**待作者决定：** 仅修改 `review_after` 日期的 `node.revised` 是否触发下游复查（默认草案建议为：豁免仅调整 `review_after` 的延期操作，对其余语义与认识论字段变更一律传播）。
+  - `node.revised`：`statement`、`scope`、`scope_universal`、`kind`、`falsifier`、`revisit_if`、`note` 任一变更，以及仅修改 `review_after` 日期的修订。**作者已决定（2026-12-10）：触发**（所有 `node.revised` 均触发下游 AI 复查，仅调整 `review_after` 也不豁免——宁可多查，AI 复查成本低）。
   - `node.deprecated`：废弃节点 `u`。
   - `option.defined`、`option.state_set`：决策 `u` 上任何选项定义或状态变化（不再限于 `chosen` 翻转）。
   - `evidence.added`、`evidence.retracted`：**全部**证据增撤事件（包含 `supports`、`refutes`、`inconclusive`；无论触发 `conjecture -> supported -> verified` 升格、同级增强还是降格，均纳入触发）。
@@ -85,11 +85,12 @@
   - `search.recorded`：补充 `defeater_search` 记录（因 `none_found` 可促成 `verified`）。
   - `question.answered`、`question.dropped`：上游问题节点关闭。
   - 自身结构依存变化：对某节点 `src` 新增确认 `depends`/`under` 边，或既有已确认依存边被改为 `rejected`/`investigating`/`proposed` 时，更新 `src` 自身的变更时间戳，使其下游也感知基础已变化。
+  - 仅用于清除 `delegated` 标记（且内容、证据、选项与有效性未变）的 `human_utterance` `node.reaffirmed`。**作者已决定（2026-12-10）：触发**（清除 `delegated` 均触发下游 AI 复查，不再保留为不传播——宁可多查，AI 复查成本低）。
 
 - **不触发下游传播的事件：**
   - 所有只读命令（`check`、`pack`、`tree`、`show`、`why`、`card`、`impact`、`questions`、`stats`）。
   - 上游节点 `u` 上的 `node.ai_reviewed`（仅表示 AI 已核查 `u`；若 AI 借此修改 `u`，随附的 `node.revised` 或 `option.*` 事件会正常触发下游）。
-  - 内容、证据、选项与有效性均未变更的 `node.reaffirmed`。**待作者决定：** 仅用于清除 `delegated` 且未修改节点内容的 `human_utterance` `node.reaffirmed` 是否触发下游复查（默认草案建议为：不触发下游传播）。
+  - 内容、证据、选项、有效性及 `delegated` 状态均未变更的纯 `node.reaffirmed`（清除 `delegated` 的情况已移入上方触发列表）。
 
 ### 2. 传递传播语义（`depends` + `under` 与建边确认时间戳边界）
 

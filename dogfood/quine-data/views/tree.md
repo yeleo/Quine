@@ -2,8 +2,8 @@
 
 ## 概览统计
 
-- 节点数: 61
-- 边数: 30
+- 节点数: 62
+- 边数: 32
 - 活跃冲突: 0
 - 待定/调查中边: 0
 
@@ -17,6 +17,7 @@
 - **G4** (`in`, conf=`null`): 中文将逐步成为核心沟通语言,与英文同等重要。
 - **G5** (`in`, conf=`null`): 在同等的人力、时间与 token 配额下，通过对比使用与不使用 Quine 的效果，证明 Quine 的价值；远期目标是形成论文。
 - **G6** (`in`, conf=`null`): 人类只负责提供最基础的事实、决策、目标等信息;所有需要动手的工作,包括执行命令、改文件、配置、发布,都交给 AI 模型完成。
+- **G7** (`in`, conf=`null`): 学人的做法：人的注意力有限，所以只记结论、后续按结论办。Quine 日常只读结论、不重读全部过程，以减少上下文消耗，避免因上下文装不下而丢信息。
 
 ### decision
 
@@ -106,6 +107,8 @@
 - `D29` -> `depends` -> `G6`
 - `D3` -> `depends` -> `D9`
 - `D31` -> `depends` -> `G1`
+- `D32` -> `depends` -> `F1`
+- `D32` -> `depends` -> `G1`
 - `D5` -> `depends` -> `D9`
 - `D5` -> `depends` -> `F5`
 - `D8` -> `depends` -> `G1`
@@ -139,6 +142,8 @@
 - `D30` -[depends, `rejected`]-> `F13`
 - `D30` -[depends, `rejected`]-> `Q2`
 - `D31` -[depends, `confirmed`]-> `G1`
+- `D32` -[depends, `confirmed`]-> `F1`
+- `D32` -[depends, `confirmed`]-> `G1`
 - `D5` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `F5`
 - `D8` -[depends, `confirmed`]-> `G1`
