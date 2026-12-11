@@ -493,7 +493,7 @@
 - 所属选项: （无）
 - 依赖项: G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `ec3c15cb3662a1808f5fd58250219c9c329647a6a6274d5b66ef794f329919fb`
+- 状态摘要: `d9b3ea73ed2a1081d06d3328a87606ceb543ded8e8019df535f1e075b71d4a94`
 
 ## D32
 
@@ -506,9 +506,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: F1(in), G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `45d7447f0a829365d7cd2098d6f7dad46e4cd236a2fcb95491bf494e58634000`
+- 状态摘要: `955274c3a9f12810e2d528c7e12248dbbbd6728f2062e0a3a67c2b6fe3cc830f`
 
 ## D4
 
@@ -612,8 +612,8 @@
 - 选项: （无）
 - 所属选项: （无）
 - 依赖项: （无）
-- 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 1}`
-- 状态摘要: `7971e15a29df46012badde68f35eab012affd88848f71dfdebcc401f1ccd7d67`
+- 证据计数: `{"active_total": 1, "inconclusive": 0, "refutes": 0, "retracted": 1, "scope_conflict": 0, "supports": 1}`
+- 状态摘要: `6a48ff68ffa0548b4e59dff7a0d81c71fb8abd99fcdac52892b240e34a889502`
 
 ## F10
 
@@ -884,6 +884,21 @@
 - 依赖项: （无）
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
 - 状态摘要: `80562b231b34eaf96dd5b82d32eba4e746f9d7680eef5a9dd1e48b2218aff140`
+
+## G7
+
+- 类型: `goal`
+- Statement: 学人的做法：人的注意力有限，所以只记结论、后续按结论办。Quine 日常只读结论、不重读全部过程，以减少上下文消耗，避免因上下文装不下而丢信息。
+- 置信度: `null`
+- 有效性: `in`
+- 需复核: `False`
+- 已委托: `False`
+- 适用范围: `{}`
+- 选项: （无）
+- 所属选项: （无）
+- 依赖项: （无）
+- 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
+- 状态摘要: `cdcd8b401f867585753b42730422131ef135e48e7862e01864fbcb35e6a98ac2`
 
 ## Q1
 

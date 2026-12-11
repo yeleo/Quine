@@ -347,8 +347,8 @@ class TestT4DogfoodRebuildAndNodes(unittest.TestCase):
         quote_reused_warnings = [w for w in chk["warnings"] if w["code"] == "QUOTE_REUSED"]
         self.assertEqual(chk["counts"]["warnings"].get("UNRESOLVED_EDGE", 0), expected_unresolved)
         self.assertEqual(len(unresolved_warnings), expected_unresolved)
-        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 5)
-        self.assertEqual(len(quote_reused_warnings), 5)
+        self.assertEqual(chk["counts"]["warnings"].get("QUOTE_REUSED", 0), 6)
+        self.assertEqual(len(quote_reused_warnings), 6)
         self.assertGreaterEqual(chk["nodes"], 61)
         self.assertGreaterEqual(chk["edges"], 30)
         self.assertGreaterEqual(chk["events"], 148)

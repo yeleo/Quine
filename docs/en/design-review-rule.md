@@ -76,7 +76,7 @@ Introduce a dedicated non-human-gated event type `node.ai_reviewed` (and corresp
 Under `D31`, separate two distinct timestamps or define `effective_change_ts(u)` cleanly:
 
 - **Included upstream change events on non-deprecated node `u`** (updated even if `confidence` stays equal or improves):
-  - `node.revised`: any change to `statement`, `scope`, `scope_universal`, `kind`, `falsifier`, `revisit_if`, or `note`. **Pending author decision:** whether `review_after`-only edits on `node.revised` trigger downstream AI review (default proposal for confirmation: exempt `review_after`-only schedule updates while propagating all semantic and epistemic fields).
+  - `node.revised`: any change to `statement`, `scope`, `scope_universal`, `kind`, `falsifier`, `revisit_if`, `note`, or `review_after`-only updates. **Author decided (2026-12-10): triggers** (all `node.revised` events, including `review_after`-only schedule changes, trigger downstream AI review rather than being exempted, because AI review is low-cost).
   - `node.deprecated`: marking `u` deprecated.
   - `option.defined`, `option.state_set`: option creation or state change on decision `u` (not only `chosen` flips).
   - `evidence.added`, `evidence.retracted`: **all** evidence changes (supports, refutes, inconclusive; upgrades `conjecture -> supported -> verified` as well as downgrades).
@@ -84,11 +84,12 @@ Under `D31`, separate two distinct timestamps or define `effective_change_ts(u)`
   - `search.recorded`: recording `defeater_search` outcome (since `none_found` can promote confidence to `verified`).
   - `question.answered`, `question.dropped`: closing an upstream question.
   - Structural upstream edge changes on `u` itself: when a confirmed `depends` or `under` edge is newly confirmed (`edge.resolved state=confirmed`) OR invalidated (`edge.resolved state=rejected|investigating` / `edge.proposed`), that updates `edge_change_ts` on `src` (the node whose dependency set changed), so dependents of `src` also notice `src`'s basis changed.
+  - `human_utterance` `node.reaffirmed` on `u` that clears `delegated` even when content, evidence, options, and validity remain unchanged. **Author decided (2026-12-10): triggers** (clearing `delegated` triggers downstream AI review rather than remaining non-propagating, because AI review is low-cost).
 
 - **Events that do NOT trigger downstream review:**
   - Read-only commands (`check`, `pack`, `tree`, `show`, `why`, `card`, `impact`, `questions`, `stats`).
   - `node.ai_reviewed` on `u` (merely recording that AI inspected `u`; if AI modifies `u`, the accompanying `node.revised` or `option.*` event triggers downstream review).
-  - `node.reaffirmed` on `u` when content, evidence, options, and validity remain unchanged. **Pending author decision:** whether `human_utterance` `node.reaffirmed` that clears `delegated` without changing content should notify downstream nodes (default proposal for confirmation: keep pure `node.reaffirmed` non-propagating).
+  - Pure `node.reaffirmed` on `u` when content, evidence, options, validity, and `delegated` status all remain unchanged (clearing `delegated` via `human_utterance` `node.reaffirmed` triggers downstream review as listed above).
 
 ### 2. Transitive Propagation Semantics (`depends` + `under`, Including Edge Confirmation Floor)
 
