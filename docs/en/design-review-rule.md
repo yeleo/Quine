@@ -73,7 +73,7 @@ Introduce a dedicated non-human-gated event type `node.ai_reviewed` (and corresp
 
 ### 1. Which Upstream Events Trigger `change_ts(u)` under `D31`
 
-Under `D31`, separate two distinct timestamps or define `effective_change_ts(u)` cleanly:
+Under `D31`, all semantic and reliability changes to a node (including confidence upgrades and downgrades) are propagation sources:
 
 - **Included upstream change events on non-deprecated node `u`** (updated even if `confidence` stays equal or improves):
   - `node.revised`: any change to `statement`, `scope`, `scope_universal`, `kind`, `falsifier`, `revisit_if`, `note`, or `review_after`-only updates. **Author decided (2026-12-10): triggers** (all `node.revised` events, including `review_after`-only schedule changes, trigger downstream AI review rather than being exempted, because AI review is low-cost).

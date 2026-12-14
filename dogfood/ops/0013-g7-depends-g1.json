@@ -1,0 +1,31 @@
+{
+  "schema": "quine-ops/1",
+  "ops": [
+    {
+      "op": "link",
+      "src": "G7",
+      "dst": "G1",
+      "type": "depends",
+      "rationale": "G7 是 G1 的一条具体路径：AI 因上下文装不下而丢信息，会逼人反复重新解释，消耗人的注意力；只读结论可以减少这种消耗。",
+      "source": {
+        "kind": "derivation"
+      }
+    },
+    {
+      "op": "resolve_edge",
+      "src": "G7",
+      "dst": "G1",
+      "type": "depends",
+      "state": "confirmed",
+      "note": "G7 是 G1 的一条具体路径：AI 因上下文装不下而丢信息，会逼人反复重新解释，消耗人的注意力；只读结论可以减少这种消耗。",
+      "source": {
+        "kind": "human_utterance",
+        "quote": "连",
+        "confirmation": {
+          "quote": "连",
+          "readback": "把 G7（学人只记结论、日常只读结论）连到目标 G1（减少人的注意力消耗）：AI 因上下文装不下而丢信息，会逼人反复重新解释，消耗人的注意力，所以 G7 是 G1 的一条具体路径。这条关系建议为\"G7 依赖 G1\"。"
+        }
+      }
+    }
+  ]
+}

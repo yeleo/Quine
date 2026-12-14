@@ -3,7 +3,7 @@
 ## 概览统计
 
 - 节点数: 62
-- 边数: 32
+- 边数: 33
 - 活跃冲突: 0
 - 待定/调查中边: 0
 
@@ -112,6 +112,7 @@
 - `D5` -> `depends` -> `D9`
 - `D5` -> `depends` -> `F5`
 - `D8` -> `depends` -> `G1`
+- `G7` -> `depends` -> `G1`
 
 ## 全部关系边
 
@@ -147,3 +148,4 @@
 - `D5` -[depends, `confirmed`]-> `D9`
 - `D5` -[depends, `confirmed`]-> `F5`
 - `D8` -[depends, `confirmed`]-> `G1`
+- `G7` -[depends, `confirmed`]-> `G1`

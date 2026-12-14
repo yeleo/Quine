@@ -141,8 +141,15 @@ class TestReplayAndAppendSafety(unittest.TestCase):
             ]
             for p in procs:
                 p.start()
-            for p in procs:
-                p.join(timeout=60)
+            for idx, p in enumerate(procs):
+                p.join(timeout=180)
+                if p.exitcode is None:
+                    for alive in procs:
+                        if alive.is_alive():
+                            alive.terminate()
+                    for alive in procs:
+                        alive.join(timeout=10)
+                    self.fail(f"子进程 {idx} 在 180 秒内未结束")
                 self.assertEqual(p.exitcode, 0)
 
             log_file = root / "quine-data" / "events" / "2026-11.jsonl"

@@ -1,4 +1,4 @@
-<!-- source-sha256: 2a693c9ed723142de4b0d0ec789f626f4c9c9f866b51aa79fb1bf9a29cc294f8 -->
+<!-- source-sha256: 10f83dc60fb9ea0ccf5c53c27ddac6a2838c196b29c5128a118da8bd4f4b2eff -->
 # 设计文档：扩展复查规则（`D31`）——尚未实现
 
 > **状态：** 仅设计方案（目标版本在 `0.6.0` 之后）。**本文档不修改任何运行时代码、事件格式或 CLI 行为。**
@@ -105,6 +105,7 @@
 
 - **写入期拦截：** 在严格模式（`apply` / `append`）下，`edge.resolved(confirmed)` 创建 `depends`/`under` 环路已被 `CYCLE_DETECTED` 直接拒绝。
 - **重放/手改日志容错：** 若历史或手工编辑的 JSONL 日志中出现环路（由 `quine check` 报 `ERROR [CYCLE_DETECTED]`），传播过程（无论按事件做前向 BFS，还是全图定点求值）都**必须**维护单次传播局部的 `visited: set[str]` 集合，保证每个节点每次仅入队一次（最坏时间复杂度封顶为 `O(V + E)`），彻底避免递归死循环或菱形图重复访问。
+- **菱形重复路径（`A -> B -> D`、`A -> C -> D`）：** 每次前向传播使用 `visited`，避免重复访问 `D`，并且只更新一次 `D.latest_upstream_change_ts = max(D.latest_upstream_change_ts, ts)`。
 
 ---
 
