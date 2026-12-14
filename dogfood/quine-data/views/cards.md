@@ -493,7 +493,7 @@
 - 所属选项: （无）
 - 依赖项: G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `d9b3ea73ed2a1081d06d3328a87606ceb543ded8e8019df535f1e075b71d4a94`
+- 状态摘要: `f66d185747893233a7be1cf9dc79fbe557e09906c71b98e87e4b7946e5284418`
 
 ## D32
 
@@ -896,9 +896,9 @@
 - 适用范围: `{}`
 - 选项: （无）
 - 所属选项: （无）
-- 依赖项: （无）
+- 依赖项: G1(in)
 - 证据计数: `{"active_total": 0, "inconclusive": 0, "refutes": 0, "retracted": 0, "scope_conflict": 0, "supports": 0}`
-- 状态摘要: `cdcd8b401f867585753b42730422131ef135e48e7862e01864fbcb35e6a98ac2`
+- 状态摘要: `a71e20557be5b70e2f48366a67b4f35327ed436c17a4562f8aa0173d839a7832`
 
 ## Q1
 
